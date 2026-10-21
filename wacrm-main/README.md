@@ -166,6 +166,9 @@ Key pages:
 - [Auth emails](./docs/auth-emails.md) — what Supabase must allow so
   confirmation and password-reset links come back to *your* domain
   instead of `localhost:3000`, and how `/auth/callback` handles them
+- [Deploy automático no Portainer](./docs/deployment/portainer-ci.md) —
+  GitHub Actions que constrói a imagem, publica no GHCR e cria/atualiza
+  a stack no Portainer
 
 ## Stack
 

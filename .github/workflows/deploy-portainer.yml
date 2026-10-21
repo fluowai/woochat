@@ -1,0 +1,220 @@
+# ==============================================================================
+# Deploy de produção — GitHub Actions
+#
+# O que este workflow faz, em cadeia:
+#
+#   1. constrói a imagem da aplicação (Next.js standalone) a partir de
+#      `wacrm-main/` e publica-a no GitHub Container Registry;
+#   2. entrega-a ao Portainer pela API, criando a stack se ainda não existir
+#      ou atualizando-a se já existir (a própria API redeploya a stack);
+#   3. espera que os serviços fiquem ativos.
+#
+# Os segredos vivem todos em GitHub Secrets (Settings → Secrets and variables
+# → Actions). Nada é escrito no repositório. Ver `docs/deployment/portainer-ci.md`
+# para a lista completa e o passo a passo de configuração.
+# ==============================================================================
+
+name: Deploy (Portainer)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'wacrm-main/**'
+      - 'docker-compose.portainer.yml'
+      - 'scripts/portainer-deploy.sh'
+      - '.github/workflows/deploy-portainer.yml'
+  workflow_dispatch:
+    inputs:
+      stack_image:
+        description: 'Tag da imagem a publicar (vazio = a imagem deste commit)'
+        required: false
+        type: string
+
+# Só um deploy de cada vez — dois deploys em paralelo brigariam pela stack.
+concurrency:
+  group: deploy-portainer
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+  COMPOSE_FILE: docker-compose.portainer.yml
+
+jobs:
+  build:
+    name: Construir e publicar a imagem
+    runs-on: ubuntu-latest
+    outputs:
+      # A tag do commit é imutável: é ela que vai para a stack, para que
+      # cada deploy aponte para uma imagem concreta.
+      image: ${{ steps.deploy-image.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install yq (para preparar o compose da stack)
+        run: |
+          YQ_VERSION=4.44.3
+          wget -qO /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_amd64"
+          chmod +x /usr/local/bin/yq
+          yq --version
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        name: Tags da imagem
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest
+            type=sha,format=long
+            type=ref,event=branch
+
+      - name: Build e push
+        uses: docker/build-push-action@v6
+        with:
+          context: ./wacrm-main
+          file: ./wacrm-main/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          # Os NEXT_PUBLIC_* são embutidos no bundle do cliente no momento
+          # do build. As chaves de servidor (service role, ENCRYPTION_KEY,
+          # META_APP_SECRET...) são lidas em runtime e NUNCA entram na imagem.
+          build-args: |
+            NEXT_PUBLIC_SUPABASE_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+            NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+            NEXT_PUBLIC_SITE_URL=${{ vars.NEXT_PUBLIC_SITE_URL || 'https://woocrm.wootech.com.br' }}
+            NEXT_PUBLIC_APP_LOCALE=${{ vars.NEXT_PUBLIC_APP_LOCALE || 'pt' }}
+            NEXT_PUBLIC_BRAND_NAME=${{ vars.NEXT_PUBLIC_BRAND_NAME || 'Wootech CRM' }}
+            NEXT_PUBLIC_BRAND_SHORT=${{ vars.NEXT_PUBLIC_BRAND_SHORT || 'Wootech' }}
+            NEXT_PUBLIC_BRAND_ORG=${{ vars.NEXT_PUBLIC_BRAND_ORG || 'Wootech' }}
+            NEXT_PUBLIC_BRAND_URL=${{ vars.NEXT_PUBLIC_BRAND_URL || 'https://wootech.com.br' }}
+
+      - id: deploy-image
+        name: Referência da imagem a publicar
+        run: echo "image=${REGISTRY}/${IMAGE_NAME}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Confirmar os segredos de build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          # Sem estes dois a imagem é construída com o bundle do cliente
+          # vazio — e uma aplicação que só falha em produção. Falha aqui.
+          missing=0
+          for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::o segredo $name não está definido no repositório (Settings → Secrets and variables → Actions)"
+              missing=1
+            fi
+          done
+          [ "$missing" = "0" ]
+
+      - name: Esperar que a imagem fique disponível no registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # O registry pode demorar alguns segundos a propagar o manifesto.
+          # Deployar antes disso falha com "manifest unknown" no pull.
+          for attempt in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' \
+              -H "Authorization: Bearer ${GHCR_TOKEN}" \
+              -H 'Accept: application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.docker.distribution.manifest.v2+json' \
+              "https://${REGISTRY}/v2/${IMAGE_NAME}/manifests/${GITHUB_SHA}")
+            if [ "$code" = "200" ]; then
+              echo "a imagem ${REGISTRY}/${IMAGE_NAME}:${GITHUB_SHA} já está no registry"
+              exit 0
+            fi
+            echo "tentativa ${attempt}/20 — o registry respondeu ${code}"
+            sleep 6
+          done
+          echo "::warning::a imagem ainda não aparece no registry — o pull no Portainer pode falhar"
+
+  deploy:
+    name: Criar/atualizar a stack no Portainer
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install yq
+        run: |
+          YQ_VERSION=4.44.3
+          wget -qO /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_amd64"
+          chmod +x /usr/local/bin/yq
+
+      - name: Preparar o ambiente da stack
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_JWT_SECRET: ${{ secrets.SUPABASE_JWT_SECRET }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
+          META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+          AUTOMATION_CRON_SECRET: ${{ secrets.AUTOMATION_CRON_SECRET }}
+          WA_AKG_API_KEY: ${{ secrets.WA_AKG_API_KEY }}
+        run: |
+          umask 077
+          env_file="$RUNNER_TEMP/stack.env"
+          : > "$env_file"
+          for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY \
+                      SUPABASE_SERVICE_ROLE_KEY SUPABASE_JWT_SECRET DATABASE_URL \
+                      ENCRYPTION_KEY META_APP_SECRET AUTOMATION_CRON_SECRET \
+                      WA_AKG_API_KEY; do
+            value="${!name:-}"
+            if [ -z "$value" ]; then
+              echo "::warning::o segredo $name não está definido — a stack vai ficar sem ele"
+              continue
+            fi
+            printf '%s=%s\n' "$name" "$value" >> "$env_file"
+          done
+          wc -l "$env_file"
+
+      - name: Publicar a stack no Portainer
+        env:
+          PORTAINER_URL: ${{ secrets.PORTAINER_URL }}
+          PORTAINER_API_KEY: ${{ secrets.PORTAINER_API_KEY }}
+          PORTAINER_USERNAME: ${{ secrets.PORTAINER_USERNAME }}
+          PORTAINER_PASSWORD: ${{ secrets.PORTAINER_PASSWORD }}
+          PORTAINER_ENDPOINT_ID: ${{ vars.PORTAINER_ENDPOINT_ID || '1' }}
+          PORTAINER_STACK_NAME: ${{ vars.PORTAINER_STACK_NAME || 'woocrm' }}
+          PORTAINER_STACK_TYPE: ${{ vars.PORTAINER_STACK_TYPE || 'swarm' }}
+          DOCKER_REGISTRY_USERNAME: ${{ secrets.DOCKER_REGISTRY_USERNAME }}
+          DOCKER_REGISTRY_PASSWORD: ${{ secrets.DOCKER_REGISTRY_PASSWORD }}
+          STACK_IMAGE: ${{ inputs.stack_image || needs.build.outputs.image }}
+          STACK_ENV_FILE: ${{ runner.temp }}/stack.env
+          COMPOSE_FILE: ${{ env.COMPOSE_FILE }}
+          WAIT_TIMEOUT: '300'
+        run: bash scripts/portainer-deploy.sh
+
+      - name: Verificar a aplicação no ar
+        env:
+          APP_HEALTH_URL: ${{ vars.APP_HEALTH_URL || 'https://woocrm.wootech.com.br/api/health' }}
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            if curl -fsS --max-time 20 "$APP_HEALTH_URL" >/dev/null; then
+              echo "aplicação saudável em ${APP_HEALTH_URL}"
+              exit 0
+            fi
+            echo "tentativa ${attempt}/6 sem resposta — a tentar de novo"
+            sleep 20
+          done
+          echo "::warning::a aplicação não respondeu em ${APP_HEALTH_URL} — a stack pode ainda estar a arrancar"
