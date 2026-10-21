@@ -56,6 +56,7 @@ Settings → Secrets and variables → Actions → **Variables** tab.
 | `PORTAINER_ENDPOINT_ID` | `1` | Id do endpoint (Swarm) no Portainer |
 | `PORTAINER_STACK_NAME` | `woocrm` | Nome da stack |
 | `PORTAINER_STACK_TYPE` | `swarm` | `swarm` ou `standalone` |
+| `PORTAINER_AUTODEPLOY` | — | Só com `true` é que o job de deploy corre (com a stack criada à mão, deixa a variável por definir) |
 | `NEXT_PUBLIC_SITE_URL` | `https://woocrm.wootech.com.br` | Embutido no bundle do cliente |
 | `NEXT_PUBLIC_APP_LOCALE` | `pt` | Idioma da UI |
 | `NEXT_PUBLIC_BRAND_NAME` | `Wootech CRM` | Marca |
@@ -82,7 +83,11 @@ Settings → Secrets and variables → Actions → **Variables** tab.
 ## 3. Como usar
 
 - **Automático**: cada `push` na `main` que toque em `wacrm-main/**`,
-  `docker-compose.portainer.yml` ou no próprio workflow dispara o deploy.
+  `docker-compose.portainer.yml` ou no próprio workflow constrói e publica
+  a imagem no GHCR.
+- **Deploy pela API** (opcional): só corre se a variável
+  `PORTAINER_AUTODEPLOY` estiver a `true`. Com a stack criada à mão na UI
+  do Portainer, basta ter a imagem publicada.
 - **Manual**: separador *Actions* → *Deploy (Portainer)* → **Run workflow**
   (o campo opcional `stack_image` publica uma tag específica).
 

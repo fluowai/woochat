@@ -152,6 +152,10 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     environment: production
+    # Opt-in: enquanto a stack for criada à mão na UI do Portainer, este
+    # job não corre. Para automatizar, defina a variável de repositório
+    # PORTAINER_AUTODEPLOY = true e o segredo PORTAINER_API_KEY.
+    if: ${{ vars.PORTAINER_AUTODEPLOY == 'true' }}
     steps:
       - uses: actions/checkout@v4
 
