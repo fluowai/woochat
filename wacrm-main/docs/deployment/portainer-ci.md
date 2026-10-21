@@ -13,10 +13,10 @@ push na main  →  build da imagem  →  push para o GHCR  →  API do Portainer
    standalone) com cache do GitHub Actions.
 2. **Publicação** — a imagem vai para `ghcr.io/fluowai/woochat` com três
    tags: `latest`, o SHA do commit e o nome da branch.
-3. **Deploy** — `scripts/portainer-deploy.sh` fala com a API do Portainer:
-   prepara o compose de produção, **cria a stack se ela ainda não existir**
-   ou **atualiza-a** se já existir (a API do Portainer redeploya sozinha) e
-   espera que a stack fique ativa.
+3. **Deploy** — `scripts/portainer-deploy.sh` fala com a API do Portainer
+   (2.39): prepara o compose de produção, **cria a stack se ela ainda não
+   existir** ou **atualiza-a** se já existir (a própria API redeploya a
+   stack) e espera que a stack fique ativa.
 
 ---
 
@@ -28,8 +28,8 @@ Settings → Secrets and variables → Actions → **New repository secret**.
 
 | Segredo | Onde se obtém |
 | --- | --- |
-| `PORTAINER_URL` | Endereço do Portainer, com a porta: `https://core.wootech.com.br:9443` |
-| `PORTAINER_API_KEY` | Portainer **Business Edition**: Settings → Account → API keys. Alternativa: `PORTAINER_USERNAME` + `PORTAINER_PASSWORD` (Community Edition, via `POST /api/auth`) |
+| `PORTAINER_URL` | Endereço do Portainer, com a porta: `https://core.wootech.com.br` |
+| `PORTAINER_API_KEY` | Portainer **Business Edition**: a chave de API do utilizador. Alternativa: `PORTAINER_USERNAME` + `PORTAINER_PASSWORD` (via `POST /api/auth`) |
 | `NEXT_PUBLIC_SUPABASE_URL` | Project Settings → API, no Supabase |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Project Settings → API, no Supabase |
 | `SUPABASE_SERVICE_ROLE_KEY` | Project Settings → API → `service_role` |
@@ -41,8 +41,11 @@ Settings → Secrets and variables → Actions → **New repository secret**.
 | `WA_AKG_API_KEY` | Chave partilhada com o motor WA-AKG |
 
 Opccionais: `DOCKER_REGISTRY_USERNAME` e `DOCKER_REGISTRY_PASSWORD` — só
-necessários se o pacote do GHCR for privado e o Portainer precisar de
-credenciais para o `docker pull`.
+necessários se o pacote do GHCR for privado (é o caso: nasce privado). O
+script regista essas credenciais no Portainer (Registries) para o
+`docker pull` da imagem. Se preferir, torne o pacote público em
+*Package settings → Change visibility → Public* e deixe de usar estes dois
+segredos.
 
 ### Variáveis do GitHub (não são segredos)
 
@@ -91,7 +94,7 @@ O script sabe trabalhar sem tocar na stack:
 
 ```bash
 DRY_RUN=1 \
-PORTAINER_URL=https://core.wootech.com.br:9443 \
+PORTAINER_URL=https://core.wootech.com.br \
 PORTAINER_API_KEY=fake \
 PORTAINER_ENDPOINT_ID=1 \
 STACK_IMAGE=ghcr.io/fluowai/woochat:teste \
@@ -128,6 +131,8 @@ ainda não responder.
   `META_APP_SECRET`…) **não** entram na imagem: são lidas em runtime.
   Só os `NEXT_PUBLIC_*` são embutidos no bundle do cliente no build — são
   públicos por definição.
-- A imagem do GHCR fica acessível a quem tenha leitura no repositório; se
-  o repositório for tornado privado, defina `DOCKER_REGISTRY_USERNAME` /
-  `DOCKER_REGISTRY_PASSWORD` para o `docker pull`.
+- O pacote do GHCR nasce **privado**. A imagem só é puxada pelo cluster
+  com credenciais (registadas no Portainer a partir de
+  `DOCKER_REGISTRY_USERNAME` / `DOCKER_REGISTRY_PASSWORD`). Se tornar o
+  pacote público, pode apagar esses dois segredos — o pull passa a ser
+  anónimo.

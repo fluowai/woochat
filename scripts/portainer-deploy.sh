@@ -15,7 +15,7 @@
 #
 # Variáveis de ambiente (obrigatórias salvo indicação):
 #
-#   PORTAINER_URL             ex.: https://core.wootech.com.br:9443
+#   PORTAINER_URL             ex.: https://core.wootech.com.br
 #   PORTAINER_API_KEY         token da Portainer BE (opcional)
 #   PORTAINER_USERNAME        utilizador (alternativa à API key)
 #   PORTAINER_PASSWORD        senha (alternativa à API key)
@@ -32,6 +32,9 @@
 #
 # DRY_RUN=1 não chama a API: imprime o corpo do pedido e sai. Serve para
 # rever o que vai ser publicado sem tocar na stack.
+#
+# API: Portainer 2.39 (POST /api/stacks/create/{swarm,standalone}/string
+# e PUT /api/stacks/{id}).
 #
 # Requer: curl, jq e yq (mikefarah v4).
 # ==============================================================================
@@ -68,10 +71,10 @@ need yq
 
 PORTAINER_URL="${PORTAINER_URL%/}"
 
-# O tipo da stack na API: 1 = Swarm, 2 = Compose (standalone).
+# O tipo da stack na API: swarm (cluster) ou standalone (compose).
 case "$STACK_TYPE" in
-  swarm)     STACK_TYPE_ID=1 ;;
-  standalone) STACK_TYPE_ID=2 ;;
+  swarm)     STACK_KIND=swarm ;;
+  standalone) STACK_KIND=standalone ;;
   *) fail "PORTAINER_STACK_TYPE inválido: '$STACK_TYPE' (use swarm ou standalone)" ;;
 esac
 
@@ -80,10 +83,12 @@ esac
 auth_args=()
 if [ "${DRY_RUN:-0}" = "1" ]; then
   log "modo dry-run: a API do Portainer não será chamada"
-  auth_args=(-H "X-PortainerAPIKey: dry-run")
+  auth_args=(-H "X-API-KEY: dry-run")
 elif [ -n "${PORTAINER_API_KEY:-}" ]; then
   log "autenticando com a API key da Portainer"
-  auth_args=(-H "X-PortainerAPIKey: ${PORTAINER_API_KEY}")
+  # A 2.39 usa X-API-KEY; a mais antiga usava X-PortainerAPIKey. Enviam-se
+  # os dois cabeçalhos — o que o servidor não conhece é ignorado.
+  auth_args=(-H "X-API-KEY: ${PORTAINER_API_KEY}" -H "X-PortainerAPIKey: ${PORTAINER_API_KEY}")
 elif [ -n "${PORTAINER_USERNAME:-}" ] && [ -n "${PORTAINER_PASSWORD:-}" ]; then
   log "autenticando com ${PORTAINER_USERNAME}"
   jwt=$(curl -fsS -X POST "${PORTAINER_URL}/api/auth" \
@@ -132,28 +137,47 @@ fi
 stack_env=$(jq -c --arg v "$STACK_IMAGE" '. + [{name:"WOOCRM_IMAGE", value:$v}]' <<<"$stack_env")
 
 # --- 4. credenciais de registry (opcional) -----------------------------------
+# A API 2.39 não leva credenciais no corpo do pedido da stack: registam-se
+# no Portainer (Registries) e é de lá que o cluster tira as credenciais para
+# o `docker pull` de uma imagem privada.
 
-registry_auth='null'
-if [ -n "${DOCKER_REGISTRY_USERNAME:-}" ] && [ -n "${DOCKER_REGISTRY_PASSWORD:-}" ]; then
-  registry_auth=$(jq -nc \
-    --arg s "$REGISTRY_SERVER" \
-    --arg u "$DOCKER_REGISTRY_USERNAME" \
-    --arg p "$DOCKER_REGISTRY_PASSWORD" \
-    '{ServerAddress:$s, Username:$u, Password:$p}')
-fi
+register_registry() {
+  local existing_id payload
+  existing_id=$(curl -fsS "${PORTAINER_URL}/api/registries" "${auth_args[@]}" \
+    | jq -r --arg u "$REGISTRY_SERVER" \
+        'map(select((.URL // "") == $u)) | (.[0].Id // empty)' || true)
+
+  payload=$(jq -nc --arg n "$REGISTRY_SERVER" --arg u "$REGISTRY_SERVER" \
+    --arg user "$DOCKER_REGISTRY_USERNAME" --arg pass "$DOCKER_REGISTRY_PASSWORD" \
+    '{
+       Name: $n,
+       Type: 3,
+       URL: $u,
+       Authentication: true,
+       AuthConfig: {Username: $user, Password: $pass},
+       TLSVerify: true
+     }')
+
+  if [ -n "$existing_id" ]; then
+    curl -fsS -X PUT "${PORTAINER_URL}/api/registries/${existing_id}" \
+      -H 'Content-Type: application/json' "${auth_args[@]}" -d "$payload" >/dev/null
+    log "credenciais do registry ${REGISTRY_SERVER} atualizadas no Portainer"
+  else
+    curl -fsS -X POST "${PORTAINER_URL}/api/registries" \
+      -H 'Content-Type: application/json' "${auth_args[@]}" -d "$payload" >/dev/null
+    log "registry ${REGISTRY_SERVER} registado no Portainer"
+  fi
+}
 
 # --- 5. procurar a stack -----------------------------------------------------
-# `filters` é um mapa[string]string com EndpointID (e SwarmID). O nome é
-# filtrado aqui, porque a API não o lista como filtro.
-
-filters=$(jq -nc --arg e "$ENDPOINT_ID" '{EndpointID:$e}')
+# A lista vem completa; o nome e o endpoint são filtrados aqui.
 
 find_stack() {
-  curl -fsS -G "${PORTAINER_URL}/api/stacks" \
-    --data-urlencode "filters=${filters}" \
-    "${auth_args[@]}" \
-    | jq -r --arg n "$STACK_NAME" \
-        'map(select((.Name // "") == $n)) | (.[0].Id // empty)'
+  curl -fsS "${PORTAINER_URL}/api/stacks" "${auth_args[@]}" \
+    | jq -r --arg n "$STACK_NAME" --argjson e "$ENDPOINT_ID" '
+        map(select((.Name // "") == $n
+                   and ((.EndpointId // .EndpointID // 0) == $e)))
+        | (.[0].Id // empty)'
 }
 
 existing=''
@@ -164,36 +188,46 @@ if [ "${DRY_RUN:-0}" = "1" ]; then
 else
   existing=$(find_stack)
 
+  # Credenciais do registry (para imagens privadas, como o GHCR).
+  if [ -n "${DOCKER_REGISTRY_USERNAME:-}" ] && [ -n "${DOCKER_REGISTRY_PASSWORD:-}" ]; then
+    register_registry || log "aviso: não foi possível registar o registry ${REGISTRY_SERVER} — o pull de uma imagem privada pode falhar"
+  fi
+
   # O SwarmID é exigido ao criar uma stack Swarm.
-  if [ "$STACK_TYPE_ID" = "1" ]; then
+  if [ "$STACK_KIND" = "swarm" ]; then
     swarm_id=$(curl -fsS "${PORTAINER_URL}/api/endpoints/${ENDPOINT_ID}" "${auth_args[@]}" \
-      | jq -r '.SwarmID // empty' || true)
+      | jq -r '.SwarmID // .SwarmId // empty' || true)
     [ -n "$swarm_id" ] || fail "o endpoint ${ENDPOINT_ID} não expõe um SwarmID — a stack seria criada sem cluster"
   fi
 fi
+
 # --- 6. corpo do pedido ------------------------------------------------------
 
 compose_content=$(cat "$stack_compose")
 
-body=$(jq -n \
+create_body=$(jq -n \
   --arg name "$STACK_NAME" \
   --arg compose "$compose_content" \
   --argjson env "$stack_env" \
-  --argjson endpoint "$ENDPOINT_ID" \
-  --argjson type "$STACK_TYPE_ID" \
   --arg swarm "$swarm_id" \
-  --argjson registry "$registry_auth" \
+  --arg kind "$STACK_KIND" \
   '{
      Name: $name,
-     Env: $env,
-     ResourceGroup: "1",
-     ComposeFileContent: $compose,
      StackFileContent: $compose,
-     EndpointId: $endpoint,
+     Env: $env,
      FromAppTemplate: false
    }
-   + (if $type == 1 then {Option:{type:"swarm"}, SwarmID:$swarm} else {Option:{type:"standalone"}} end)
-   + (if $registry == null then {} else {RegistryAuthentication: $registry} end)')
+   + (if $kind == "swarm" then {SwarmID: $swarm} else {} end)')
+
+update_body=$(jq -n \
+  --arg compose "$compose_content" \
+  --argjson env "$stack_env" \
+  '{
+     StackFileContent: $compose,
+     Env: $env,
+     Prune: false,
+     RepullImageAndRedeploy: true
+   }')
 
 # --- 7. criar ou atualizar ----------------------------------------------------
 
@@ -202,27 +236,26 @@ if [ "${DRY_RUN:-0}" = "1" ]; then
   cat "$stack_compose"
   log "ambiente da stack:"
   jq . <<<"$stack_env"
-  log "corpo do pedido (POST /api/stacks?type=${STACK_TYPE_ID}&method=string&endpointId=${ENDPOINT_ID}):"
-  jq . <<<"$body"
+  log "corpo do pedido (POST /api/stacks/create/${STACK_KIND}/string?endpointId=${ENDPOINT_ID}):"
+  jq . <<<"$create_body"
   ok "dry-run concluído — nada foi publicado"
   exit 0
 fi
 
 if [ -n "$existing" ]; then
   log "a stack '${STACK_NAME}' existe (id ${existing}) — a atualizar"
-  body=$(jq --arg id "$existing" '. + {Id:$id, StackId:$id}' <<<"$body")
   curl -fsS -X PUT "${PORTAINER_URL}/api/stacks/${existing}?endpointId=${ENDPOINT_ID}" \
     -H 'Content-Type: application/json' \
     "${auth_args[@]}" \
-    -d "$body" >/dev/null
+    -d "$update_body" >/dev/null
   ok "stack ${STACK_NAME} atualizada"
 else
   log "a stack '${STACK_NAME}' ainda não existe — a criar"
   curl -fsS -X POST \
-    "${PORTAINER_URL}/api/stacks?type=${STACK_TYPE_ID}&method=string&endpointId=${ENDPOINT_ID}" \
+    "${PORTAINER_URL}/api/stacks/create/${STACK_KIND}/string?endpointId=${ENDPOINT_ID}" \
     -H 'Content-Type: application/json' \
     "${auth_args[@]}" \
-    -d "$body" >/dev/null
+    -d "$create_body" >/dev/null
   ok "stack ${STACK_NAME} criada"
 fi
 
