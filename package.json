@@ -1,0 +1,14 @@
+{
+  "name": "woodesk-workspace",
+  "private": true,
+  "description": "Root workspace proxy for Woodesk Comercial",
+  "scripts": {
+    "dev": "npm run dev --prefix wacrm-main",
+    "dev:all": "npm run dev --prefix wacrm-main",
+    "build": "npm run build:webpack --prefix wacrm-main",
+    "start": "npm run start --prefix wacrm-main",
+    "test": "npm test --prefix wacrm-main",
+    "typecheck": "npm run typecheck --prefix wacrm-main",
+    "db:migrate": "npm run db:migrate --prefix wacrm-main"
+  }
+}
