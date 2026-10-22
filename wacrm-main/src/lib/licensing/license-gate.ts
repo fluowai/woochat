@@ -17,15 +17,29 @@ export interface LicenseGateState {
 
 export interface LicenseGateOptions {
   now?: Date;
+  /**
+   * Overrides for the license configuration. When provided, the computed
+   * state is never cached — the cache is keyed by the process env, and a
+   * caller with a different env (the boot gate, tests) would otherwise
+   * read another installation's state.
+   */
+  env?: {
+    licenseKey?: string | undefined;
+    publicKeyB64?: string | undefined;
+    installationId?: string | undefined;
+  };
 }
 
 const CACHE_TTL_MS = 5 * 60_000;
 
 let cache: { state: LicenseGateState; cachedAt: number } | null = null;
 
-async function computeState(now: Date): Promise<LicenseGateState> {
-  const licenseKey = process.env.LICENSE_KEY;
-  const publicKeyB64 = process.env.LICENSE_PUBLIC_KEY;
+async function computeState(
+  now: Date,
+  env?: LicenseGateOptions['env'],
+): Promise<LicenseGateState> {
+  const licenseKey = env?.licenseKey ?? process.env.LICENSE_KEY;
+  const publicKeyB64 = env?.publicKeyB64 ?? process.env.LICENSE_PUBLIC_KEY;
   if (!licenseKey) {
     return { mode: 'hosted', status: 'unconfigured', reason: 'missing_license_key' };
   }
@@ -33,7 +47,7 @@ async function computeState(now: Date): Promise<LicenseGateState> {
     return { mode: 'hosted', status: 'unconfigured', reason: 'missing_public_key' };
   }
 
-  const installationId = process.env.INSTALLATION_ID;
+  const installationId = env?.installationId ?? process.env.INSTALLATION_ID;
   const lastSeen = installationId ? await getLastSeen(installationId) : null;
 
   const result = await verifyStackLicense(licenseKey, {
@@ -60,11 +74,11 @@ async function computeState(now: Date): Promise<LicenseGateState> {
 export async function getLicenseGateState(
   options: LicenseGateOptions = {},
 ): Promise<LicenseGateState> {
-  const useCache = !options.now;
+  const useCache = !options.now && !options.env;
   if (useCache && cache && Date.now() - cache.cachedAt < CACHE_TTL_MS) {
     return cache.state;
   }
-  const state = await computeState(options.now ?? new Date());
+  const state = await computeState(options.now ?? new Date(), options.env);
   if (useCache) {
     cache = { state, cachedAt: Date.now() };
   }

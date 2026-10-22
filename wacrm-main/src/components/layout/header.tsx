@@ -19,6 +19,14 @@ import {
 import { ModeToggle } from "@/components/layout/mode-toggle";
 
 const pageTitles: Record<string, string> = {
+  "/platform/resellers": "platformResellers",
+  "/platform/licenses": "platformLicenses",
+  "/platform/plans": "platformPlans",
+  "/platform/tenants": "platformTenants",
+  "/platform/audit": "platformAudit",
+  "/platform": "platformOverview",
+  "/reseller": "reseller",
+  "/admin": "admin",
   "/dashboard": "dashboard",
   "/inbox": "inbox",
   "/notifications": "notifications",

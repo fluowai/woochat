@@ -9,6 +9,7 @@ import { useTotalUnread } from "@/hooks/use-total-unread";
 import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
 import { WootechLogo } from "@/components/brand/wootech-logo";
 import {
+  Activity,
   Bell,
   Bot,
   Building2,
@@ -16,6 +17,8 @@ import {
   Crown,
   GitBranch,
   Globe,
+  KeyRound,
+  Layers,
   LayoutDashboard,
   LogOut,
   MessageSquare,
@@ -126,6 +129,12 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
   const totalUnread = useTotalUnread();
   const unreadNotifications = useUnreadNotifications();
 
+  const effectiveContext = useMemo(() => {
+    if (pathname.startsWith("/platform") && isMegaAdmin) return "platform";
+    if (pathname.startsWith("/reseller") && isSuperAdmin) return "reseller";
+    return activeContext;
+  }, [pathname, isMegaAdmin, isSuperAdmin, activeContext]);
+
   const visibleNavItems = useMemo(() => {
     const items: Array<{
       href: string;
@@ -134,14 +143,19 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
       beta?: boolean;
     }> = [];
 
-    // 1. Mega Admin in platform context
-    if (isMegaAdmin && activeContext === "platform") {
-      items.push({ href: "/platform", labelKey: "platform", icon: Globe });
+    // 1. Mega Admin in platform context (Governança Global e Infraestrutura SaaS)
+    if (isMegaAdmin && effectiveContext === "platform") {
+      items.push({ href: "/platform", labelKey: "platformOverview", icon: LayoutDashboard });
+      items.push({ href: "/platform/resellers", labelKey: "platformResellers", icon: Building2 });
+      items.push({ href: "/platform/licenses", labelKey: "platformLicenses", icon: KeyRound });
+      items.push({ href: "/platform/plans", labelKey: "platformPlans", icon: Layers });
+      items.push({ href: "/platform/tenants", labelKey: "platformTenants", icon: Users });
+      items.push({ href: "/platform/audit", labelKey: "platformAudit", icon: Activity });
       return items;
     }
 
     // 2. Super Admin in reseller context
-    if (isSuperAdmin && activeContext === "reseller") {
+    if (isSuperAdmin && effectiveContext === "reseller") {
       items.push({ href: "/reseller", labelKey: "reseller", icon: Building2 });
       return items;
     }
@@ -170,17 +184,17 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
     }
 
     return items;
-  }, [isMegaAdmin, isSuperAdmin, activeContext, canManageMembers, canEditSettings]);
+  }, [isMegaAdmin, isSuperAdmin, effectiveContext, canManageMembers, canEditSettings]);
 
   const visibleBottomItems = useMemo(() => {
-    if (activeContext === "platform" || activeContext === "reseller") {
-      return [];
+    if (effectiveContext === "platform" || effectiveContext === "reseller") {
+      return [{ href: "/settings", labelKey: "settings", icon: Settings }];
     }
     if (canManageMembers || canEditSettings) {
       return [{ href: "/settings", labelKey: "settings", icon: Settings }];
     }
     return [];
-  }, [activeContext, canManageMembers, canEditSettings]);
+  }, [effectiveContext, canManageMembers, canEditSettings]);
   // Only surface the account-name strip when it actually carries
   // information. A solo user's personal account is named after them
   // (the 017 signup trigger seeds it from `full_name`), so showing it
@@ -267,19 +281,34 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
           <div className="px-3 pt-3 pb-1">
             <div className="flex items-center justify-between rounded-lg border border-border/80 bg-muted/40 p-1 text-xs">
               {isMegaAdmin && (
-                <button
-                  type="button"
-                  onClick={() => switchContext(activeContext === "platform" ? "company" : "platform")}
-                  className={cn(
-                    "flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1 font-medium transition-all",
-                    activeContext === "platform"
-                      ? "bg-primary text-primary-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  <Globe className="size-3.5" />
-                  <span>{activeContext === "platform" ? t("platformMode") : t("companyMode")}</span>
-                </button>
+                <div className="flex w-full items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => switchContext("platform")}
+                    className={cn(
+                      "flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 font-medium transition-all",
+                      effectiveContext === "platform"
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    <Globe className="size-3.5" />
+                    <span>{t("platformMode")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchContext("company")}
+                    className={cn(
+                      "flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 font-medium transition-all",
+                      effectiveContext === "company"
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    <Building2 className="size-3.5" />
+                    <span>{t("companyMode")}</span>
+                  </button>
+                </div>
               )}
               {!isMegaAdmin && isSuperAdmin && (
                 <div className="flex w-full items-center gap-1">
@@ -288,7 +317,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                     onClick={() => switchContext("reseller")}
                     className={cn(
                       "flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 font-medium transition-all",
-                      activeContext === "reseller"
+                      effectiveContext === "reseller"
                         ? "bg-primary text-primary-foreground shadow-sm"
                         : "text-muted-foreground hover:text-foreground"
                     )}
@@ -301,7 +330,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                     onClick={() => switchContext("company")}
                     className={cn(
                       "flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 font-medium transition-all",
-                      activeContext === "company"
+                      effectiveContext === "company"
                         ? "bg-primary text-primary-foreground shadow-sm"
                         : "text-muted-foreground hover:text-foreground"
                     )}
@@ -319,9 +348,14 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         <nav className="flex-1 overflow-y-auto px-3 py-4">
           <ul className="flex flex-col gap-1">
             {visibleNavItems.map((item) => {
+              const isRootPlatform = item.href === "/platform";
+              const isRootDashboard = item.href === "/dashboard";
+              const isRootAdmin = item.href === "/admin";
+              const isRootReseller = item.href === "/reseller";
+
               const isActive =
                 pathname === item.href ||
-                (item.href !== "/dashboard" && item.href !== "/admin" && pathname.startsWith(item.href));
+                (!isRootDashboard && !isRootAdmin && !isRootPlatform && !isRootReseller && pathname.startsWith(item.href));
 
               const showUnreadDot =
                 item.href === "/inbox" && totalUnread > 0 && !isActive;

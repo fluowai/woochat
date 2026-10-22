@@ -16,6 +16,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { InfraPanel } from "@/components/reseller/infra-panel";
 import { LicensePanel } from "@/components/reseller/license-panel";
+import { StackPanel } from "@/components/reseller/stack-panel";
 import { CreateCompanyDialog } from "@/components/reseller/create-company-dialog";
 
 export default function ResellerPortalPage() {
@@ -168,6 +169,7 @@ export default function ResellerPortalPage() {
       </Card>
 
       <InfraPanel canEdit={isSuperAdmin} />
+      <StackPanel canEdit={isSuperAdmin} />
       <LicensePanel canView={isSuperAdmin} />
     </div>
   );

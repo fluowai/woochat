@@ -1,146 +1,167 @@
 # ==============================================================================
-# Woodesk Comercial / Wootech CRM — Stack de Produção (Portainer / Docker Swarm)
-# Domínio: woocrm.wootech.com.br
-# Rede Externa: woo-network (core.wootech.com.br - woo-core-01)
+# WooChat / Woodesk Comercial — Stack Swarm Oficial (Portainer Web UI)
+# Cluster Swarm: core.wootech.com.br (woo-core-01)
+# Rede Overlay Externa: woo-network (ID: 90dc9qtro0euu4ype94xoawb7)
+# Repositório Principal: https://github.com/fluowai/woochat
+# Domínio Principal: https://woochat.wootech.com.br (e woocrm.wootech.com.br)
+# Motor WhatsApp: WA-AKG (https://github.com/mrifqidaffaaditya/wa-akg)
+# Motor VoIP: WaCalls (https://github.com/JotaDev66/WaCalls)
 # ==============================================================================
 
 version: '3.8'
 
 services:
   # ----------------------------------------------------------------------------
-  # 1. Aplicação Principal: Woodesk / Wootech CRM (Next.js 16 Standalone)
+  # 1. Aplicação Principal: WooChat / CRM (Next.js 16 Standalone)
   # ----------------------------------------------------------------------------
   woocrm-app:
-    image: ${WOOCRM_IMAGE:-ghcr.io/wootech/woodesk-comercial:latest}
-    build:
-      context: ./wacrm-main
-      dockerfile: Dockerfile
-      args:
-        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://woocrm.wootech.com.br}
-        NEXT_PUBLIC_APP_LOCALE: ${NEXT_PUBLIC_APP_LOCALE:-pt}
-        NEXT_PUBLIC_BRAND_NAME: ${NEXT_PUBLIC_BRAND_NAME:-Wootech CRM}
-        NEXT_PUBLIC_BRAND_SHORT: ${NEXT_PUBLIC_BRAND_SHORT:-Wootech}
-        NEXT_PUBLIC_BRAND_ORG: ${NEXT_PUBLIC_BRAND_ORG:-Wootech}
-        NEXT_PUBLIC_BRAND_URL: ${NEXT_PUBLIC_BRAND_URL:-https://wootech.com.br}
-        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
-        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
-    container_name: woocrm-app
-    restart: unless-stopped
+    image: ghcr.io/fluowai/woochat:latest
     networks:
       - woo-network
-      - woocrm-internal
     depends_on:
-      woocrm-redis:
-        condition: service_healthy
+      - woocrm-redis
     environment:
       - NODE_ENV=production
       - PORT=3000
       - HOSTNAME=0.0.0.0
 
-      # Domínio Canônico e Marca
-      - NEXT_PUBLIC_SITE_URL=https://woocrm.wootech.com.br
+      # Domínio Canônico e Identidade da Marca
+      - NEXT_PUBLIC_SITE_URL=https://woochat.wootech.com.br
       - NEXT_PUBLIC_APP_LOCALE=pt
       - NEXT_PUBLIC_BRAND_NAME=Wootech CRM
-      - NEXT_PUBLIC_BRAND_SHORT=Wootech
+      - NEXT_PUBLIC_BRAND_SHORT=WooChat
       - NEXT_PUBLIC_BRAND_ORG=Wootech
       - NEXT_PUBLIC_BRAND_URL=https://wootech.com.br
 
-      # Supabase (API / Auth / Storage)
-      - NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL}
-      - NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY}
-      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
-      - SUPABASE_JWT_SECRET=${SUPABASE_JWT_SECRET}
-      - DATABASE_URL=${DATABASE_URL}
+      # Banco de Dados Supabase (Nuvem Oficial AWS sa-east-1)
+      - NEXT_PUBLIC_SUPABASE_URL=https://tmcwacoaxkjfmlilmolz.supabase.co
+      - NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRtY3dhY29heGtqZm1saWxtb2x6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4NDIxMTYsImV4cCI6MjEwNzQxODExNn0.TP6YSPoAUgJGWGLE8BWjP6OVME3gBsG8uFXZEl6fQtQ
+      - SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRtY3dhY29heGtqZm1saWxtb2x6Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5MTg0MjExNiwiZXhwIjoyMTA3NDE4MTE2fQ.UleTkEcUpyX53QSVAej_gA9xMjRTw62veTfOzkYyvHM
+      - SUPABASE_JWT_SECRET=5pztxCcpNzSyMi5qEUFNPRztLHSjQbovI29A2WDyHU89cySgGEiRtdTpNyhuYni+24xOmHQPA0VCiX7NoNp0OQ==
+      - DATABASE_URL=postgresql://postgres.tmcwacoaxkjfmlilmolz:VrtYoeNB5apKoaQV@aws-1-sa-east-1.pooler.supabase.com:6543/postgres
 
       # Segurança, Assinatura e Criptografia
-      - ENCRYPTION_KEY=${ENCRYPTION_KEY}
-      - META_APP_SECRET=${META_APP_SECRET}
-      - AUTOMATION_CRON_SECRET=${AUTOMATION_CRON_SECRET}
+      - ENCRYPTION_KEY=3cdba78c2171eb633c0db70c04a3076a2262a52c6500871f439727872091fdd2
+      - META_APP_SECRET=placeholder-meta-app-secret-dev
+      - AUTOMATION_CRON_SECRET=wootech-cron-secret-8180c32094e6042d
 
-      # Motores Auxiliares Conectados (WA-AKG Gateway / Áudio / Discadora)
-      - WA_AKG_BASE_URL=${WA_AKG_BASE_URL:-http://woocrm-wa-akg:3001}
-      - WA_AKG_API_KEY=${WA_AKG_API_KEY:-wootech-akg-secret-key-123}
-      - VOICEBOX_BASE_URL=${VOICEBOX_BASE_URL:-http://woocrm-voicebox:8000}
-      - WACALLS_WS_URL=${WACALLS_WS_URL:-wss://woocrm.wootech.com.br/ws}
-      - WACALLS_HTTP_URL=${WACALLS_HTTP_URL:-http://woocrm-app:3000/api/whatsapp/calls}
+      # E-mail Transacional & Marketing (Resend)
+      - RESEND_API_KEY=re_b6DBevLZ_7k5caKp2DWMLxojbUdRbwCXY
+
+      # Motores Auxiliares Conectados (WhatsApp WA-AKG & Ligações WaCalls)
+      - WA_AKG_BASE_URL=http://woocrm-wa-akg:3001
+      - WA_AKG_API_KEY=wootech-akg-secret-key-123
+      - WACALLS_BASE_URL=http://woocrm-wacalls:8080
+      - WACALLS_API_KEY=wootech-calls-secret-2026
+      - WACALLS_WS_URL=wss://woochat.wootech.com.br/calls/ws
+      - WACALLS_HTTP_URL=http://woocrm-wacalls:8080
+      - NEXT_PUBLIC_WACALLS_WS_URL=wss://woochat.wootech.com.br/calls/ws
 
       # Cache Redis
       - REDIS_URL=redis://woocrm-redis:6379
 
-    labels:
-      - "traefik.enable=true"
-      - "traefik.docker.network=woo-network"
-      - "traefik.http.routers.woocrm.rule=Host(`woocrm.wootech.com.br`)"
-      - "traefik.http.routers.woocrm.entrypoints=websecure"
-      - "traefik.http.routers.woocrm.tls=true"
-      - "traefik.http.routers.woocrm.tls.certresolver=letsencrypt"
-      - "traefik.http.services.woocrm.loadbalancer.server.port=3000"
     deploy:
       replicas: 1
       restart_policy:
-        condition: on-failure
+        condition: any
       labels:
         - "traefik.enable=true"
         - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.woocrm.rule=Host(`woocrm.wootech.com.br`)"
+        - "traefik.http.routers.woocrm.rule=Host(`woochat.wootech.com.br`) || Host(`woocrm.wootech.com.br`)"
         - "traefik.http.routers.woocrm.entrypoints=websecure"
         - "traefik.http.routers.woocrm.tls=true"
         - "traefik.http.routers.woocrm.tls.certresolver=letsencrypt"
         - "traefik.http.services.woocrm.loadbalancer.server.port=3000"
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 25s
 
   # ----------------------------------------------------------------------------
   # 2. Motor de WhatsApp QR Code: WA-AKG (Baileys Multi-Device)
   # ----------------------------------------------------------------------------
   woocrm-wa-akg:
-    image: ${WA_AKG_IMAGE:-ghcr.io/mrifqidaffaaditya/wa-akg:latest}
-    container_name: woocrm-wa-akg
-    restart: unless-stopped
+    image: ghcr.io/mrifqidaffaaditya/wa-akg:latest
+    ports:
+      - target: 3001
+        published: 3001
+        protocol: tcp
+        mode: host
     networks:
-      - woocrm-internal
+      - woo-network
     environment:
       - PORT=3001
-      - API_KEY=${WA_AKG_API_KEY:-wootech-akg-secret-key-123}
+      - API_KEY=wootech-akg-secret-key-123
       - WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/wa-akg
     volumes:
       - woocrm-wa-akg-sessions:/app/sessions
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+      labels:
+        - "traefik.enable=true"
+        - "traefik.docker.network=woo-network"
+        - "traefik.http.routers.wa-akg.rule=Host(`wa.wootech.com.br`) || (Host(`woochat.wootech.com.br`) && PathPrefix(`/wa-api`))"
+        - "traefik.http.routers.wa-akg.entrypoints=websecure"
+        - "traefik.http.routers.wa-akg.tls=true"
+        - "traefik.http.routers.wa-akg.tls.certresolver=letsencrypt"
+        - "traefik.http.services.wa-akg.loadbalancer.server.port=3001"
 
   # ----------------------------------------------------------------------------
-  # 3. Cache & PubSub em Memória (Redis 7)
+  # 3. Motor de Ligações e Voz: WaCalls (VoIP WhatsApp WebRTC / Go)
+  # ----------------------------------------------------------------------------
+  woocrm-wacalls:
+    image: jotadev66/wacalls:latest
+    ports:
+      - target: 8080
+        published: 8080
+        protocol: tcp
+        mode: host
+    networks:
+      - woo-network
+    environment:
+      - PORT=8080
+      - API_KEY=wootech-calls-secret-2026
+      - WA_AKG_URL=http://woocrm-wa-akg:3001
+      - CRM_WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/calls
+    volumes:
+      - woocrm-wacalls-data:/data
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+      labels:
+        - "traefik.enable=true"
+        - "traefik.docker.network=woo-network"
+        - "traefik.http.routers.wacalls.rule=Host(`calls.wootech.com.br`) || (Host(`woochat.wootech.com.br`) && PathPrefix(`/calls`))"
+        - "traefik.http.routers.wacalls.entrypoints=websecure"
+        - "traefik.http.routers.wacalls.tls=true"
+        - "traefik.http.routers.wacalls.tls.certresolver=letsencrypt"
+        - "traefik.http.services.wacalls.loadbalancer.server.port=8080"
+
+  # ----------------------------------------------------------------------------
+  # 4. Cache & PubSub em Memória (Redis 7)
   # ----------------------------------------------------------------------------
   woocrm-redis:
     image: redis:7-alpine
-    container_name: woocrm-redis
-    restart: unless-stopped
     networks:
-      - woocrm-internal
+      - woo-network
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - woocrm-redis-data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
 
   # ----------------------------------------------------------------------------
-  # 4. Agendador Automático de Tarefas em Segundo Plano (HTTP Cron)
+  # 5. Agendador Automático de Tarefas em Segundo Plano (HTTP Cron)
   # ----------------------------------------------------------------------------
   woocrm-cron:
     image: alpine:latest
-    container_name: woocrm-cron
-    restart: unless-stopped
     networks:
-      - woocrm-internal
+      - woo-network
     depends_on:
       - woocrm-app
     environment:
-      - CRON_SECRET=${AUTOMATION_CRON_SECRET:-wootech-cron-secret-2026}
+      - CRON_SECRET=wootech-cron-secret-8180c32094e6042d
     command: >
       sh -c "
       apk add --no-cache curl tzdata &&
@@ -148,21 +169,80 @@ services:
       echo '* * * * * curl -sf -H \"Authorization: Bearer $$CRON_SECRET\" http://woocrm-app:3000/api/automations/cron > /dev/null 2>&1' > /etc/crontabs/root &&
       echo '* * * * * curl -sf -H \"Authorization: Bearer $$CRON_SECRET\" http://woocrm-app:3000/api/flows/cron > /dev/null 2>&1' >> /etc/crontabs/root &&
       echo '*/5 * * * * curl -sf -H \"Authorization: Bearer $$CRON_SECRET\" http://woocrm-app:3000/api/stacks/heartbeat > /dev/null 2>&1' >> /etc/crontabs/root &&
-      echo 'Cron scheduler pronto e ativo para woocrm.wootech.com.br' &&
+      echo 'Cron scheduler pronto e ativo para woochat.wootech.com.br' &&
       crond -f -l 8
       "
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+
+  # ----------------------------------------------------------------------------
+  # 6. Motor de Funis / Builder Customizado (Sua Marca - WooCRM Flows)
+  # ----------------------------------------------------------------------------
+  woocrm-flows-builder:
+    image: ghcr.io/fluowai/woocrm-flows-builder:latest
+    networks:
+      - woo-network
+    environment:
+      - NODE_ENV=production
+      - NEXTAUTH_URL=https://builder.woocrm.wootech.com.br
+      - NEXT_PUBLIC_VIEWER_URL=https://bot.woocrm.wootech.com.br
+      - ENCRYPTION_SECRET=3cdba78c2171eb633c0db70c04a3076a2262a52c6500871f439727872091fdd2
+      - DATABASE_URL=postgresql://postgres.tmcwacoaxkjfmlilmolz:VrtYoeNB5apKoaQV@aws-1-sa-east-1.pooler.supabase.com:6543/postgres
+      - DISABLE_TELEMETRY=true
+      - NEXT_PUBLIC_BRAND_NAME=WooCRM Flows
+      - NEXT_PUBLIC_BRAND_URL=https://woocrm.wootech.com.br
+      - ADMIN_EMAIL=admin@wootech.com.br
+      - DEFAULT_WORKSPACE_NAME=Wootech
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+      labels:
+        - "traefik.enable=true"
+        - "traefik.docker.network=woo-network"
+        - "traefik.http.routers.woocrm-builder.rule=Host(`builder.woocrm.wootech.com.br`) || Host(`flows.woocrm.wootech.com.br`)"
+        - "traefik.http.routers.woocrm-builder.entrypoints=websecure"
+        - "traefik.http.routers.woocrm-builder.tls=true"
+        - "traefik.http.routers.woocrm-builder.tls.certresolver=letsencrypt"
+        - "traefik.http.services.woocrm-builder.loadbalancer.server.port=3000"
+
+  # ----------------------------------------------------------------------------
+  # 7. Motor de Execução de Funis / Viewer (Sua Marca - WooCRM Bot)
+  # ----------------------------------------------------------------------------
+  woocrm-flows-viewer:
+    image: ghcr.io/fluowai/woocrm-flows-viewer:latest
+    networks:
+      - woo-network
+    environment:
+      - NODE_ENV=production
+      - NEXTAUTH_URL=https://bot.woocrm.wootech.com.br
+      - NEXT_PUBLIC_VIEWER_URL=https://bot.woocrm.wootech.com.br
+      - ENCRYPTION_SECRET=3cdba78c2171eb633c0db70c04a3076a2262a52c6500871f439727872091fdd2
+      - DATABASE_URL=postgresql://postgres.tmcwacoaxkjfmlilmolz:VrtYoeNB5apKoaQV@aws-1-sa-east-1.pooler.supabase.com:6543/postgres
+      - DISABLE_TELEMETRY=true
+      - NEXT_PUBLIC_BRAND_NAME=WooCRM Flows
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+      labels:
+        - "traefik.enable=true"
+        - "traefik.docker.network=woo-network"
+        - "traefik.http.routers.woocrm-viewer.rule=Host(`bot.woocrm.wootech.com.br`)"
+        - "traefik.http.routers.woocrm-viewer.entrypoints=websecure"
+        - "traefik.http.routers.woocrm-viewer.tls=true"
+        - "traefik.http.routers.woocrm-viewer.tls.certresolver=letsencrypt"
+        - "traefik.http.services.woocrm-viewer.loadbalancer.server.port=3000"
 
 # ==============================================================================
-# Redes (Network Topology)
+# Redes (Network Topology - Docker Swarm)
 # ==============================================================================
 networks:
-  # Rede externa do Portainer Wootech (core.wootech.com.br / woo-core-01)
+  # Rede overlay existente no cluster Portainer / Traefik
   woo-network:
     external: true
-
-  # Rede interna isolada para comunicação app <-> db <-> redis <-> cron
-  woocrm-internal:
-    driver: bridge
 
 # ==============================================================================
 # Volumes Persistentes
@@ -172,3 +252,5 @@ volumes:
     name: woocrm-redis-data
   woocrm-wa-akg-sessions:
     name: woocrm-wa-akg-sessions
+  woocrm-wacalls-data:
+    name: woocrm-wacalls-data

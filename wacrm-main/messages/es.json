@@ -54,7 +54,13 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Perfil",
     "menuSettings": "Configuración",
-    "menuSignOut": "Cerrar sesión"
+    "menuSignOut": "Cerrar sesión",
+    "platformOverview": "Overview",
+    "platformResellers": "Partner Resellers",
+    "platformLicenses": "Licenses & Clusters",
+    "platformPlans": "Plans & Quotas",
+    "platformTenants": "Companies & Tenants",
+    "platformAudit": "Audit & Governance"
   },
   "Header": {
     "dashboard": "Panel",
@@ -73,7 +79,16 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Perfil",
     "menuSettings": "Configuración",
-    "menuSignOut": "Cerrar sesión"
+    "menuSignOut": "Cerrar sesión",
+    "platform": "Global Platform",
+    "platformOverview": "Global Platform Overview",
+    "platformResellers": "Partner Resellers (White Label)",
+    "platformLicenses": "Licenses & Clusters",
+    "platformPlans": "Official Plans & Quotas",
+    "platformTenants": "Global Companies & Tenants",
+    "platformAudit": "Audit & Governance",
+    "reseller": "Reseller Portal",
+    "admin": "Company Admin"
   },
   "ModeToggle": {
     "switchMode": "Cambiar al modo {mode}"
@@ -3106,6 +3121,38 @@
       "grace": "Período de gracia",
       "stacksTitle": "Stacks",
       "stacksEmpty": "Aún no hay stacks reportando."
+    },
+    "stackPanel": {
+      "title": "Stack de tu empresa",
+      "description": "Genera el stack de tu empresa con tu propio Supabase, tu propio MinIO, una licencia firmada y una contraseña de control.",
+      "loadFailed": "No se pudo cargar el estado del stack.",
+      "networkError": "Error de red. Inténtalo de nuevo.",
+      "generateFailed": "No se pudo generar el stack.",
+      "generated": "Stack generado.",
+      "notConfigured": "No configurada",
+      "supabase": "Supabase",
+      "storage": "Almacenamiento",
+      "providerSupabase": "Supabase Storage",
+      "needDataSource": "Configura Supabase y el almacenamiento en la pestaña Infraestructura antes de generar el stack.",
+      "hostLabel": "Host",
+      "hostPlaceholder": "tuempresa.wootech.com.br",
+      "brandLabel": "Nombre de la marca",
+      "brandPlaceholder": "Tu Empresa",
+      "validDaysLabel": "Validez de la licencia (días)",
+      "graceDaysLabel": "Período de gracia (días)",
+      "generate": "Generar stack",
+      "generating": "Generando...",
+      "installation": "Instalación",
+      "passwordLabel": "Contraseña de control",
+      "copyPassword": "Copiar contraseña",
+      "passwordHint": "Esta contraseña solo se muestra ahora — el stack no arrancará sin ella.",
+      "validUntil": "Licencia válida hasta",
+      "downloadCompose": "docker-compose.yml",
+      "downloadEnv": ".env",
+      "downloadReadme": "README.md",
+      "copied": "copiado",
+      "copyFailed": "No se pudo copiar.",
+      "stacksTitle": "Stacks registradas"
     }
   }
 }

@@ -412,7 +412,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             name: "Wootech Parceiro Alpha",
             role: "super_admin",
           });
-          setActiveContextState("company");
+          const savedCtx =
+            typeof window !== "undefined"
+              ? (localStorage.getItem("woodesk_active_context") as ActiveContext | null)
+              : null;
+          setActiveContextState(savedCtx ?? "platform");
           setLoading(false);
           setProfileLoading(false);
           clearTimeout(safetyTimer);

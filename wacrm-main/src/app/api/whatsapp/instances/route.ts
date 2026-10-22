@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
+import QRCode from 'qrcode';
 
 function getBaseUrl(): string {
   const url = process.env.WA_AKG_BASE_URL || 'http://localhost:3001';
@@ -9,6 +10,27 @@ function getBaseUrl(): string {
 
 function getApiKey(): string {
   return process.env.WA_AKG_API_KEY || '';
+}
+
+async function formatQrToDataUrl(rawQr: string): Promise<string> {
+  if (!rawQr) return '';
+  if (rawQr.startsWith('data:image/')) return rawQr;
+  if (rawQr.startsWith('iVBORw0KGgo')) {
+    return `data:image/png;base64,${rawQr}`;
+  }
+  try {
+    return await QRCode.toDataURL(rawQr, {
+      margin: 2,
+      scale: 8,
+      color: {
+        dark: '#111827',
+        light: '#FFFFFF',
+      },
+    });
+  } catch (err) {
+    console.warn('[WA instances] QRCode conversion error, returning raw:', err);
+    return rawQr;
+  }
 }
 
 function getAdminClient() {
@@ -101,32 +123,44 @@ export async function GET(req: NextRequest) {
     let status = connectedChannel ? 'connected' : 'disconnected';
     let phone: string | null = connectedChannel?.phone_number_id || null;
     let qrCode: string | null = null;
+    let engineOnline = false;
 
     // Check WA-AKG daemon status if available
     try {
       const qrRes = await fetch(`${baseUrl}/api/sessions/${sessionId}/qr`, {
         headers: { 'X-API-Key': apiKey },
-        signal: AbortSignal.timeout(1200),
+        signal: AbortSignal.timeout(8000),
       });
       if (qrRes.ok) {
+        engineOnline = true;
         const qrData = await qrRes.json().catch(() => null);
-        qrCode = qrData?.qr || qrData?.qrCode || qrData?.data || null;
+        const raw = qrData?.qr || qrData?.qrCode || qrData?.data || null;
+        if (raw) {
+          qrCode = await formatQrToDataUrl(raw);
+        }
       }
 
       const statusRes = await fetch(`${baseUrl}/api/sessions/${sessionId}/status`, {
         headers: { 'X-API-Key': apiKey },
-        signal: AbortSignal.timeout(1200),
+        signal: AbortSignal.timeout(8000),
       });
       if (statusRes.ok) {
+        engineOnline = true;
         const statusData = await statusRes.json().catch(() => ({}));
         status = statusData?.status || (qrCode ? 'scan_qr' : status);
         if (statusData?.phone) phone = statusData.phone;
       }
     } catch {
-      // WA-AKG daemon offline; fall back to database channel state or mock QR
-      if (status !== 'connected') {
+      engineOnline = false;
+    }
+
+    // Never return mock QR unless explicitly enabled in environment
+    if (!qrCode && status !== 'connected') {
+      if (process.env.ENABLE_MOCK_QR === 'true') {
         qrCode = generateMockQrDataUrl(sessionId);
         status = 'scan_qr';
+      } else if (!engineOnline) {
+        status = 'offline';
       }
     }
 
@@ -135,6 +169,8 @@ export async function GET(req: NextRequest) {
       status: qrCode && status !== 'connected' ? 'scan_qr' : status,
       qrCode,
       phone,
+      engineOnline,
+      engineUrl: baseUrl,
       channels: dbChannels,
     });
   } catch (err) {
@@ -233,6 +269,7 @@ export async function POST(req: NextRequest) {
     const baseUrl = getBaseUrl();
     const apiKey = getApiKey();
     let qrCode: string | null = null;
+    let engineError: string | null = null;
 
     try {
       const createRes = await fetch(`${baseUrl}/api/sessions`, {
@@ -245,20 +282,54 @@ export async function POST(req: NextRequest) {
           sessionId,
           name: sessionName,
         }),
-        signal: AbortSignal.timeout(1500),
+        signal: AbortSignal.timeout(12000),
       });
 
       if (createRes.ok) {
         const createData = await createRes.json().catch(() => ({}));
-        qrCode = createData?.qr || createData?.qrCode || null;
+        const raw = createData?.qr || createData?.qrCode || createData?.data || null;
+        if (raw) {
+          qrCode = await formatQrToDataUrl(raw);
+        } else {
+          // If session created without inline QR, fetch from the QR endpoint
+          const qrRes = await fetch(`${baseUrl}/api/sessions/${sessionId}/qr`, {
+            headers: { 'X-API-Key': apiKey },
+            signal: AbortSignal.timeout(8000),
+          });
+          if (qrRes.ok) {
+            const qrData = await qrRes.json().catch(() => null);
+            const rawQr = qrData?.qr || qrData?.qrCode || qrData?.data || null;
+            if (rawQr) {
+              qrCode = await formatQrToDataUrl(rawQr);
+            }
+          }
+        }
+      } else {
+        const errText = await createRes.text().catch(() => '');
+        engineError = `Motor WA-AKG HTTP ${createRes.status}: ${errText || createRes.statusText}`;
       }
-    } catch {
-      // WA-AKG daemon not running; use high-res SVG QR data URL
-      qrCode = generateMockQrDataUrl(sessionId);
+    } catch (err: any) {
+      engineError = `Falha ao conectar no motor WA-AKG em ${baseUrl} (${err?.message || 'timeout/offline'})`;
     }
 
     if (!qrCode) {
-      qrCode = generateMockQrDataUrl(sessionId);
+      if (process.env.ENABLE_MOCK_QR === 'true') {
+        qrCode = generateMockQrDataUrl(sessionId);
+      } else {
+        return NextResponse.json(
+          {
+            success: false,
+            sessionId,
+            status: 'offline',
+            qrCode: null,
+            engineUrl: baseUrl,
+            error:
+              engineError ||
+              `Motor WhatsApp (WA-AKG) indisponível em ${baseUrl}. Inicie o container woocrm-wa-akg na porta 3001.`,
+          },
+          { status: 503 }
+        );
+      }
     }
 
     return NextResponse.json({
@@ -266,6 +337,7 @@ export async function POST(req: NextRequest) {
       sessionId,
       qrCode,
       status: 'scan_qr',
+      engineUrl: baseUrl,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to create instance';

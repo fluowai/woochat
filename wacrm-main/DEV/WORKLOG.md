@@ -2,6 +2,90 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-22 — Motor de Funis Typebot 100% White-label (WooCRM Flows) e Conexão com Pipeline de Vendas
+
+- **Ingestão Automática de Leads no Pipeline do CRM**:
+  - Nova biblioteca `src/lib/api/v1/leads.ts`: deduplicação por telefone internacional (`+55...`), criação/sincronização de tags do contato, fallback seguro para o pipeline principal e etapa inicial ("Novo Lead") da conta, e gravação direta do negócio aberto em `deals`.
+  - Nova rota de API pública `src/app/api/v1/leads/route.ts`:
+    - `POST /api/v1/leads`: recebe webhooks de funis e cadastra o lead no pipeline (requer `deals:write` ou `contacts:write`).
+    - `GET /api/v1/leads`: lista pipelines e etapas para facilitar a parametrização em fluxos.
+  - Novos escopos de API `deals:read` e `deals:write` adicionados em `src/lib/api-keys/scopes.ts` com descrições em `SCOPE_DESCRIPTIONS`.
+  - Suíte de testes `src/lib/api/v1/leads.test.ts` (3 testes cobrindo validação de telefone, rejeição de formato e fluxo completo de criação de lead).
+- **Kit de Higienização de Marca do Typebot (100% White-label)**:
+  - Script cross-platform `scripts/typebot-whitelabel/rebrand.js`: varre a árvore do Typebot substituindo marca (`WooCRM Flows`), domínio (`woocrm.wootech.com.br`), desativando scripts de telemetria externa (PostHog/Mixpanel), e removendo links externos (Discord, Roadmap, Twitter, GitHub).
+  - Scripts de compilação de imagens Docker `build-images.sh` e `build-images.ps1` que geram as imagens privadas `ghcr.io/fluowai/woocrm-flows-builder:latest` e `ghcr.io/fluowai/woocrm-flows-viewer:latest`.
+- **Topologia de Domínios e Docker Swarm (`woocrm.wootech.com.br`)**:
+  - Atualizados `docker-compose.portainer.yml` e `docker-compose.portainer.keys.yml` (raiz e `wacrm-main`) adicionando:
+    - `woocrm-flows-builder`: Typebot Builder customizado sob `builder.woocrm.wootech.com.br` (alias `flows.woocrm.wootech.com.br`) com SSL Traefik.
+    - `woocrm-flows-viewer`: Typebot Viewer customizado sob `bot.woocrm.wootech.com.br` com SSL Traefik.
+    - Ambos integrados à rede Swarm `woo-network` e conectados ao banco Postgres Supabase oficial.
+- **Template de Funil e Documentação**:
+  - Criado `docs/integrations/typebot/woocrm-lead-funnel-template.json`: template completo de funil pronto para importação com coleta de dados e bloco Webhook pré-configurado.
+  - Atualizado `docs/integrations/typebot.md` e criada a especificação em `DEV/SPECS/TYPEBOT_WHITELABEL.md`.
+
+
+- **QR Code Real para Produção e Homologação (Eliminação do Mock Estático)**:
+  - Instalado o pacote `qrcode` e `@types/qrcode`.
+  - Atualizado `src/app/api/whatsapp/instances/route.ts`:
+    - Adicionado conversor `formatQrToDataUrl()` que intercepta a string de emparelhamento bruta do Baileys (`2@...`) ou base64 e gera um QR Code PNG Data URL oficial escaneável por celulares.
+    - Timeout de conexão com o motor WA-AKG expandido de 1200ms para 12000ms (12s), garantindo tempo adequado para handshake inicial da sessão Baileys.
+    - Eliminação definitiva do fallback silencioso para SVG mock estático: caso o motor WA-AKG esteja offline ou inacessível, o endpoint devolve honestamente `status: 'offline'` (HTTP 503) com o endpoint afetado e mensagem clara para o operador.
+  - Atualizado `src/components/settings/wa-akg-connect-modal.tsx`:
+    - Modal aprimorado com exibição clara do status do motor (`Motor WhatsApp Offline`), host testado, botão de revalidação ("Tentar Novamente") e atalho direto para conectar por número com DDD.
+- **Integração do Motor de Ligações e Voz (WaCalls / WebRTC Softphone)**:
+  - Adicionado o serviço `woocrm-wacalls` na stack de produção `docker-compose.portainer.yml` (raiz e `wacrm-main`) na porta 8080 com volume `woocrm-wacalls-data`, integrado à rede `woo-network` e roteador Traefik `calls.wootech.com.br`.
+  - Serviço `woocrm-wa-akg` exposto tanto na rede interna quanto na `woo-network`, mapeando a porta pública `3001:3001` e o roteador Traefik `wa.wootech.com.br`, permitindo conexão direta da aplicação em nuvem e de ambientes locais de homologação.
+  - Atualizadas as variáveis nos arquivos `.env.production` e `.env.local` (`WACALLS_BASE_URL`, `WACALLS_API_KEY`, `WACALLS_WS_URL`, `NEXT_PUBLIC_WACALLS_WS_URL`).
+- **Deploy Portainer Docker Swarm (`docker-compose.portainer.keys.yml`) e Topologia de Rede**:
+  - Ajustada a stack para Swarm mode puro no cluster `core.wootech.com.br` (nó `woo-core-01`).
+  - Utilização estrita da rede overlay externa `woo-network` (`external: true`, ID `90dc9qtro0euu4ype94xoawb7`).
+  - Eliminada a rede interna do tipo bridge (`woocrm-internal`) que causava erro de incompatibilidade (`Only networks scoped to the swarm can be used`).
+  - Removido `container_name` e `restart: unless-stopped`, substituídos por `deploy.replicas: 1` e `deploy.restart_policy.condition: any`.
+  - Corrigido `depends_on` para lista pura (`- woocrm-redis`, `- woocrm-app`).
+  - Roteamento Traefik colocado sob `deploy.labels:` apontando para rede `woo-network` e domínios `woochat.wootech.com.br` e `woocrm.wootech.com.br`.
+  - Imagem e upstream alinhados com `ghcr.io/fluowai/woochat:latest` (`https://github.com/fluowai/woochat`).
+
+- **Arquitetura Hierárquica em 4 Níveis Concluída com Sucesso (Fases A a H)**:
+  - **Nível 1 (Mega Admin)**: Proprietário global da plataforma (`/platform/*`). Governança global de revendas parceiras, licenciamento de instâncias e visibilidade irrestrita de telemetria e logs de auditoria.
+  - **Nível 2 (Super Admin)**: Revendedor parceiro (`/reseller/*`). Gestão das empresas clientes vinculadas à sua revenda, provisionamento de novas contas com seeding automático de segmento, convite do administrador e capacidade de alternar contexto com 1 clique para operar sua própria empresa comercial (`activeContext: 'reseller' | 'company'`).
+  - **Nível 3 (Admin da Empresa)**: Administrador corporativo da conta (`/admin/*`). Gestão executiva de membros da equipe, canais WhatsApp (Meta Cloud API / WA-AKG), pipelines, agentes de IA Hermes, disparos e ajustes institucionais.
+  - **Nível 4 (Usuários Operacionais)**: Agentes (`agent`) e visualizadores (`viewer`). Acesso estritamente restrito às ferramentas operacionais do dia a dia (`/inbox`, `/notifications`, `/contacts`, `/tasks`, `/pipelines`, `/calls`). Bloqueio preventivo na navegação (sidebar), no roteamento cliente e em todas as rotas e mutações administrativas do servidor (`/admin`, `/settings`, `/channels`, `/platform`, `/reseller`, `/agents`, `/flows`, `/api/whatsapp/config`).
+
+- **Principais Módulos, Componentes e Rotas Implementados**:
+  - **Fase A (Proteção de Rotas no Servidor)**:
+    - `src/proxy.ts`: Adicionada a rota `/admin` ao array `PROTECTED_PATHS` e verificação de licença de revenda.
+    - `src/lib/auth/account.ts`: Exportada a função `requireCompanyAdmin(targetAccountId?)` para guardas seguras de rotas com papel mínimo `admin`.
+    - `src/lib/resellers/server.ts`: Criada camada de servidor isolada com `requireResellerRole(minRole)` e `bindAccountToReseller()`, prevenindo vazamento de `next/headers` para o bundle de cliente.
+    - `src/proxy.test.ts`: 27 testes cobrindo todas as rotas protegidas e resolução de tenancy.
+  - **Fase B (Navegação, Menus Dinâmicos e Redirecionamento Pós-Login)**:
+    - `src/lib/auth/routing.ts`: Módulo de roteamento hierárquico puro com `determineUserHierarchyLevel()`, `resolveLandingRoute()` e testes unitários dedicados em `src/lib/auth/routing.test.ts` (14/14 testes aprovados).
+    - `src/hooks/use-auth.tsx`: Expansão do contexto de autenticação com `isMegaAdmin`, `isSuperAdmin`, `reseller`, `activeContext`, `switchContext`, `userLevel` e `landingRoute`.
+    - `src/components/layout/sidebar.tsx`: Menu dinâmico adaptativo conforme `activeContext` e permissão do usuário. Inclui o seletor visual de contexto (Context Switcher) permitindo alternar instantaneamente entre o "Modo Revenda" e a "Minha Empresa".
+    - `messages/pt.json`, `en.json`, `es.json`, `ko.json`: Internacionalização completa para rótulos de navegação e seletor de contexto em 4 idiomas.
+  - **Fase C (Super Admin — Provisionamento de Empresas e Admins)**:
+    - `src/app/api/reseller/companies/route.ts`: Endpoints `GET` e `POST` seguros com verificação de licença via `enforceProvisioning`, criação da conta com tenancy `reseller_id`, seeding de recursos por segmento (`seedSegmentResources`), disparo de convite por e-mail para o administrador e registro em `audit_log` com `actor_role: 'super_admin'`.
+    - `src/components/reseller/create-company-dialog.tsx`: Diálogo modal moderno e reativo integrado ao Base UI.
+    - `src/app/(dashboard)/reseller/page.tsx`: Cabeçalho integrado com o botão de ação rápida "+ Nova Empresa Cliente".
+    - `src/app/api/reseller/companies/route.test.ts`: Bateria de testes automatizados com simulação completa de autorização e seeding.
+  - **Fase D (Mega Admin — Governança Global de Revendas)**:
+    - `src/app/api/platform/resellers/route.ts`: CRUD completo de revendedores parceiros (`GET`, `POST`, `PATCH`), vinculação imediata de administradores e registro de trilha de auditoria com `actor_role: 'mega_admin'`.
+    - `src/components/platform/create-reseller-dialog.tsx`: Diálogo de cadastro de nova revenda parceira com validação de status e e-mail.
+    - `src/components/platform/resellers-panel.tsx`: Tabela com listagem, badges de status, contagem de empresas atendidas e data de adesão.
+    - `src/app/(dashboard)/platform/page.tsx`: Integração da aba "Revendedores" com o novo painel.
+    - `src/app/api/platform/resellers/route.test.ts`: Testes unitários com validação estrita de permissões de `mega_admin`.
+  - **Fase E (Painel Admin da Empresa `/admin`)**:
+    - `src/app/(dashboard)/admin/page.tsx`: Dashboard executivo com cards de KPI em tempo real (Canais WhatsApp conectados, membros ativos da equipe, negócios na esteira comercial e automações ativas), abas de "Membros e Equipe" e "Acesso Rápido a Ajustes Críticos", além de tela de bloqueio com banner elegante para operadores.
+  - **Fase F (Proteção e Isolamento do Painel Operacional)**:
+    - `src/app/api/whatsapp/config/route.ts`: Bloqueio estrito de `POST` e `DELETE` para usuários sem permissão `canEditSettings` (`owner`/`admin`).
+    - `src/components/settings/settings-sections.ts` & `src/components/settings/settings-rail.tsx`: Metadados `adminOnly: true` para abas estruturais (`whatsapp`, `fields`, `deals`, `segment`, `members`, `api`, `n8n`), ocultando-as automaticamente de operadores e redirecionando deep-links para `/settings?tab=profile`.
+  - **Fase G (Banco de Dados e Trilha de Auditoria)**:
+    - Migração `058_hierarchical_audit_actor_role.sql`: Adição não destrutiva da coluna `actor_role TEXT` e índice `idx_audit_log_actor_role` na tabela `audit_log`, com políticas RLS atualizadas suportando os 4 níveis.
+    - Execução remota via `npm run db:migrate` no Supabase com 100% de sucesso e validação de CI assertions (`verify-schema.sql`).
+  - **Fase H (Validação Global)**:
+    - `npm test`: **133 arquivos de teste**, **1505 testes unitários e de integração aprovados (100% green)**.
+    - `npm run typecheck`: **0 erros de TypeScript** em modo estrito.
+    - `npm run build:webpack`: Build de produção compilado com **código de saída 0** para todos os 77 endpoints estáticos e dinâmicos.
+
 ## 2026-10-21 — Integração n8n por cliente: correção dos defeitos da revisão
 
 - **Integração nativa com n8n por conta** (cada cliente regista a sua

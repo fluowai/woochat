@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { BRAND } from '@/lib/brand'
+import { evaluateBootControl } from '@/lib/licensing/boot-gate'
 import { getLicenseGateState } from '@/lib/licensing/license-gate'
 import { checkSchemaDrift } from '@/lib/saas/schema-drift'
 
@@ -12,8 +13,13 @@ export async function GET() {
     process.env.SUPABASE_SERVICE_ROLE_KEY,
   )
 
-  return NextResponse.json({
-    status: 'ok',
+  // Numa stack gerida, uma licença inválida (ou em falta) tem de
+  // devolver 503: o healthcheck do Docker/Swarm marca o container como
+  // unhealthy e o balanceador deixa de lhe enviar tráfego.
+  const boot = await evaluateBootControl()
+
+  const body = {
+    status: boot.ok ? ('ok' as const) : ('unhealthy' as const),
     brand: BRAND.name,
     org: BRAND.org,
     version: '0.8.0',
@@ -25,5 +31,8 @@ export async function GET() {
     },
     tenant: process.env.INSTALLATION_ID ? 'self' : 'platform',
     schema_drift: schemaDrift,
-  })
+    ...(boot.ok ? {} : { boot_control: { ok: false, reason: boot.reason } }),
+  }
+
+  return NextResponse.json(body, { status: boot.ok ? 200 : 503 })
 }

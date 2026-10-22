@@ -87,13 +87,68 @@ export interface UploadAccountMediaResult {
   path: string;
 }
 
+type StorageProviderKind = 'supabase' | 'minio';
+
+interface PresignResponse {
+  provider?: StorageProviderKind;
+  url?: string;
+  method?: string;
+  headers?: Record<string, string>;
+  publicUrl?: string;
+  error?: string;
+}
+
 /**
- * Upload a file to an account-scoped Storage bucket and return its public
- * URL. Throws with a user-facing message on auth / account-resolution /
- * upload failure — callers surface it via a toast.
+ * Provedor de armazenamento da instância. O endpoint de presign
+ * responde também qual é o provedor — a primeira chamada fixa o valor
+ * e as seguintes uploads não gastam uma round-trip só para saber disso.
+ */
+let cachedProvider: StorageProviderKind | null = null;
+
+async function requestPresign(
+  body: Record<string, unknown>,
+  method: 'POST' | 'DELETE',
+): Promise<PresignResponse> {
+  const res = await fetch('/api/media/presign', {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const payload = (await res.json().catch(() => ({}))) as PresignResponse;
+  if (!res.ok) {
+    throw new Error(payload.error ?? 'presign_failed');
+  }
+  return payload;
+}
+
+async function uploadToMinio(
+  path: string,
+  file: File,
+): Promise<UploadAccountMediaResult> {
+  const payload = await requestPresign(
+    { path, contentType: file.type || undefined },
+    'POST',
+  );
+  if (payload.provider !== 'minio' || !payload.url) {
+    throw new Error('minio_presign_unavailable');
+  }
+  const res = await fetch(payload.url, {
+    method: payload.method ?? 'PUT',
+    headers: payload.headers ?? {},
+    body: file,
+  });
+  if (!res.ok) {
+    throw new Error(`minio_upload_failed:${res.status}`);
+  }
+  return { path, publicUrl: payload.publicUrl ?? '' };
+}
+
+/**
+ * Upload de media para o armazenamento da conta.
  *
- * Size validation is the caller's responsibility (limits can differ per
- * feature); `MEDIA_MAX_BYTES` is exported for the common case.
+ * O destino depende da stack: com `STORAGE_PROVIDER=minio` o ficheiro
+ * vai para o MinIO do super admin (URL pré-assinada); caso contrário
+ * vai para o Supabase Storage da conta, como sempre.
  */
 export async function uploadAccountMedia(
   bucket: string,
@@ -119,6 +174,22 @@ export async function uploadAccountMedia(
   }
 
   const path = buildMediaPath(profile.account_id as string, file.name);
+
+  if (cachedProvider !== 'supabase') {
+    try {
+      const result = await uploadToMinio(path, file);
+      cachedProvider = 'minio';
+      return result;
+    } catch (err) {
+      if (cachedProvider === 'minio') {
+        throw err;
+      }
+      // Instância com Supabase Storage (ou presign indisponível):
+      // seguimos pelo SDK, que é o caminho original.
+      cachedProvider = 'supabase';
+    }
+  }
+
   const provider = createSupabaseStorage(() => supabase);
 
   return provider.upload({
@@ -145,6 +216,10 @@ export async function deleteAccountMedia(
   bucket: string,
   path: string,
 ): Promise<void> {
+  if (cachedProvider === 'minio') {
+    await requestPresign({ path }, 'DELETE');
+    return;
+  }
   const provider = createSupabaseStorage();
   await provider.remove({ bucket, path });
 }

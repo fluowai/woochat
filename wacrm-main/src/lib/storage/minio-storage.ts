@@ -4,6 +4,7 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 import type {
   StorageProvider,
@@ -21,7 +22,7 @@ export interface MinioStorageConfig {
   publicBaseUrl?: string | null;
 }
 
-function createS3Client(config: MinioStorageConfig): S3Client {
+export function createS3Client(config: MinioStorageConfig): S3Client {
   return new S3Client({
     endpoint: config.endpoint,
     region: config.region || 'us-east-1',
@@ -91,6 +92,48 @@ export async function listMinioBuckets(
     return (response.Buckets ?? [])
       .map((entry) => entry.Name ?? '')
       .filter((name) => name.length > 0);
+  } finally {
+    client.destroy();
+  }
+}
+
+export interface PresignedUpload {
+  url: string;
+  method: 'PUT';
+  headers: Record<string, string>;
+  publicUrl: string;
+  expiresInSeconds: number;
+}
+
+/**
+ * URL pré-assinada para o browser enviar o ficheiro directamente para
+ * o MinIO do tenant — o browser nunca vê as credenciais da AWS.
+ */
+export async function createPresignedUpload(
+  config: MinioStorageConfig,
+  params: { path: string; contentType?: string; bucket?: string; expiresInSeconds?: number },
+): Promise<PresignedUpload> {
+  const bucket = resolveBucket(config, params.bucket);
+  const expiresInSeconds = Math.min(
+    Math.max(params.expiresInSeconds ?? 300, 30),
+    900,
+  );
+  const client = createS3Client(config);
+  try {
+    const command = new PutObjectCommand({
+      Bucket: bucket,
+      Key: params.path,
+      ContentType: params.contentType,
+    });
+    const url = await getSignedUrl(client, command, { expiresIn: expiresInSeconds });
+    const publicBase = normalizeBase(config.publicBaseUrl?.trim() || config.endpoint);
+    return {
+      url,
+      method: 'PUT',
+      headers: params.contentType ? { 'Content-Type': params.contentType } : {},
+      publicUrl: `${publicBase}/${bucket}/${params.path}`,
+      expiresInSeconds,
+    };
   } finally {
     client.destroy();
   }

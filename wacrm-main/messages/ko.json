@@ -54,7 +54,13 @@
     "defaultAvatar": "아바타",
     "menuProfile": "프로필",
     "menuSettings": "설정",
-    "menuSignOut": "로그아웃"
+    "menuSignOut": "로그아웃",
+    "platformOverview": "Overview",
+    "platformResellers": "Partner Resellers",
+    "platformLicenses": "Licenses & Clusters",
+    "platformPlans": "Plans & Quotas",
+    "platformTenants": "Companies & Tenants",
+    "platformAudit": "Audit & Governance"
   },
   "Header": {
     "dashboard": "대시보드",
@@ -73,7 +79,16 @@
     "defaultAvatar": "아바타",
     "menuProfile": "프로필",
     "menuSettings": "설정",
-    "menuSignOut": "로그아웃"
+    "menuSignOut": "로그아웃",
+    "platform": "Global Platform",
+    "platformOverview": "Global Platform Overview",
+    "platformResellers": "Partner Resellers (White Label)",
+    "platformLicenses": "Licenses & Clusters",
+    "platformPlans": "Official Plans & Quotas",
+    "platformTenants": "Global Companies & Tenants",
+    "platformAudit": "Audit & Governance",
+    "reseller": "Reseller Portal",
+    "admin": "Company Admin"
   },
   "ModeToggle": {
     "switchMode": "{mode} 모드로 전환"
@@ -3106,6 +3121,38 @@
       "grace": "유예 기간",
       "stacksTitle": "스택",
       "stacksEmpty": "보고 중인 스택이 아직 없습니다."
+    },
+    "stackPanel": {
+      "title": "회사 스택",
+      "description": "자체 Supabase, 자체 MinIO, 서명된 라이선스와 제어 비밀번호로 회사 스택을 생성합니다.",
+      "loadFailed": "스택 상태를 불러오지 못했습니다.",
+      "networkError": "네트워크 오류입니다. 다시 시도하세요.",
+      "generateFailed": "스택을 생성하지 못했습니다.",
+      "generated": "스택이 생성되었습니다.",
+      "notConfigured": "설정되지 않음",
+      "supabase": "Supabase",
+      "storage": "스토리지",
+      "providerSupabase": "Supabase Storage",
+      "needDataSource": "스택을 생성하기 전에 인프라 탭에서 Supabase와 스토리지를 설정하세요.",
+      "hostLabel": "호스트",
+      "hostPlaceholder": "yourcompany.wootech.com.br",
+      "brandLabel": "브랜드 이름",
+      "brandPlaceholder": "회사 이름",
+      "validDaysLabel": "라이선스 유효기간 (일)",
+      "graceDaysLabel": "유예 기간 (일)",
+      "generate": "스택 생성",
+      "generating": "생성 중...",
+      "installation": "설치",
+      "passwordLabel": "제어 비밀번호",
+      "copyPassword": "비밀번호 복사",
+      "passwordHint": "이 비밀번호는 지금 한 번만 표시됩니다 — 없으면 스택이 시작되지 않습니다.",
+      "validUntil": "라이선스 유효기간",
+      "downloadCompose": "docker-compose.yml",
+      "downloadEnv": ".env",
+      "downloadReadme": "README.md",
+      "copied": "복사됨",
+      "copyFailed": "복사할 수 없습니다.",
+      "stacksTitle": "등록된 스택"
     }
   }
 }

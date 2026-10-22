@@ -43,6 +43,8 @@ export function WaAkgConnectModal({
   const [status, setStatus] = useState<"idle" | "loading" | "scan_qr" | "connected" | "error">("idle");
   const [phone, setPhone] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(45);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [engineUrl, setEngineUrl] = useState<string | null>(null);
 
   // Phone direct connection state
   const [phoneInput, setPhoneInput] = useState("");
@@ -51,6 +53,7 @@ export function WaAkgConnectModal({
   const fetchSession = useCallback(async (create = false) => {
     try {
       setLoading(true);
+      setErrorMessage(null);
       const method = create ? "POST" : "GET";
       const res = await fetch("/api/whatsapp/instances", {
         method,
@@ -58,24 +61,33 @@ export function WaAkgConnectModal({
         ...(create ? { body: JSON.stringify({ name: "Wootech WhatsApp Channel" }) } : {}),
       });
 
-      if (!res.ok) {
-        throw new Error("Não foi possível carregar a sessão");
+      const data = await res.json().catch(() => ({}));
+      if (data.engineUrl) {
+        setEngineUrl(data.engineUrl);
       }
 
-      const data = await res.json();
+      if (data.status === "offline" || !res.ok) {
+        setStatus("error");
+        setErrorMessage(data.error || "Motor do WhatsApp indisponível no momento.");
+        return;
+      }
+
       if (data.qrCode) {
         setQrCode(data.qrCode);
         setStatus("scan_qr");
+        setErrorMessage(null);
         setCountdown(45);
       } else if (data.status === "connected") {
         setStatus("connected");
         setPhone(data.phone || null);
         onConnected?.(data.phone || null);
       } else {
-        setStatus("scan_qr");
+        setStatus("error");
+        setErrorMessage("Aguardando inicialização do motor WhatsApp.");
       }
     } catch {
       setStatus("error");
+      setErrorMessage("Erro de rede ao comunicar com o servidor do WhatsApp.");
       toast.error("Erro ao comunicar com o servidor do WhatsApp");
     } finally {
       setLoading(false);
@@ -225,20 +237,39 @@ export function WaAkgConnectModal({
               </div>
             </div>
           ) : status === "error" ? (
-            <div className="flex flex-col items-center gap-3 py-6 text-center">
+            <div className="flex flex-col items-center gap-3 py-6 text-center w-full max-w-sm">
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
                 <AlertCircle className="h-6 w-6" />
               </div>
-              <p className="text-sm text-muted-foreground">
-                Não foi possível conectar ao motor do WhatsApp. Verifique se o serviço WooHub API está ativo.
-              </p>
-              <Button
-                variant="outline"
-                onClick={() => fetchSession(true)}
-                className="flex items-center gap-2 mt-2"
-              >
-                <RefreshCw className="h-4 w-4" /> Tentar Novamente
-              </Button>
+              <div className="space-y-1">
+                <h4 className="text-sm font-semibold text-foreground">Motor WhatsApp Offline</h4>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  {errorMessage || "Não foi possível conectar ao motor WooHub (WA-AKG)."}
+                </p>
+                {engineUrl && (
+                  <p className="text-[11px] font-mono text-muted-foreground/80 bg-muted/50 rounded px-2 py-1 mt-2">
+                    Host: {engineUrl}
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center gap-2 mt-2 w-full">
+                <Button
+                  variant="outline"
+                  onClick={() => fetchSession(true)}
+                  className="flex-1 text-xs flex items-center justify-center gap-1.5"
+                  disabled={loading}
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+                  Tentar Novamente
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => setConnectTab("phone")}
+                  className="flex-1 text-xs text-emerald-500 hover:text-emerald-400"
+                >
+                  Conectar por Número
+                </Button>
+              </div>
             </div>
           ) : (
             <div className="flex flex-col items-center w-full">

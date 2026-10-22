@@ -17,7 +17,11 @@ interface HeartbeatRequestBody {
 
 export async function POST(request: Request): Promise<Response> {
   const body = (await request.json().catch(() => null)) as HeartbeatRequestBody | null;
-  const licenseKey = typeof body?.license_key === 'string' ? body.license_key.trim() : '';
+  const fromBody = typeof body?.license_key === 'string' ? body.license_key.trim() : '';
+  // O cron interno da stack envia a chave por header — evita ter de
+  // montar JSON dentro do crontab (e aspas que o shell comeria).
+  const fromHeader = (request.headers.get('x-stack-license') ?? '').trim();
+  const licenseKey = fromBody || fromHeader;
   if (!licenseKey) {
     return NextResponse.json({ ok: false, reason: 'malformed' }, { status: 400 });
   }

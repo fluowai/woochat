@@ -20,6 +20,7 @@ import { MessageSquare, UsersRound } from "lucide-react";
 import { Sparkles, ShieldCheck } from "lucide-react";
 import { enableMockMode, disableMockMode } from "@/lib/mock/mock-data";
 import { WootechLogo } from "@/components/brand/wootech-logo";
+import { ModeToggle } from "@/components/layout/mode-toggle";
 
 // `useSearchParams` opts the component out of static prerendering
 // unless it sits under a Suspense boundary. We split the form into
@@ -109,8 +110,11 @@ function LoginPageInner() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <Card className="w-full max-w-md border-border bg-card">
+    <div className="relative flex min-h-screen items-center justify-center bg-background px-4">
+      <div className="absolute top-4 right-4">
+        <ModeToggle />
+      </div>
+      <Card className="w-full max-w-md border-border bg-card shadow-sm">
         <CardHeader className="items-center text-center pb-4">
           <div className="mb-3">
             <WootechLogo variant="full" size="md" showTagline={true} />
