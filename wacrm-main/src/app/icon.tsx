@@ -1,12 +1,8 @@
 import { ImageResponse } from "next/og";
 
-// Woodesk favicon — brand mark rendered at build time and auto-injected
-// as <link rel="icon"> into <head>. Blue rounded square (#2563eb) with
-// the Woodesk "W" glyph, matching the sidebar logo in
-// `src/components/layout/sidebar.tsx`.
-//
-// Replace the "W" glyph with the official Woodesk logo asset when the
-// vector/PNG mark is available.
+// WooChat Favicon — official speech mark rendered at build time and injected
+// as <link rel="icon"> into <head>. Features the signature vibrant orange
+// bubble with the 3 horizontal ellipsis dots.
 
 export const runtime = "edge";
 export const size = { width: 32, height: 32 };
@@ -22,17 +18,27 @@ export default function Icon() {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "linear-gradient(135deg, #FF7A00 0%, #E64A00 100%)",
-          color: "#ffffff",
-          borderRadius: 6,
-          fontSize: 20,
-          fontWeight: 900,
-          fontFamily: "sans-serif",
-          boxShadow: "0 2px 8px rgba(230, 74, 0, 0.4)",
-          lineHeight: 1,
+          background: "#FF6A00",
+          borderRadius: 8,
         }}
       >
-        W
+        {/* Inner white speech cutout */}
+        <div
+          style={{
+            width: "22px",
+            height: "16px",
+            background: "#ffffff",
+            borderRadius: 5,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "2px",
+          }}
+        >
+          <div style={{ width: "3px", height: "3px", borderRadius: "50%", background: "#18181b" }} />
+          <div style={{ width: "3px", height: "3px", borderRadius: "50%", background: "#18181b" }} />
+          <div style={{ width: "3px", height: "3px", borderRadius: "50%", background: "#18181b" }} />
+        </div>
       </div>
     ),
     { ...size },

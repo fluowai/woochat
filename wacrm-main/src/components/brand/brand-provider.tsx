@@ -19,13 +19,13 @@ interface BrandContextType {
 }
 
 const defaultBrandContext: BrandContextType = {
-  brandName: process.env.NEXT_PUBLIC_BRAND_NAME || 'Woodesk Comercial',
-  brandShort: process.env.NEXT_PUBLIC_BRAND_SHORT || 'Woodesk',
-  tagline: 'CRM de atendimento, automação e vendas pelo WhatsApp com inteligência artificial.',
+  brandName: process.env.NEXT_PUBLIC_BRAND_NAME || 'WooChat',
+  brandShort: process.env.NEXT_PUBLIC_BRAND_SHORT || 'WooChat',
+  tagline: 'O seu hub completo de conversas, comunicação e automação. Mais eficiência, mais leads, mais resultados.',
   logoUrl: null,
   logoDarkUrl: null,
-  faviconUrl: null,
-  primaryColor: '#FF6600',
+  faviconUrl: '/brand/woochat-logo.png',
+  primaryColor: '#FF6A00',
   themePreset: 'wootech',
   isWhitelabel: process.env.NEXT_PUBLIC_APP_MODE === 'whitelabel',
   onboardingCompleted: true,

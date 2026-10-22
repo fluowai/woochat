@@ -2,7 +2,48 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
-## 2026-10-22 — Distribuição Automática de Leads Round-Robin e Monitoramento de SLA de Primeiro Atendimento
+## 2026-10-22 — Novo Layout de Login WooChat, Identidade Visual Oficial e Páginas de Erro Personalizadas
+
+- **Nova Identidade Visual Oficial WooChat em Todo o Sistema**:
+  - `src/components/brand/wootech-logo.tsx`:
+    - Implementação vetorial precisa da marca oficial WooChat: balão de fala arredondado em degradê laranja (`#FF7A00` a `#FF5500`), cauda inferior esquerda, recorte interno em formato de onda W/sorriso e 3 reticências centrais (`• • •`).
+    - Wordmark oficial: tipografia bold "Woo" em laranja `#FF6A00` e "Chat" em alto contraste (`text-foreground`), com subtítulo elegante "by Wootech".
+    - Exportação canônica de `WooChatLogo`, `WooChatMark`, `WootechLogo` e `WootechMark`, atualizando automaticamente todos os pontos da aplicação (Sidebar, Modais de Conexão, Síntese de Voz, Cabeçalhos e Telas de Auth).
+  - `src/components/brand/brand-provider.tsx`:
+    - Atualização dos valores default da aplicação para `brandName: 'WooChat'`, `brandShort: 'WooChat'`, `primaryColor: '#FF6A00'` e `tagline: 'O seu hub completo de conversas, comunicação e automação. Mais eficiência, mais leads, mais resultados.'`.
+  - `src/app/icon.tsx`:
+    - Favicon dinâmico da aba do navegador renderizado via `@vercel/og` com o selo e reticências oficiais do WooChat.
+  - `public/brand/`:
+    - Imagem em alta definição `woochat-logo.png` salva para uso estático e compatibilidade com previews sociais.
+- **Redesenho Completo da Página de Login (`src/app/(auth)/login/page.tsx`)**:
+  - Implementação fiel ao mockup fornecido pelo usuário em layout dividido responsivo (2 colunas no desktop):
+    - **Coluna Esquerda (Hero de Conversão):**
+      - Formas fluidas em curvas degradê laranja suave no fundo.
+      - Logotipo WooChat com "by Wootech".
+      - Headline de alto impacto: *"Converse, atenda, automatize e venda mais."* (com ênfase estilizada).
+      - Grade com os 6 pilares de valor: WhatsApp nativo, Automações e funis, Agentes de IA, Campanhas e disparos, CRM integrado e Multiatendimento.
+      - Assinatura: *"Tecnologia que trabalha por você."*
+    - **Coluna Direita (Card Flutuante de Login):**
+      - Card flutuante com sombra suave, bordas arredondadas e logotipo WooChat.
+      - Título *"Bem-vindo de volta"* e subtítulo *"Entre na sua conta para continuar."*.
+      - Inputs modernos com ícones dedicados (Mail e Lock), link *"Esqueceu a senha?"* em destaque.
+      - Botão de ação primário em laranja vibrante com ícone de seta (`Entrar →`).
+      - Botão de Demonstração estilizado: *⚡ Entrar no Modo Mock de Demonstração*.
+      - Drawer colapsável com credenciais de teste para desenvolvedores e link para cadastro.
+- **Telas de Cadastro e Recuperação de Senha Alinhadas**:
+  - `src/app/(auth)/signup/page.tsx` e `src/app/(auth)/forgot-password/page.tsx`:
+    - Substituição dos ícones genéricos antigos pelo logotipo oficial `WooChatLogo`.
+- **Páginas de Erro Personalizadas do Sistema com a Marca WooChat**:
+  - `src/app/not-found.tsx`:
+    - Página 404 personalizada exibindo o logotipo WooChat, badge 404 estilizado com balão de fala, mensagem amigável *"Página não encontrada"*, botões de retorno ao Painel e atalhos rápidos para Inbox, Contatos e Configurações.
+  - `src/app/error.tsx`:
+    - Error Boundary cliente personalizado exibindo a marca WooChat, alerta com glow suave, mensagem *"Algo não correu como esperado"*, ação de nova tentativa (`reset()`), retorno seguro ao Dashboard e diagnóstico técnico colapsável.
+  - `src/app/global-error.tsx`:
+    - Error Boundary raiz global personalizado com o logotipo WooChat e ação rápida para recarregar a aplicação.
+- **Verificação de Integridade**:
+  - Tipagem TypeScript: 0 erros (`tsc --noEmit`).
+  - Suíte de Testes Automatizados: 140 arquivos e 1.562 testes aprovados com 100% de sucesso.
+
 
 - **Distribuição Automática de Leads (Round-Robin)**:
   - `supabase/migrations/062_round_robin_sla.sql`:

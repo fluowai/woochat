@@ -1,78 +1,88 @@
 import React from "react";
 import { cn } from "@/lib/utils";
+import { useBrand } from "./brand-provider";
 
-interface WootechLogoProps {
+export interface WooChatLogoProps {
   className?: string;
   variant?: "full" | "horizontal" | "mark";
   size?: "sm" | "md" | "lg" | "xl";
   showTagline?: boolean;
 }
 
-export function WootechMark({ className }: { className?: string }) {
+/**
+ * WooChat Official Speech Bubble Symbol
+ * Features the signature orange rounded bubble, bottom-left tail,
+ * curved W smile inner cutout, and three centered dark dots.
+ */
+export function WooChatMark({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="0 0 200 160"
+      viewBox="0 0 140 115"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      className={cn("w-full h-full", className)}
+      className={cn("w-full h-full drop-shadow-xs", className)}
+      aria-label="WooChat"
     >
       <defs>
-        {/* Gradient for left wing of W */}
-        <linearGradient id="wootech-grad-1" x1="0%" y1="100%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#E64A00" />
-          <stop offset="50%" stopColor="#FF7A00" />
-          <stop offset="100%" stopColor="#FFA31A" />
-        </linearGradient>
-
-        {/* Gradient for right wing of W */}
-        <linearGradient id="wootech-grad-2" x1="0%" y1="100%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#CC3D00" />
-          <stop offset="60%" stopColor="#FF6600" />
-          <stop offset="100%" stopColor="#FF9400" />
-        </linearGradient>
-
-        {/* Dark inner shadow fold */}
-        <linearGradient id="wootech-fold" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#1E232B" />
-          <stop offset="100%" stopColor="#12151A" />
+        <linearGradient id="woochat-bubble-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#FF7A00" />
+          <stop offset="100%" stopColor="#FF5500" />
         </linearGradient>
       </defs>
 
-      {/* Ribbon W Left Wing */}
+      {/* Outer Speech Bubble with Tail at Bottom-Left */}
       <path
-        d="M 25 35 L 55 110 C 60 122 75 125 85 115 L 115 70 C 105 55 95 40 80 40 C 65 40 40 35 25 35 Z"
-        fill="url(#wootech-grad-1)"
+        d="M 36 10 
+           H 104 
+           C 122 10, 134 22, 134 40 
+           V 64 
+           C 134 82, 122 94, 104 94 
+           H 52 
+           L 24 111 
+           C 20 113.5, 15 110.5, 16 105.5 
+           L 18 94 
+           C 10 88, 6 78, 6 64 
+           V 40 
+           C 6 22, 18 10, 36 10 
+           Z"
+        fill="url(#woochat-bubble-grad)"
       />
 
-      {/* Inner dark ribbon layer */}
+      {/* Inner White Cutout with W-curved bottom contour */}
       <path
-        d="M 75 90 L 100 50 L 125 90 C 115 105 85 105 75 90 Z"
-        fill="url(#wootech-fold)"
+        d="M 38 24 
+           H 102 
+           C 112 24, 118 30, 118 39 
+           V 62 
+           C 118 70, 110 76, 100 74 
+           C 88 71, 80 79, 74 79 
+           C 70 79, 67 72, 63 69 
+           C 59 72, 56 79, 52 79 
+           C 46 79, 38 71, 26 74 
+           C 22 70, 22 66, 22 62 
+           V 39 
+           C 22 30, 28 24, 38 24 
+           Z"
+        fill="#FFFFFF"
       />
 
-      {/* Ribbon W Right Wing */}
-      <path
-        d="M 95 65 L 125 110 C 135 125 150 120 155 105 L 175 60 C 165 60 150 65 140 75 L 125 100 L 105 60 Z"
-        fill="url(#wootech-grad-2)"
-      />
-
-      {/* Pixels floating top right */}
-      <rect x="155" y="45" width="12" height="12" rx="2" fill="#FF7A00" />
-      <rect x="170" y="32" width="12" height="12" rx="2" fill="#FF5500" />
-      <rect x="185" y="20" width="12" height="12" rx="2" fill="#FF8800" />
-      <rect x="180" y="38" width="10" height="10" rx="2" fill="#1E232A" />
+      {/* Three Horizontal Dots inside the speech cutout */}
+      <circle cx="49" cy="48" r="5" fill="#18181B" />
+      <circle cx="70" cy="48" r="5" fill="#18181B" />
+      <circle cx="91" cy="48" r="5" fill="#18181B" />
     </svg>
   );
 }
 
-import { useBrand } from "./brand-provider";
+// Backwards-compatible alias for existing imports
+export const WootechMark = WooChatMark;
 
-export function WootechLogo({
+export function WooChatLogo({
   className,
   variant = "horizontal",
   size = "md",
   showTagline = true,
-}: WootechLogoProps) {
+}: WooChatLogoProps) {
   const brand = useBrand();
 
   const sizeMap = {
@@ -110,49 +120,62 @@ export function WootechLogo({
     );
   }
 
-  const isCustomBrand = brand.brandShort !== "Woodesk" && brand.brandShort !== "WooChat";
+  const isCustomBrand =
+    brand.brandShort !== "Woodesk" &&
+    brand.brandShort !== "WooChat" &&
+    brand.isWhitelabel;
 
   if (variant === "mark") {
     return (
-      <div className={cn("relative flex items-center justify-center aspect-[5/4]", sizeMap[size], className)}>
-        <WootechMark />
+      <div
+        className={cn(
+          "relative flex items-center justify-center aspect-[14/11]",
+          sizeMap[size],
+          className
+        )}
+      >
+        <WooChatMark />
       </div>
     );
   }
 
   if (variant === "full") {
     return (
-      <div className={cn("flex flex-col items-center gap-1.5 text-center", className)}>
-        <div className={cn("relative flex items-center justify-center aspect-[5/4]", sizeMap[size])}>
-          <WootechMark />
+      <div className={cn("flex flex-col items-center gap-2 text-center", className)}>
+        <div
+          className={cn(
+            "relative flex items-center justify-center aspect-[14/11]",
+            sizeMap[size]
+          )}
+        >
+          <WooChatMark />
         </div>
-        <div className="flex flex-col items-center">
-          <div className={cn("font-black tracking-tight font-heading leading-none flex items-center", textMap[size])}>
+        <div className="flex flex-col items-center leading-none">
+          <div
+            className={cn(
+              "font-extrabold tracking-tight font-heading flex items-center gap-0.5",
+              textMap[size]
+            )}
+          >
             {isCustomBrand ? (
-              <span className="text-foreground tracking-normal">{brand.brandShort}</span>
+              <span className="text-foreground tracking-normal">
+                {brand.brandShort}
+              </span>
             ) : (
               <>
-                <span className="text-foreground">WOO</span>
-                <span className="text-primary bg-gradient-to-r from-orange-500 to-amber-500 bg-clip-text text-transparent">
-                  TECH
-                </span>
+                <span className="text-[#FF6A00] font-black">Woo</span>
+                <span className="text-foreground font-black">Chat</span>
               </>
             )}
           </div>
           {showTagline && (
-            <div className="flex items-center gap-1 mt-1 text-[9px] font-semibold tracking-widest text-muted-foreground uppercase">
+            <div className="flex items-center gap-1 mt-1 text-[10px] font-medium text-muted-foreground">
               {isCustomBrand ? (
-                <span>{brand.tagline || "Soluções Comerciais Inteligentes"}</span>
+                <span>{brand.tagline || "Soluções Comerciais"}</span>
               ) : (
-                <>
-                  <span>IA</span>
-                  <span className="text-primary">•</span>
-                  <span>WEB</span>
-                  <span className="text-primary">•</span>
-                  <span>SEGURANÇA</span>
-                  <span className="text-primary">•</span>
-                  <span>SUPORTE</span>
-                </>
+                <span>
+                  by <strong className="text-foreground font-semibold">Wootech</strong>
+                </span>
               )}
             </div>
           )}
@@ -161,31 +184,49 @@ export function WootechLogo({
     );
   }
 
-  // Horizontal variant (Ideal for Sidebar and Header)
+  // Horizontal variant (Ideal for Sidebar, Header, Modals, Forms)
   return (
     <div className={cn("flex items-center gap-2.5", className)}>
-      <div className={cn("relative shrink-0 flex items-center justify-center aspect-[5/4]", sizeMap[size])}>
-        <WootechMark />
+      <div
+        className={cn(
+          "relative shrink-0 flex items-center justify-center aspect-[14/11]",
+          sizeMap[size]
+        )}
+      >
+        <WooChatMark />
       </div>
-      <div className="flex flex-col justify-center leading-tight">
-        <div className={cn("font-black tracking-tight font-heading leading-none flex items-center", textMap[size])}>
+      <div className="flex flex-col justify-center leading-none">
+        <div
+          className={cn(
+            "font-extrabold tracking-tight font-heading flex items-center",
+            textMap[size]
+          )}
+        >
           {isCustomBrand ? (
             <span className="text-foreground tracking-normal">{brand.brandShort}</span>
           ) : (
             <>
-              <span className="text-foreground">WOO</span>
-              <span className="text-primary bg-gradient-to-r from-orange-500 to-amber-500 bg-clip-text text-transparent">
-                TECH
-              </span>
+              <span className="text-[#FF6A00] font-black">Woo</span>
+              <span className="text-foreground font-black">Chat</span>
             </>
           )}
         </div>
         {showTagline && (
-          <span className="text-[8px] font-bold tracking-wider text-muted-foreground uppercase mt-0.5 truncate max-w-[150px]">
-            {isCustomBrand ? brand.tagline || "Soluções Comerciais" : "Tecnologia que Impulsiona"}
+          <span className="text-[10px] font-medium text-muted-foreground mt-0.5 truncate max-w-[180px]">
+            {isCustomBrand ? (
+              brand.tagline || "Soluções Comerciais"
+            ) : (
+              <span>
+                by <strong className="text-foreground font-semibold">Wootech</strong>
+              </span>
+            )}
           </span>
         )}
       </div>
     </div>
   );
 }
+
+// Backwards-compatible alias for existing components
+export const WootechLogo = WooChatLogo;
+export default WooChatLogo;
