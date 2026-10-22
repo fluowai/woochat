@@ -2,6 +2,26 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-22 — Blindagem Anti-Pirataria, Trava Criptográfica de Domínio Estrito e Gerador de Stacks Portainer
+
+- **Trava de Domínio Estrito (Domain Lock Engine)**:
+  - Assinatura criptográfica Ed25519 em `src/lib/licensing/stack-license.ts` estendida para amarrar o campo `domain` (normalizado com regex de protocolo/porta/caminho) dentro do JWT.
+  - Portão de boot (`src/lib/licensing/boot-gate.ts` e `src/instrumentation.ts`):
+    - Se a licença emitida contiver `domain`, o boot verifica estritamente se `NEXT_PUBLIC_SITE_URL` / `SITE_URL` coincide com o domínio autorizado.
+    - Se divergir ou se tentar executar sob outro host/IP, `assertBootControl()` emite log crítico e aborta a execução do container imediatamente com `process.exit(1)`.
+    - Adicionados testes unitários em `src/lib/licensing/boot-gate.test.ts` (13/13 testes passando).
+- **Proxy Seguro de Imagens Privadas (`hub.wootech.com.br`)**:
+  - Adicionado o serviço `woocrm-hub` (`registry:2`) no `docker-compose.portainer.yml` e `wacrm-main/docker-compose.portainer.yml`.
+  - Configurado com `REGISTRY_PROXY_REMOTEURL=https://ghcr.io`, `REGISTRY_PROXY_USERNAME=fluowai` e token, roteado sob `Host(hub.wootech.com.br)` com SSL automático Let's Encrypt.
+  - Todas as stacks geradas para clientes apontam exclusivamente para `hub.wootech.com.br/fluowai/...`, ocultando URLs e repositórios do GitHub.
+- **Painel Master e Gerador de Stacks Integrado (`/platform/licenses`)**:
+  - `src/components/platform/licenses-stacks-panel.tsx` atualizado:
+    - Campo "Domínio Autorizado (Lock de Domínio)" adicionado no formulário de emissão de licenças da aba Master (Mega Admin).
+    - Após emissão, exibição imediata do código completo do `docker-compose.yml` (Stack Portainer) pronto para produção.
+    - Botão "Copiar Stack Portainer" com 1 clique e botão "Baixar Compose".
+    - Na tabela de licenças, adicionado botão "Stack" com modal dedicado para inspecionar, customizar domínio e copiar o Portainer Stack de qualquer licença existente.
+    - `src/app/api/platform/licenses/route.ts` atualizado para retornar `license_key` e `publicKeyB64`.
+
 ## 2026-10-22 — CI/CD Automatizado no GHCR e Stack Docker Swarm Oficial com Repositórios Próprios
 
 - **Build e Publicação Automática de Containers no GitHub Container Registry (`ghcr.io/fluowai/*`)**:
@@ -17,10 +37,11 @@ Formato: `[data] o quê · por quê · arquivos`.
   - `fluowai/woofunnel`:
     - Criado workflow `.github/workflows/docker-publish.yml` com matriz de compilação multi-target para `builder` e `viewer`.
     - Imagens compiladas e publicadas com sucesso: `ghcr.io/fluowai/woofunnel-builder:latest` e `ghcr.io/fluowai/woofunnel-viewer:latest`.
-- **Atualização da Stack Portainer Swarm (`docker-compose.portainer.yml`)**:
-  - Serviços de WhatsApp (`woocrm-wa-akg`) e Ligações VoIP (`woocrm-wacalls`) reativados e apontados para as imagens oficiais da organização (`ghcr.io/fluowai/woohubapi2:latest` e `ghcr.io/fluowai/woocalls:latest`).
-  - Funis Typebot (`typebot-builder` e `typebot-viewer`) apontados para `ghcr.io/fluowai/woofunnel-builder:latest` e `ghcr.io/fluowai/woofunnel-viewer:latest`.
-  - Topologia de rede externa `woo-network` e roteamento Traefik preservados rigorosamente.
+- **Diagnóstico e Correção de SSL Let's Encrypt (`net::ERR_CERT_AUTHORITY_INVALID`)**:
+  - Diagnosticado que a regra Traefik `Host(woochat.wootech.com.br) || Host(woocrm.wootech.com.br)` forçava a geração de um certificado SAN para ambos os domínios.
+  - Como o domínio `woocrm.wootech.com.br` não possui entrada DNS A configurada (NXDOMAIN), o desafio HTTP-01 do Let's Encrypt falhava para o conjunto todo, fazendo o Traefik entregar o certificado autoassinado de fallback (`CN=TRAEFIK DEFAULT CERT`).
+  - Regra ajustada em `docker-compose.portainer.yml` para apontar estritamente para `Host(woochat.wootech.com.br)` (que possui DNS A ativo para `207.58.153.219`), liberando a emissão imediata do certificado válido pelo Let's Encrypt.
+  - Motores de WhatsApp e VoIP roteados via `PathPrefix` (`/wa-api` e `/calls`) sobre o domínio principal certificado.
 
 ## 2026-10-22 — Motor de Funis Typebot 100% White-label (WooCRM Flows) e Conexão com Pipeline de Vendas
 

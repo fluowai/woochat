@@ -17,12 +17,15 @@ const ENV_KEYS = [
   'LICENSE_PUBLIC_KEY',
   'INSTALLATION_ID',
   'STACK_ACCESS_PASSWORD',
+  'NEXT_PUBLIC_SITE_URL',
+  'SITE_URL',
 ] as const;
 
 let savedEnv: Record<string, string | undefined> = {};
 
 async function validLicense(
   validUntil: Date = new Date(Date.now() + 86_400_000),
+  domain?: string,
 ): Promise<{ licenseKey: string; publicKeyB64: string }> {
   const keys = await generateLicenseKeyPair();
   const issued = await issueStackLicense({
@@ -30,6 +33,7 @@ async function validLicense(
     resellerId: RESELLER_ID,
     installationId: INSTALLATION_ID,
     mode: 'self_hosted',
+    domain,
     validUntil,
     gracePeriodDays: 0,
   });
@@ -162,6 +166,63 @@ describe('boot control', () => {
         env: { installationId: INSTALLATION_ID, stackPassword: STACK_PASSWORD },
       }),
     ).rejects.toBeInstanceOf(BootControlError);
+  });
+
+  it('blocks boot when domain does not match license domain', async () => {
+    const { licenseKey, publicKeyB64 } = await validLicense(
+      undefined,
+      'crm.empresa.com',
+    );
+    const result = await evaluateBootControl({
+      env: {
+        installationId: INSTALLATION_ID,
+        licenseKey,
+        licensePublicKey: publicKeyB64,
+        stackPassword: STACK_PASSWORD,
+        siteUrl: 'https://outro-site-pirata.com',
+      },
+    });
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe('domain_mismatch');
+  });
+
+  it('allows boot when domain matches license domain', async () => {
+    const { licenseKey, publicKeyB64 } = await validLicense(
+      undefined,
+      'crm.empresa.com',
+    );
+    const result = await evaluateBootControl({
+      env: {
+        installationId: INSTALLATION_ID,
+        licenseKey,
+        licensePublicKey: publicKeyB64,
+        stackPassword: STACK_PASSWORD,
+        siteUrl: 'https://crm.empresa.com:443',
+      },
+    });
+    expect(result.ok).toBe(true);
+    expect(result.managed).toBe(true);
+  });
+
+  it('throws BootControlError with domain_mismatch on assertion failure', async () => {
+    const { licenseKey, publicKeyB64 } = await validLicense(
+      undefined,
+      'crm.empresa.com',
+    );
+    await expect(
+      assertBootControl({
+        env: {
+          installationId: INSTALLATION_ID,
+          licenseKey,
+          licensePublicKey: publicKeyB64,
+          stackPassword: STACK_PASSWORD,
+          siteUrl: 'https://unauthorized-domain.com',
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: 'BootControlError',
+      reason: 'domain_mismatch',
+    });
   });
 
   it('does not throw from assertBootControl when the gate passes', async () => {

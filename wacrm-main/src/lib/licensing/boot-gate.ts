@@ -1,4 +1,5 @@
 import { getLicenseGateState, type LicenseGateState } from './license-gate';
+import { normalizeDomain } from './stack-license';
 import { isValidStackPasswordFormat } from '@/lib/stacks/password';
 
 /**
@@ -19,6 +20,7 @@ export type BootControlReason =
   | 'missing_license_key'
   | 'missing_public_key'
   | 'invalid_license'
+  | 'domain_mismatch'
   | 'missing_stack_password'
   | 'invalid_stack_password';
 
@@ -49,6 +51,7 @@ export interface BootControlEnv {
   licenseKey?: string | undefined;
   licensePublicKey?: string | undefined;
   stackPassword?: string | undefined;
+  siteUrl?: string | undefined;
 }
 
 interface ResolvedBootControlEnv {
@@ -56,6 +59,7 @@ interface ResolvedBootControlEnv {
   licenseKey: string | undefined;
   licensePublicKey: string | undefined;
   stackPassword: string | undefined;
+  siteUrl: string | undefined;
 }
 
 export interface BootControlOptions {
@@ -69,6 +73,7 @@ function readEnv(overrides?: BootControlEnv): ResolvedBootControlEnv {
     licenseKey: overrides?.licenseKey ?? process.env.LICENSE_KEY,
     licensePublicKey: overrides?.licensePublicKey ?? process.env.LICENSE_PUBLIC_KEY,
     stackPassword: overrides?.stackPassword ?? process.env.STACK_ACCESS_PASSWORD,
+    siteUrl: overrides?.siteUrl ?? process.env.NEXT_PUBLIC_SITE_URL ?? process.env.SITE_URL,
   };
 }
 
@@ -109,6 +114,14 @@ export async function evaluateBootControl(
           ? 'missing_license_key'
           : 'invalid_license';
     return { ok: false, managed: true, reason, license };
+  }
+
+  // Trava de Domínio Estrito: Se a licença emitida amarra um domínio, o site tem de bater
+  if (license.claims?.domain) {
+    const currentHost = env.siteUrl ? normalizeDomain(env.siteUrl) : null;
+    if (!currentHost || currentHost !== license.claims.domain) {
+      return { ok: false, managed: true, reason: 'domain_mismatch', license };
+    }
   }
 
   if (!env.stackPassword) {

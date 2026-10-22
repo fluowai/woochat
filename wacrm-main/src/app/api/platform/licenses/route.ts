@@ -13,7 +13,7 @@ import { requirePlatformRole } from '@/lib/saas/platform-access';
 export const runtime = 'nodejs';
 
 const LICENSE_COLUMNS =
-  'id, reseller_id, installation_id, jti, mode, valid_until, grace_period_days, features, status, issued_by, issued_at, revoked_at, revoked_reason';
+  'id, reseller_id, installation_id, jti, license_key, mode, valid_until, grace_period_days, features, status, issued_by, issued_at, revoked_at, revoked_reason';
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -28,6 +28,7 @@ interface LicenseRow {
   reseller_id: string;
   installation_id: string;
   jti: string;
+  license_key?: string;
   mode: string;
   valid_until: string;
   grace_period_days: number;
@@ -43,6 +44,7 @@ interface IssueRequestBody {
   reseller_id?: unknown;
   installation_id?: unknown;
   mode?: unknown;
+  domain?: unknown;
   valid_until?: unknown;
   grace_period_days?: unknown;
   features?: unknown;
@@ -52,6 +54,7 @@ interface ParsedIssueBody {
   reseller_id: string;
   installation_id: string;
   mode: 'hosted' | 'self_hosted';
+  domain?: string | null;
   validUntil: Date;
   grace_period_days: number;
   features: Record<string, unknown>;
@@ -129,12 +132,18 @@ function parseIssueBody(body: IssueRequestBody | null): ParseResult {
     return { ok: false, error: 'features deve ser um objeto JSON.' };
   }
 
+  const domain =
+    typeof body.domain === 'string' && body.domain.trim().length > 0
+      ? body.domain.trim()
+      : null;
+
   return {
     ok: true,
     value: {
       reseller_id: resellerId,
       installation_id: installationId,
       mode: body.mode,
+      domain,
       validUntil,
       grace_period_days: grace,
       features,
@@ -191,9 +200,12 @@ export async function GET() {
       );
     }
 
+    const keys = await resolveSigningKeys();
+    const publicKeyB64 = keys.ok ? keys.publicKeyB64 : null;
     const now = new Date();
     const rows = (data ?? []) as LicenseRow[];
     return NextResponse.json({
+      publicKeyB64,
       licenses: rows.map((row) => ({
         ...row,
         status_calculated: calculateStatus(row, now),
@@ -231,6 +243,7 @@ export async function POST(request: Request) {
       resellerId: input.reseller_id,
       installationId: input.installation_id,
       mode: input.mode,
+      domain: input.domain,
       validUntil: input.validUntil,
       gracePeriodDays: input.grace_period_days,
       features: input.features,
@@ -285,6 +298,7 @@ export async function POST(request: Request) {
         valid_until: input.validUntil.toISOString(),
         publicKeyB64: keys.publicKeyB64,
         mode: input.mode,
+        domain: input.domain ?? null,
         installation_id: input.installation_id,
         reseller_id: input.reseller_id,
       },

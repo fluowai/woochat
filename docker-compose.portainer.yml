@@ -72,7 +72,7 @@ services:
       labels:
         - "traefik.enable=true"
         - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.woocrm.rule=Host(`woochat.wootech.com.br`) || Host(`woocrm.wootech.com.br`)"
+        - "traefik.http.routers.woocrm.rule=Host(`woochat.wootech.com.br`)"
         - "traefik.http.routers.woocrm.entrypoints=websecure"
         - "traefik.http.routers.woocrm.tls=true"
         - "traefik.http.routers.woocrm.tls.certresolver=letsencrypt"
@@ -117,7 +117,7 @@ services:
       labels:
         - "traefik.enable=true"
         - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.wa-akg.rule=Host(`wa.wootech.com.br`) || (Host(`woochat.wootech.com.br`) && PathPrefix(`/wa-api`))"
+        - "traefik.http.routers.wa-akg.rule=Host(`woochat.wootech.com.br`) && PathPrefix(`/wa-api`)"
         - "traefik.http.routers.wa-akg.entrypoints=websecure"
         - "traefik.http.routers.wa-akg.tls=true"
         - "traefik.http.routers.wa-akg.tls.certresolver=letsencrypt"
@@ -149,7 +149,7 @@ services:
       labels:
         - "traefik.enable=true"
         - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.wacalls.rule=Host(`calls.wootech.com.br`) || (Host(`woochat.wootech.com.br`) && PathPrefix(`/calls`))"
+        - "traefik.http.routers.wacalls.rule=Host(`woochat.wootech.com.br`) && PathPrefix(`/calls`)"
         - "traefik.http.routers.wacalls.entrypoints=websecure"
         - "traefik.http.routers.wacalls.tls=true"
         - "traefik.http.routers.wacalls.tls.certresolver=letsencrypt"
@@ -274,6 +274,34 @@ services:
         - "traefik.http.routers.typebot-viewer.tls.certresolver=letsencrypt"
         - "traefik.http.services.typebot-viewer.loadbalancer.server.port=3000"
 
+  # ----------------------------------------------------------------------------
+  # 9. Proxy Seguro de Imagens Docker (hub.wootech.com.br)
+  #    Permite que stacks on-premise baixem imagens sem expor o GitHub
+  # ----------------------------------------------------------------------------
+  woocrm-hub:
+    image: registry:2
+    networks:
+      - woo-network
+    environment:
+      - REGISTRY_PROXY_REMOTEURL=https://ghcr.io
+      - REGISTRY_PROXY_USERNAME=fluowai
+      - REGISTRY_PROXY_PASSWORD=${GHCR_TOKEN:-}
+      - REGISTRY_STORAGE_DELETE_ENABLED=false
+    volumes:
+      - woocrm-hub-data:/var/lib/registry
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+      labels:
+        - "traefik.enable=true"
+        - "traefik.docker.network=woo-network"
+        - "traefik.http.routers.woocrm-hub.rule=Host(`hub.wootech.com.br`)"
+        - "traefik.http.routers.woocrm-hub.entrypoints=websecure"
+        - "traefik.http.routers.woocrm-hub.tls=true"
+        - "traefik.http.routers.woocrm-hub.tls.certresolver=letsencrypt"
+        - "traefik.http.services.woocrm-hub.loadbalancer.server.port=5000"
+
 # ==============================================================================
 # Redes (Network Topology - Docker Swarm)
 # ==============================================================================
@@ -296,3 +324,5 @@ volumes:
     name: woocrm-wacalls-data
   typebot-db-data:
     name: typebot-db-data
+  woocrm-hub-data:
+    name: woocrm-hub-data

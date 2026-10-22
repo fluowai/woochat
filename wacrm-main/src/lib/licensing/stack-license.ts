@@ -10,6 +10,7 @@ export interface StackLicenseClaims {
   installation_id: string;
   jti: string;
   mode: 'hosted' | 'self_hosted';
+  domain?: string | null;
   exp: number;
   grace: number;
   features: Record<string, unknown>;
@@ -33,6 +34,7 @@ export interface IssueStackLicenseParams {
   resellerId: string;
   installationId: string;
   mode: 'hosted' | 'self_hosted';
+  domain?: string | null;
   validUntil: Date;
   gracePeriodDays: number;
   features?: Record<string, unknown>;
@@ -79,6 +81,15 @@ function canonicalize(value: unknown): string {
   return `{${body}}`;
 }
 
+export function normalizeDomain(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/.*$/, '')
+    .replace(/:\d+$/, '');
+}
+
 function isStackLicenseClaims(value: unknown): value is StackLicenseClaims {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return false;
@@ -93,6 +104,7 @@ function isStackLicenseClaims(value: unknown): value is StackLicenseClaims {
     typeof claims.jti === 'string' &&
     claims.jti.length > 0 &&
     (claims.mode === 'hosted' || claims.mode === 'self_hosted') &&
+    (claims.domain === undefined || claims.domain === null || typeof claims.domain === 'string') &&
     typeof claims.exp === 'number' &&
     Number.isFinite(claims.exp) &&
     typeof claims.grace === 'number' &&
@@ -154,12 +166,14 @@ export async function issueStackLicense(
   if (!Number.isFinite(exp)) {
     throw new Error('validUntil must be a valid Date');
   }
+  const cleanDomain = params.domain ? normalizeDomain(params.domain) : null;
   const claims: StackLicenseClaims = {
     v: 1,
     reseller_id: params.resellerId,
     installation_id: params.installationId,
     jti: randomUUID(),
     mode: params.mode,
+    ...(cleanDomain ? { domain: cleanDomain } : {}),
     exp,
     grace: Math.max(0, Math.trunc(params.gracePeriodDays)),
     features: params.features ?? {},

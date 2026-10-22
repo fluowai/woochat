@@ -258,10 +258,10 @@ services:
       retries: 5
 
   # ----------------------------------------------------------------------------
-  # 3. Motor de WhatsApp (WA-AKG / Baileys)
+  # 3. Motor de WhatsApp (WooHub API / Baileys)
   # ----------------------------------------------------------------------------
   ${waAkg}:
-    image: ghcr.io/mrifqidaffaaditya/wa-akg:latest
+    image: hub.wootech.com.br/fluowai/woohubapi2:latest
     container_name: ${waAkg}
     restart: unless-stopped
     networks:
@@ -274,10 +274,10 @@ services:
       - ${prefix}-wa-akg-sessions:/app/sessions
 
   # ----------------------------------------------------------------------------
-  # 4. Motor de ligações e voz (WaCalls)
+  # 4. Motor de ligações e voz (WooCalls)
   # ----------------------------------------------------------------------------
   ${waCalls}:
-    image: jotadev66/wacalls:latest
+    image: hub.wootech.com.br/fluowai/woocalls:latest
     container_name: ${waCalls}
     restart: unless-stopped
     networks:

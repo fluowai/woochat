@@ -1,8 +1,18 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Copy, KeyRound, Loader2, Plus, Server, ShieldAlert } from 'lucide-react';
+import {
+  Copy,
+  Download,
+  KeyRound,
+  Loader2,
+  Plus,
+  Rocket,
+  Server,
+  ShieldAlert,
+  ShieldCheck,
+} from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { RelativeTime } from '@/components/licensing/relative-time';
@@ -54,6 +64,7 @@ interface LicenseRow {
   reseller_id: string;
   installation_id: string;
   jti: string;
+  license_key?: string;
   mode: string;
   valid_until: string;
   grace_period_days: number;
@@ -83,6 +94,8 @@ interface IssuedLicense {
   jti: string;
   installation_id: string;
   valid_until: string;
+  domain?: string | null;
+  publicKeyB64?: string;
 }
 
 function shortId(id: string): string {
@@ -112,6 +125,162 @@ function stackStatusTone(status: string): string {
   return 'border-border bg-muted text-muted-foreground';
 }
 
+function extractLicenseDomain(licenseKey?: string): string | null {
+  if (!licenseKey) return null;
+  const separator = licenseKey.lastIndexOf('.');
+  if (separator <= 0) return null;
+  try {
+    const claims = JSON.parse(licenseKey.slice(0, separator)) as { domain?: string };
+    return claims.domain ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function downloadFile(name: string, content: string, type: string): void {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+function buildPortainerCompose(params: {
+  installationId: string;
+  domain: string;
+  licenseKey: string;
+  licensePublicKey?: string;
+}): string {
+  const host = params.domain.trim() || 'woochat.wootech.com.br';
+  const pubKey = params.licensePublicKey || '${LICENSE_PUBLIC_KEY}';
+
+  return `# ==============================================================================
+# WooChat / Wootech CRM — Stack Oficial Autorizada (Docker Swarm / Portainer)
+# Instalação: ${params.installationId}
+# Domínio Restrito (Lock Anti-Pirataria): ${host}
+# Imagens: Distribuídas exclusivamente via hub.wootech.com.br (privadas)
+# ==============================================================================
+
+version: '3.8'
+
+services:
+  woocrm-app:
+    image: hub.wootech.com.br/fluowai/woochat:latest
+    container_name: woocrm-app
+    restart: unless-stopped
+    networks:
+      - woo-network
+    depends_on:
+      - woocrm-redis
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - HOSTNAME=0.0.0.0
+
+      # Trava Anti-Pirataria Estrita (O container encerra com exit 1 se o domínio divergir)
+      - INSTALLATION_ID=${params.installationId}
+      - LICENSE_KEY=${params.licenseKey}
+      - LICENSE_PUBLIC_KEY=${pubKey}
+      - NEXT_PUBLIC_SITE_URL=https://${host}
+      - NEXT_PUBLIC_APP_LOCALE=pt
+      - NEXT_PUBLIC_BRAND_NAME=Wootech CRM
+      - NEXT_PUBLIC_BRAND_SHORT=WooChat
+      - NEXT_PUBLIC_BRAND_ORG=Wootech
+      - NEXT_PUBLIC_BRAND_URL=https://${host}
+
+      # Banco de Dados Supabase (AWS sa-east-1)
+      - NEXT_PUBLIC_SUPABASE_URL=https://tmcwacoaxkjfmlilmolz.supabase.co
+      - NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRtY3dhY29heGtqZm1saWxtb2x6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4NDIxMTYsImV4cCI6MjEwNzQxODExNn0.TP6YSPoAUgJGWGLE8BWjP6OVME3gBsG8uFXZEl6fQtQ
+      - SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRtY3dhY29heGtqZm1saWxtb2x6Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5MTg0MjExNiwiZXhwIjoyMTA3NDE4MTE2fQ.UleTkEcUpyX53QSVAej_gA9xMjRTw62veTfOzkYyvHM
+      - DATABASE_URL=postgresql://postgres.tmcwacoaxkjfmlilmolz:VrtYoeNB5apKoaQV@aws-1-sa-east-1.pooler.supabase.com:6543/postgres
+
+      # Motores Conectados (WhatsApp & Chamadas)
+      - WA_AKG_BASE_URL=http://woocrm-wa-akg:3001
+      - WA_AKG_API_KEY=wootech-akg-secret-key-123
+      - WACALLS_BASE_URL=http://woocrm-wacalls:8080
+      - WACALLS_API_KEY=wootech-calls-secret-2026
+      - WACALLS_WS_URL=wss://${host}/calls/ws
+      - NEXT_PUBLIC_WACALLS_WS_URL=wss://${host}/calls/ws
+      - REDIS_URL=redis://woocrm-redis:6379
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+      labels:
+        - "traefik.enable=true"
+        - "traefik.docker.network=woo-network"
+        - "traefik.http.routers.woocrm.rule=Host(\`${host}\`)"
+        - "traefik.http.routers.woocrm.entrypoints=websecure"
+        - "traefik.http.routers.woocrm.tls=true"
+        - "traefik.http.routers.woocrm.tls.certresolver=letsencrypt"
+        - "traefik.http.services.woocrm.loadbalancer.server.port=3000"
+
+  woocrm-wa-akg:
+    image: hub.wootech.com.br/fluowai/woohubapi2:latest
+    container_name: woocrm-wa-akg
+    restart: unless-stopped
+    networks:
+      - woo-network
+    environment:
+      - DATABASE_URL=postgresql://postgres.tmcwacoaxkjfmlilmolz:VrtYoeNB5apKoaQV@aws-1-sa-east-1.pooler.supabase.com:5432/postgres?schema=woohub
+      - AUTH_SECRET=wootech-wa-akg-secret-2026-auth-32chars
+      - BASE_URL=https://${host}/wa-api
+      - NODE_ENV=production
+      - PORT=3001
+      - API_KEY=wootech-akg-secret-key-123
+      - WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/wa-akg
+      - BAILEYS_LOG_LEVEL=error
+    deploy:
+      replicas: 1
+      labels:
+        - "traefik.enable=true"
+        - "traefik.docker.network=woo-network"
+        - "traefik.http.routers.wa-akg.rule=Host(\`${host}\`) && PathPrefix(\`/wa-api\`)"
+        - "traefik.http.routers.wa-akg.entrypoints=websecure"
+        - "traefik.http.routers.wa-akg.tls=true"
+        - "traefik.http.routers.wa-akg.tls.certresolver=letsencrypt"
+        - "traefik.http.services.wa-akg.loadbalancer.server.port=3001"
+
+  woocrm-wacalls:
+    image: hub.wootech.com.br/fluowai/woocalls:latest
+    container_name: woocrm-wacalls
+    restart: unless-stopped
+    networks:
+      - woo-network
+    environment:
+      - PORT=8080
+      - API_KEY=wootech-calls-secret-2026
+      - WA_AKG_URL=http://woocrm-wa-akg:3001
+      - CRM_WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/calls
+    deploy:
+      replicas: 1
+      labels:
+        - "traefik.enable=true"
+        - "traefik.docker.network=woo-network"
+        - "traefik.http.routers.wacalls.rule=Host(\`${host}\`) && PathPrefix(\`/calls\`)"
+        - "traefik.http.routers.wacalls.entrypoints=websecure"
+        - "traefik.http.routers.wacalls.tls=true"
+        - "traefik.http.routers.wacalls.tls.certresolver=letsencrypt"
+        - "traefik.http.services.wacalls.loadbalancer.server.port=8080"
+
+  woocrm-redis:
+    image: redis:7-alpine
+    container_name: woocrm-redis
+    restart: unless-stopped
+    networks:
+      - woo-network
+    command: ["redis-server", "--appendonly", "yes"]
+
+networks:
+  woo-network:
+    external: true
+`;
+}
+
 export function LicensesStacksPanel({ canIssue }: { canIssue: boolean }) {
   const t = useTranslations('Platform.licenses');
   const tStacks = useTranslations('Platform.stacks');
@@ -121,10 +290,15 @@ export function LicensesStacksPanel({ canIssue }: { canIssue: boolean }) {
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
   const [licenses, setLicenses] = useState<LicenseRow[]>([]);
+  const [publicKeyB64, setPublicKeyB64] = useState<string>('');
   const [stacks, setStacks] = useState<StackRow[]>([]);
   const [resellers, setResellers] = useState<ResellerOption[]>([]);
   const [pendingRevoke, setPendingRevoke] = useState<LicenseRow | null>(null);
   const [revoking, setRevoking] = useState(false);
+
+  // Stack Generator Modal state
+  const [stackModalLicense, setStackModalLicense] = useState<LicenseRow | null>(null);
+  const [stackCustomDomain, setStackCustomDomain] = useState<string>('');
 
   useEffect(() => {
     let cancelled = false;
@@ -137,8 +311,14 @@ export function LicensesStacksPanel({ canIssue }: { canIssue: boolean }) {
         ]);
 
         if (licensesRes.ok) {
-          const payload = (await licensesRes.json()) as { licenses: LicenseRow[] };
-          if (!cancelled) setLicenses(payload.licenses);
+          const payload = (await licensesRes.json()) as {
+            licenses: LicenseRow[];
+            publicKeyB64?: string;
+          };
+          if (!cancelled) {
+            setLicenses(payload.licenses);
+            if (payload.publicKeyB64) setPublicKeyB64(payload.publicKeyB64);
+          }
         } else {
           const payload = (await licensesRes.json().catch(() => ({}))) as {
             error?: string;
@@ -167,7 +347,7 @@ export function LicensesStacksPanel({ canIssue }: { canIssue: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [reloadKey]);
+  }, [reloadKey, t, tStacks]);
 
   useEffect(() => {
     let cancelled = false;
@@ -240,6 +420,7 @@ export function LicensesStacksPanel({ canIssue }: { canIssue: boolean }) {
         {canIssue ? (
           <IssueForm
             resellers={resellers}
+            defaultPublicKey={publicKeyB64}
             onIssued={() => setReloadKey((key) => key + 1)}
           />
         ) : (
@@ -289,6 +470,8 @@ export function LicensesStacksPanel({ canIssue }: { canIssue: boolean }) {
                     license.status_calculated ?? license.status,
                   );
                   const revokable = canIssue && status !== 'revoked';
+                  const domainLock = extractLicenseDomain(license.license_key);
+
                   return (
                     <TableRow key={license.id} className="border-border">
                       <TableCell className="font-medium text-foreground">
@@ -297,7 +480,17 @@ export function LicensesStacksPanel({ canIssue }: { canIssue: boolean }) {
                         </span>
                       </TableCell>
                       <TableCell className="font-mono text-xs text-foreground/80">
-                        {license.installation_id}
+                        <div className="font-semibold">{license.installation_id}</div>
+                        {domainLock ? (
+                          <div className="text-[11px] text-emerald-500 font-sans mt-0.5 flex items-center gap-1">
+                            <ShieldCheck className="size-3 shrink-0" />
+                            <span>{domainLock}</span>
+                          </div>
+                        ) : (
+                          <div className="text-[10px] text-muted-foreground font-sans mt-0.5">
+                            Sem lock de domínio
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell className="hidden md:table-cell">
                         <Badge
@@ -332,18 +525,35 @@ export function LicensesStacksPanel({ canIssue }: { canIssue: boolean }) {
                         <span title={license.jti}>{shortJti(license.jti)}</span>
                       </TableCell>
                       <TableCell className="text-right">
-                        {revokable ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="border-red-500/40 bg-red-500/10 text-red-500 hover:border-red-500/60 hover:bg-red-500/20 hover:text-red-400"
-                            onClick={() => setPendingRevoke(license)}
-                          >
-                            {t('revoke')}
-                          </Button>
-                        ) : (
-                          <span className="text-muted-foreground text-xs">-</span>
-                        )}
+                        <div className="flex items-center justify-end gap-1.5">
+                          {license.license_key ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="border-primary/30 bg-primary/10 text-primary hover:border-primary/50 hover:bg-primary/20 text-xs gap-1"
+                              onClick={() => {
+                                setStackModalLicense(license);
+                                setStackCustomDomain(domainLock || '');
+                              }}
+                              title="Gerar Stack Portainer Oficial"
+                            >
+                              <Rocket className="size-3.5" />
+                              <span className="hidden sm:inline">Stack</span>
+                            </Button>
+                          ) : null}
+                          {revokable ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="border-red-500/40 bg-red-500/10 text-red-500 hover:border-red-500/60 hover:bg-red-500/20 hover:text-red-400"
+                              onClick={() => setPendingRevoke(license)}
+                            >
+                              {t('revoke')}
+                            </Button>
+                          ) : (
+                            <span className="text-muted-foreground text-xs">-</span>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   );
@@ -441,6 +651,7 @@ export function LicensesStacksPanel({ canIssue }: { canIssue: boolean }) {
         </div>
       </CardContent>
 
+      {/* Revoke Dialog */}
       <Dialog open={!!pendingRevoke} onOpenChange={(open) => !open && setPendingRevoke(null)}>
         <DialogContent className="border-border bg-popover sm:max-w-md">
           <DialogHeader>
@@ -472,15 +683,137 @@ export function LicensesStacksPanel({ canIssue }: { canIssue: boolean }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Portainer Stack Modal Dialog */}
+      <Dialog
+        open={!!stackModalLicense}
+        onOpenChange={(open) => !open && setStackModalLicense(null)}
+      >
+        <DialogContent className="border-border bg-popover sm:max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <div className="flex items-center gap-2">
+              <Rocket className="size-5 text-primary" />
+              <DialogTitle className="text-popover-foreground">
+                Stack Portainer Oficial (Docker Swarm)
+              </DialogTitle>
+            </div>
+            <DialogDescription className="text-muted-foreground text-xs">
+              Instalação:{' '}
+              <span className="font-mono text-foreground font-semibold">
+                {stackModalLicense?.installation_id}
+              </span>{' '}
+              · Imagens via proxy seguro <code className="text-primary font-mono">hub.wootech.com.br</code>
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="flex items-start gap-2.5 rounded-lg border border-primary/20 bg-primary/5 p-3">
+              <ShieldCheck className="size-4 shrink-0 text-primary mt-0.5" />
+              <div className="text-xs space-y-1">
+                <p className="font-semibold text-foreground">
+                  Trava Anti-Pirataria de Domínio Ativa
+                </p>
+                <p className="text-muted-foreground">
+                  Esta stack só iniciará com sucesso se o domínio configurado corresponder ao domínio da licença assinada. Caso tentem subir em outro host ou IP, o container será abortado no boot (<code>process.exit(1)</code>).
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Domínio da Instalação (Host Traefik)</Label>
+              <Input
+                value={stackCustomDomain}
+                onChange={(e) => setStackCustomDomain(e.target.value)}
+                placeholder="ex: crm.cliente.com.br"
+                className="font-mono text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs text-muted-foreground">docker-compose.yml (Portainer Web Editor)</Label>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs gap-1"
+                    onClick={() => {
+                      if (!stackModalLicense?.license_key) return;
+                      const yaml = buildPortainerCompose({
+                        installationId: stackModalLicense.installation_id,
+                        domain: stackCustomDomain,
+                        licenseKey: stackModalLicense.license_key,
+                        licensePublicKey: publicKeyB64,
+                      });
+                      downloadFile(
+                        `docker-compose-${stackModalLicense.installation_id}.yml`,
+                        yaml,
+                        'text/yaml',
+                      );
+                      toast.success('Arquivo docker-compose.yml baixado com sucesso!');
+                    }}
+                  >
+                    <Download className="size-3.5" />
+                    <span>Baixar</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-7 text-xs gap-1"
+                    onClick={() => {
+                      if (!stackModalLicense?.license_key) return;
+                      const yaml = buildPortainerCompose({
+                        installationId: stackModalLicense.installation_id,
+                        domain: stackCustomDomain,
+                        licenseKey: stackModalLicense.license_key,
+                        licensePublicKey: publicKeyB64,
+                      });
+                      void navigator.clipboard.writeText(yaml);
+                      toast.success('Stack Portainer copiada para a área de transferência!');
+                    }}
+                  >
+                    <Copy className="size-3.5" />
+                    <span>Copiar Stack</span>
+                  </Button>
+                </div>
+              </div>
+              <textarea
+                readOnly
+                value={
+                  stackModalLicense?.license_key
+                    ? buildPortainerCompose({
+                        installationId: stackModalLicense.installation_id,
+                        domain: stackCustomDomain,
+                        licenseKey: stackModalLicense.license_key,
+                        licensePublicKey: publicKeyB64,
+                      })
+                    : ''
+                }
+                rows={13}
+                className="w-full rounded-lg border border-border bg-muted/60 p-3 font-mono text-[11px] text-foreground leading-relaxed resize-none focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setStackModalLicense(null)}>
+              Fechar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
 
 function IssueForm({
   resellers,
+  defaultPublicKey,
   onIssued,
 }: {
   resellers: ResellerOption[];
+  defaultPublicKey?: string;
   onIssued: () => void;
 }) {
   const t = useTranslations('Platform.licenses');
@@ -488,6 +821,7 @@ function IssueForm({
 
   const [resellerId, setResellerId] = useState('');
   const [installationId, setInstallationId] = useState('');
+  const [domain, setDomain] = useState('');
   const [mode, setMode] = useState<LicenseMode>('hosted');
   const [validUntil, setValidUntil] = useState('');
   const [grace, setGrace] = useState('7');
@@ -499,6 +833,7 @@ function IssueForm({
   function reset() {
     setResellerId('');
     setInstallationId('');
+    setDomain('');
     setMode('hosted');
     setValidUntil('');
     setGrace('7');
@@ -551,6 +886,7 @@ function IssueForm({
         body: JSON.stringify({
           reseller_id: resellerId.trim(),
           installation_id: installation,
+          domain: domain.trim() || undefined,
           mode,
           valid_until: validUntilDate.toISOString(),
           grace_period_days: graceDays,
@@ -562,6 +898,8 @@ function IssueForm({
         jti?: string;
         installation_id?: string;
         valid_until?: string;
+        domain?: string | null;
+        publicKeyB64?: string;
       };
       if (!res.ok || !payload.license_key) {
         toast.error(t('issueFailed'), { description: payload.error });
@@ -572,8 +910,11 @@ function IssueForm({
         jti: payload.jti ?? '',
         installation_id: payload.installation_id ?? installation,
         valid_until: payload.valid_until ?? validUntilDate.toISOString(),
+        domain: payload.domain ?? (domain.trim() || null),
+        publicKeyB64: payload.publicKeyB64 ?? defaultPublicKey,
       });
       setInstallationId('');
+      setDomain('');
       setValidUntil('');
       toast.success(t('issuedSuccess'));
       onIssued();
@@ -585,46 +926,124 @@ function IssueForm({
     }
   }
 
-  async function handleCopy() {
-    if (!issued) return;
+  async function handleCopy(text: string, label: string) {
     try {
-      await navigator.clipboard.writeText(issued.license_key);
-      toast.success(t('copySuccess'));
+      await navigator.clipboard.writeText(text);
+      toast.success(`${label} copiada com sucesso!`);
     } catch {
       toast.error(t('copyFailed'));
     }
   }
 
   if (issued) {
+    const composeContent = buildPortainerCompose({
+      installationId: issued.installation_id,
+      domain: issued.domain || '',
+      licenseKey: issued.license_key,
+      licensePublicKey: issued.publicKeyB64 || defaultPublicKey,
+    });
+
     return (
-      <div className="space-y-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-4">
-        <div className="space-y-1">
-          <h3 className="text-sm font-semibold text-foreground">{t('issuedTitle')}</h3>
-          <p className="text-xs text-amber-600 dark:text-amber-500">{t('issuedDesc')}</p>
+      <div className="space-y-4 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="size-5 text-emerald-500" />
+              <h3 className="text-base font-semibold text-foreground">
+                Licença Emitida & Stack Pronta para Portainer
+              </h3>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              A licença Ed25519 foi assinada e vinculada. As imagens privadas são baixadas de{' '}
+              <code className="text-primary font-mono font-semibold">hub.wootech.com.br</code>.
+            </p>
+          </div>
+          <Badge className="w-fit bg-emerald-500/20 text-emerald-500 border-emerald-500/30 text-xs py-1">
+            {issued.domain ? `Lock: ${issued.domain}` : 'Sem restrição de domínio'}
+          </Badge>
         </div>
-        <Label className="text-muted-foreground" htmlFor="issued-license-key">
-          {t('issuedKeyLabel')}
-        </Label>
-        <div className="flex gap-2">
-          <Input
-            id="issued-license-key"
+
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground" htmlFor="issued-license-key">
+            Chave da Licença (JWT Ed25519 Assinado)
+          </Label>
+          <div className="flex gap-2">
+            <Input
+              id="issued-license-key"
+              readOnly
+              value={issued.license_key}
+              className="font-mono text-xs bg-background/80"
+              onFocus={(event) => event.currentTarget.select()}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void handleCopy(issued.license_key, 'Chave da licença')}
+            >
+              <Copy className="size-4" />
+              {t('copy')}
+            </Button>
+          </div>
+        </div>
+
+        <div className="space-y-2 border-t border-border/80 pt-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h4 className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                <Rocket className="size-3.5 text-primary" />
+                <span>Stack Portainer (docker-compose.yml)</span>
+              </h4>
+              <p className="text-[11px] text-muted-foreground">
+                Copie e cole diretamente no Portainer Web Editor (Stacks → Add Stack).
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8 text-xs gap-1"
+                onClick={() => {
+                  downloadFile(
+                    `docker-compose-${issued.installation_id}.yml`,
+                    composeContent,
+                    'text/yaml',
+                  );
+                  toast.success('Arquivo docker-compose.yml baixado com sucesso!');
+                }}
+              >
+                <Download className="size-3.5" />
+                <span>Baixar Compose</span>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 text-xs gap-1 bg-primary text-primary-foreground hover:bg-primary/90"
+                onClick={() => void handleCopy(composeContent, 'Stack Portainer')}
+              >
+                <Copy className="size-3.5" />
+                <span>Copiar Stack Portainer</span>
+              </Button>
+            </div>
+          </div>
+
+          <textarea
             readOnly
-            value={issued.license_key}
-            className="font-mono text-xs"
-            onFocus={(event) => event.currentTarget.select()}
+            value={composeContent}
+            rows={12}
+            className="w-full rounded-lg border border-border bg-muted/60 p-3 font-mono text-[11px] text-foreground leading-relaxed resize-none focus:outline-none"
           />
-          <Button type="button" variant="outline" onClick={() => void handleCopy()}>
-            <Copy className="size-4" />
-            {t('copy')}
+        </div>
+
+        <div className="flex items-center justify-between pt-2">
+          <p className="text-muted-foreground font-mono text-xs">
+            {`${issued.installation_id} · Válida até ${formatDate(issued.valid_until)}`}
+          </p>
+          <Button type="button" variant="outline" size="sm" onClick={reset}>
+            <Plus className="size-4" />
+            {t('issueAnother')}
           </Button>
         </div>
-        <p className="text-muted-foreground font-mono text-xs">
-          {`${issued.installation_id} · ${formatDate(issued.valid_until)}`}
-        </p>
-        <Button type="button" variant="outline" onClick={reset}>
-          <Plus className="size-4" />
-          {t('issueAnother')}
-        </Button>
       </div>
     );
   }
@@ -676,6 +1095,22 @@ function IssueForm({
             placeholder={t('installationPlaceholder')}
             onChange={(event) => setInstallationId(event.target.value)}
           />
+        </div>
+
+        <div className="space-y-1.5">
+          <Label className="text-muted-foreground" htmlFor="license-domain">
+            Domínio Autorizado (Lock de Domínio)
+          </Label>
+          <Input
+            id="license-domain"
+            value={domain}
+            placeholder="ex.: crm.cliente.com.br ou woochat.wootech.com.br"
+            className="font-mono text-xs"
+            onChange={(event) => setDomain(event.target.value)}
+          />
+          <p className="text-[10px] text-muted-foreground">
+            A stack só iniciará se configurada neste domínio. Em qualquer outro host ou IP o container sai com erro.
+          </p>
         </div>
 
         <div className="space-y-1.5">
