@@ -20,6 +20,7 @@ import { SegmentSettings } from '@/components/settings/segment-settings';
 import { MembersTab } from '@/components/settings/members-tab';
 import { ApiKeysSettings } from '@/components/settings/api-keys-settings';
 import { N8nSettings } from '@/components/settings/n8n-settings';
+import { RoutingSettings } from '@/components/settings/routing-settings';
 import {
   resolveSection,
   SECTION_META,
@@ -80,6 +81,7 @@ function SettingsPageInner() {
     security: <SecurityPanel />,
     appearance: <AppearancePanel />,
     whatsapp: <WhatsAppConfig />,
+    routing: <RoutingSettings />,
     templates: <TemplateManager />,
     'quick-replies': <QuickRepliesManager />,
     fields: <FieldsAndTagsPanel />,

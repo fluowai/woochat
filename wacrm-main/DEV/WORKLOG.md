@@ -2,6 +2,55 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-22 — Distribuição Automática de Leads Round-Robin e Monitoramento de SLA de Primeiro Atendimento
+
+- **Distribuição Automática de Leads (Round-Robin)**:
+  - `supabase/migrations/062_round_robin_sla.sql`:
+    - Adicionado `routing_settings JSONB` em `accounts` com controle de ativação (`round_robin_enabled`, `round_robin_only_online`), metas de primeiro atendimento (`sla_first_response_minutes`) e percentual de alerta (`sla_warning_pct`).
+    - Campo `last_round_robin_agent_id UUID` em `accounts` para rotação cíclica determinística e justa entre os atendentes da equipe.
+    - Campos de SLA em `conversations`: `waiting_since`, `first_response_at`, `first_response_time_seconds`, `sla_status`.
+    - Campo `assigned_agent_id UUID` em `deals` para sincronização com o atendente da oportunidade.
+    - RPC idempotente `record_conversation_agent_response(p_conversation_id)` para congelar o timer de espera assim que o operador responde.
+    - Atualização do script canônico `supabase/migrations/000_FULL_DATABASE_SETUP.sql`.
+  - `src/lib/routing/round-robin.ts`:
+    - Algoritmo `resolveNextRoundRobinAgent` com ordenação determinística por ID, filtro de operadores ativos nos últimos 5 minutos (`member_presence`) e fallback gracioso para todos os membros ativos (`owner`, `admin`, `agent`).
+    - Função utilitária `computeSlaStatus` que calcula status em tempo real (`ok`, `warning`, `breached`), tempo restante e formatação amigável ("4m", "1h 15m").
+  - `src/lib/api/v1/leads.ts`: Ingestão pública de leads (`POST /api/v1/leads`) roteia automaticamente a nova oportunidade e conversa para o atendente do turno, registrando evento em `deal_events`.
+  - `src/app/api/whatsapp/webhook/route.ts`: Inbound de mensagens WhatsApp atribui novas conversas sem operador ao próximo atendente da fila.
+  - `src/lib/whatsapp/send-message.ts`: Disparo de resposta do atendente invoca `record_conversation_agent_response` para parar o relógio de espera e salvar o primeiro tempo de resposta histórico.
+- **Painel de Configurações de Roteamento & SLA (`/settings?tab=routing`)**:
+  - `src/app/api/account/routing/route.ts`: Endpoints `GET` e `PATCH` com validação de payload, sanitização de limites de tempo/percentual e controle de acesso Admin+ (`requireRole('admin')`).
+  - `src/components/settings/routing-settings.tsx`: Interface completa com toggles intuitivos para Round-Robin e Online-Only, inputs com limites para SLA e prévia em tempo real dos badges visuais de atendimento.
+  - Registro em `src/components/settings/settings-sections.ts`, `src/app/(dashboard)/settings/page.tsx` e traduções completas em `messages/pt.json`, `en.json`, `es.json` e `ko.json`.
+- **Experiência Visual de SLA no Inbox e Contatos**:
+  - `src/components/inbox/conversation-list.tsx`:
+    - Novos filtros na barra de triagem: "Aguardando resposta" e "SLA Estourado".
+    - Selos visuais dinâmicos em cada conversa: selo verde/neutro dentro do prazo, selo âmbar em alerta e selo vermelho pulsante com ícone de relógio quando o SLA é estourado.
+  - `src/components/inbox/contact-sidebar.tsx` & `src/app/(dashboard)/inbox/page.tsx`:
+    - Novo cartão "SLA & Atendimento" na barra lateral de detalhes do contato exibindo tempo de espera corrente, status do SLA e primeiro tempo de resposta atingido.
+- **Validação e Testes**:
+  - `src/lib/routing/round-robin.test.ts`: 9 testes cobrindo rotação cíclica, filtros de presença, fallback e cálculos de SLA.
+  - `src/app/api/account/routing/route.test.ts`: 4 testes cobrindo busca de defaults, persistência e sanitização de limites.
+  - Suíte completa: 139 arquivos de teste e 1.558 testes aprovados com 100% de sucesso.
+  - Tipagem TypeScript: 0 erros (`tsc --noEmit`).
+
+
+- **Auditoria Arquitetural e Funcional Completa**:
+  - Executada inspeção profunda de 100% da stack (Next.js 16, React 19, Supabase 61 migrations, Docker Swarm 9 contêineres).
+  - Execução e validação da suíte de 1.549 testes automatizados com 100% de aprovação (Exit Code 0).
+  - Verificação de tipagem estrita com TypeScript (`tsc --noEmit`) aprovada com 0 erros.
+  - Mapeamento detalhado de Atendimento, Canais (WhatsApp Meta vs WA-AKG Baileys vs WooCalls), CRM, Funis Typebot, IA Hermes (RAG com pgvector) e White-label SaaS.
+- **Auditoria de Telefonia & Voz (Voicebox e WooCalls)**:
+  - Parecer conclusivo sobre o Voicebox (`jamiepine/voicebox`): licença MIT e motores permissivos (Qwen3-TTS Apache 2.0, Kokoro-82M Apache 2.0, Chatterbox MIT, Whisper MIT).
+  - Diagnóstico do softphone WooCalls: detectado esqueleto de sinalização com temporizadores simulados em `wacalls-client.ts` e mock data na tela de chamadas; especificado pipeline WebRTC real e modelo de persistência `call_records`.
+- **Emissão dos 6 Documentos Oficiais da Auditoria**:
+  - `docs/AUDITORIA_COMPLETA_WOOCHAT.md`: Diagnóstico arquitetural, evidências de código e lacunas.
+  - `docs/MATRIZ_FUNCIONALIDADES_WOOCHAT.md`: Rastreabilidade de status (Concluído, Parcial, UI Only, Ausente).
+  - `docs/ANALISE_INTEGRACAO_VOICEBOX.md`: Estudo técnico de TTS/STT, licenças, requisitos de GPU/CPU e PoC.
+  - `docs/CATALOGO_INTEGRACOES_OPEN_SOURCE.md`: Comparativo de componentes livres e custos de telefonia.
+  - `docs/ROADMAP_WOOCHAT_30_60_90_DIAS.md`: Planejamento faseado P0/P1/P2 com critérios de aceite.
+  - `docs/RESUMO_EXECUTIVO_WOOTECH.md`: Síntese para tomada de decisão (Top 5 Oportunidades & Riscos).
+
 ## 2026-10-22 — Padronização WooCalls (VoIP WebRTC :8080) e Locação de Linhas Telefônicas na Aba Canais
 
 - **Padronização Oficial da Nomenclatura WooCalls**:

@@ -14,6 +14,7 @@ import {
   ContactError,
 } from './contacts';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
+import { resolveNextRoundRobinAgent } from '@/lib/routing/round-robin';
 
 export interface FunnelLeadInput {
   phone: string;
@@ -49,6 +50,8 @@ export interface IngestedLeadResult {
     currency: string;
     status: string;
     origin: string | null;
+    assigned_to?: string | null;
+    assigned_agent_id?: string | null;
     created_at: string;
   };
 }
@@ -219,12 +222,22 @@ export async function ingestFunnelLead(
   const origin = input.origin?.trim() || 'Funil WhatsApp / Bot';
   const currency = (input.currency?.trim() || 'BRL').toUpperCase();
 
+  // 6.5 Resolve assigned agent via Round-Robin if active
+  let assignedAgentId: string | null = null;
+  try {
+    assignedAgentId = await resolveNextRoundRobinAgent(db, accountId);
+  } catch (rrErr) {
+    console.warn('[leads/ingest] Round-robin resolution non-fatal warning:', rrErr);
+  }
+
   // 7. Create deal
   const { data: deal, error: dealErr } = await db
     .from('deals')
     .insert({
       account_id: accountId,
       user_id: auditUserId,
+      assigned_to: assignedAgentId || undefined,
+      assigned_agent_id: assignedAgentId || null,
       pipeline_id: pipelineId,
       stage_id: stageId,
       contact_id: contactRes.id,
@@ -236,12 +249,35 @@ export async function ingestFunnelLead(
       status: 'open',
       expected_close_date: input.expected_close_date || null,
     })
-    .select('id, title, pipeline_id, stage_id, value, currency, status, origin, created_at')
+    .select('id, title, pipeline_id, stage_id, value, currency, status, origin, assigned_to, assigned_agent_id, created_at')
     .single();
 
   if (dealErr || !deal) {
     console.error('[leads/ingest] Deal insert error:', dealErr);
     throw new ContactError('Failed to create deal in pipeline', 500);
+  }
+
+  // 8. If an agent was assigned via Round-Robin, log history and assign open conversation
+  if (assignedAgentId) {
+    try {
+      await db.from('deal_events').insert({
+        account_id: accountId,
+        actor_user_id: auditUserId,
+        deal_id: deal.id,
+        event_type: 'lead_assigned',
+        metadata: { strategy: 'round_robin', assigned_agent_id: assignedAgentId },
+      });
+
+      // Synchronize with conversation if contact already has an unassigned one
+      await db
+        .from('conversations')
+        .update({ assigned_agent_id: assignedAgentId })
+        .eq('account_id', accountId)
+        .eq('contact_id', contactRes.id)
+        .is('assigned_agent_id', null);
+    } catch (eventErr) {
+      console.warn('[leads/ingest] Assignment sync warning:', eventErr);
+    }
   }
 
   return {
@@ -261,6 +297,8 @@ export async function ingestFunnelLead(
       currency: deal.currency,
       status: deal.status,
       origin: deal.origin,
+      assigned_to: deal.assigned_to || assignedAgentId,
+      assigned_agent_id: deal.assigned_agent_id || assignedAgentId,
       created_at: deal.created_at,
     },
   };

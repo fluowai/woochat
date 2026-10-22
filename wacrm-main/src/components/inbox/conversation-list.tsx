@@ -9,8 +9,9 @@ import {
 } from "@/lib/inbox/conversations";
 import { cn } from "@/lib/utils";
 import type { Conversation, ConversationStatus, Tag } from "@/types";
-import { Search, ChevronDown, X } from "lucide-react";
+import { Search, ChevronDown, X, Clock } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
+import { computeSlaStatus } from "@/lib/routing/round-robin";
 import { useTranslations } from "next-intl";
 import { Input } from "@/components/ui/input";
 import {
@@ -44,7 +45,7 @@ const STATUS_COLORS: Record<ConversationStatus, string> = {
 
 
 
-type InboxFilter = ConversationStatus | "all" | "unread";
+type InboxFilter = ConversationStatus | "all" | "unread" | "waiting" | "breached";
 
 export function ConversationList({
   activeConversationId,
@@ -58,6 +59,8 @@ export function ConversationList({
   const FILTER_OPTIONS: { label: string; value: InboxFilter }[] = useMemo(() => [
     { label: t("filterAll"), value: "all" },
     { label: t("filterUnread"), value: "unread" },
+    { label: t("filterWaiting"), value: "waiting" },
+    { label: t("filterBreached"), value: "breached" },
     { label: t("filterOpen"), value: "open" },
     { label: t("filterPending"), value: "pending" },
     { label: t("filterClosed"), value: "closed" },
@@ -163,6 +166,13 @@ export function ConversationList({
 
     if (filter === "unread") {
       result = result.filter((c) => c.unread_count > 0);
+    } else if (filter === "waiting") {
+      result = result.filter((c) => Boolean(c.waiting_since));
+    } else if (filter === "breached") {
+      result = result.filter((c) => {
+        if (!c.waiting_since) return false;
+        return computeSlaStatus(c.waiting_since).status === "breached";
+      });
     } else if (filter !== "all") {
       result = result.filter((c) => c.status === filter);
     }
@@ -450,6 +460,10 @@ function ConversationItem({
       })
     : "";
 
+  const sla = conversation.waiting_since
+    ? computeSlaStatus(conversation.waiting_since)
+    : null;
+
   return (
     <button
       onClick={handleClick}
@@ -477,7 +491,28 @@ function ConversationItem({
           <span className="truncate text-sm font-medium text-foreground">
             {displayName}
           </span>
-          <span className="shrink-0 text-[10px] text-muted-foreground">{timeAgo}</span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {sla && (
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium border shrink-0 transition-colors",
+                  sla.status === "breached" &&
+                    "bg-destructive/15 text-destructive border-destructive/30 font-bold animate-pulse",
+                  sla.status === "warning" &&
+                    "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30 font-semibold",
+                  sla.status === "ok" &&
+                    "bg-muted text-muted-foreground border-border"
+                )}
+                title={`Aguardando resposta há ${sla.formattedElapsed}`}
+              >
+                <Clock className="h-2.5 w-2.5 shrink-0" />
+                {sla.status === "breached"
+                  ? `${sla.formattedElapsed} SLA`
+                  : sla.formattedElapsed}
+              </span>
+            )}
+            <span className="shrink-0 text-[10px] text-muted-foreground">{timeAgo}</span>
+          </div>
         </div>
         <div className="mt-0.5 flex items-center justify-between gap-2">
           <p className="truncate text-xs text-muted-foreground">

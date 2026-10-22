@@ -23,6 +23,7 @@ import {
   handleTemplateWebhookChange,
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
+import { resolveNextRoundRobinAgent } from '@/lib/routing/round-robin'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -1490,17 +1491,39 @@ async function findOrCreateConversation(
   }
 
   if (existingRows && existingRows.length > 0) {
-    return { conversation: existingRows[0], created: false }
+    const existing = existingRows[0]
+    if (!existing.assigned_agent_id) {
+      try {
+        const roundRobinAgentId = await resolveNextRoundRobinAgent(supabaseAdmin(), accountId)
+        if (roundRobinAgentId) {
+          existing.assigned_agent_id = roundRobinAgentId
+          await supabaseAdmin()
+            .from('conversations')
+            .update({ assigned_agent_id: roundRobinAgentId })
+            .eq('id', existing.id)
+        }
+      } catch (rrErr) {
+        // Non-fatal
+      }
+    }
+    return { conversation: existing, created: false }
   }
 
-  // Create new conversation. Same tenancy + audit split as
-  // findOrCreateContact above.
+  // Create new conversation with round-robin assignment
+  let roundRobinAgentId: string | null = null
+  try {
+    roundRobinAgentId = await resolveNextRoundRobinAgent(supabaseAdmin(), accountId)
+  } catch (rrErr) {
+    // Non-fatal
+  }
+
   const { data: newConv, error: createError } = await supabaseAdmin()
     .from('conversations')
     .insert({
       account_id: accountId,
       user_id: configOwnerUserId,
       contact_id: contactId,
+      assigned_agent_id: roundRobinAgentId || null,
     })
     .select()
     .single()

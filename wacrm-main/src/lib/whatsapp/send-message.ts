@@ -548,6 +548,15 @@ export async function sendMessageToConversation(
     })
     .eq('id', conversationId);
 
+  // Stop waiting timer and record first response time if applicable
+  try {
+    await supabaseAdmin().rpc('record_conversation_agent_response', {
+      p_conversation_id: conversationId,
+    });
+  } catch (slaErr) {
+    // Non-fatal if RPC unavailable or mock client in tests
+  }
+
   // Pause any active Flow run for this contact — the agent stepping in
   // is the strongest "yield, human is here" signal. Best-effort.
   try {

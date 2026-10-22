@@ -52,11 +52,20 @@ export interface Profile {
 // Account-sharing entities (017_account_sharing.sql)
 // ============================================================
 
+export interface AccountRoutingSettings {
+  round_robin_enabled: boolean;
+  round_robin_only_online: boolean;
+  sla_first_response_minutes: number;
+  sla_warning_pct: number;
+}
+
 export interface Account {
   id: string;
   name: string;
   /** auth.users.id of the immutable owner. */
   owner_user_id: string;
+  routing_settings?: AccountRoutingSettings;
+  last_round_robin_agent_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -192,6 +201,10 @@ export interface Conversation {
   ai_autoreply_disabled?: boolean;
   ai_reply_count?: number;
   ai_handoff_summary?: string | null;
+  waiting_since?: string | null;
+  first_response_at?: string | null;
+  first_response_time_seconds?: number | null;
+  sla_status?: 'ok' | 'warning' | 'breached';
 }
 
 // ============================================================
