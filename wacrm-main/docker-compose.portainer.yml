@@ -46,7 +46,7 @@ services:
       - AUTOMATION_CRON_SECRET=wootech-cron-secret-8180c32094e6042d
 
       # E-mail Transacional & Marketing (Resend)
-      - RESEND_API_KEY=re_b6DBevLZ_7k5caKp2DWMLxojbUdRbwCXY
+      - RESEND_API_KEY=${RESEND_API_KEY:-re_placeholder_resend_api_key}
 
       # Motores Auxiliares Conectados (WhatsApp WA-AKG & Ligações WaCalls)
       - WA_AKG_BASE_URL=http://woocrm-wa-akg:3001
@@ -178,21 +178,39 @@ services:
         condition: any
 
   # ----------------------------------------------------------------------------
-  # 6. Motor de Funis / Builder Customizado (Sua Marca - WooCRM Flows)
+  # 6. Banco de Dados Dedicado dos Funis (PostgreSQL 16 - Typebot GitHub)
   # ----------------------------------------------------------------------------
-  woocrm-flows-builder:
-    image: ghcr.io/fluowai/woocrm-flows-builder:latest
+  typebot-db:
+    image: postgres:16-alpine
     networks:
       - woo-network
+    environment:
+      - POSTGRES_DB=typebot
+      - POSTGRES_USER=typebot
+      - POSTGRES_PASSWORD=typebot-secret-pass-2026
+    volumes:
+      - typebot-db-data:/var/lib/postgresql/data
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+
+  # ----------------------------------------------------------------------------
+  # 7. Criador de Funis / Builder Oficial (Typebot GitHub - baptisteArno/typebot.io)
+  # ----------------------------------------------------------------------------
+  typebot-builder:
+    image: baptistearno/typebot-builder:latest
+    networks:
+      - woo-network
+    depends_on:
+      - typebot-db
     environment:
       - NODE_ENV=production
       - NEXTAUTH_URL=https://builder.woocrm.wootech.com.br
       - NEXT_PUBLIC_VIEWER_URL=https://bot.woocrm.wootech.com.br
       - ENCRYPTION_SECRET=3cdba78c2171eb633c0db70c04a3076a2262a52c6500871f439727872091fdd2
-      - DATABASE_URL=postgresql://postgres.tmcwacoaxkjfmlilmolz:VrtYoeNB5apKoaQV@aws-1-sa-east-1.pooler.supabase.com:6543/postgres
+      - DATABASE_URL=postgresql://typebot:typebot-secret-pass-2026@typebot-db:5432/typebot
       - DISABLE_TELEMETRY=true
-      - NEXT_PUBLIC_BRAND_NAME=WooCRM Flows
-      - NEXT_PUBLIC_BRAND_URL=https://woocrm.wootech.com.br
       - ADMIN_EMAIL=admin@wootech.com.br
       - DEFAULT_WORKSPACE_NAME=Wootech
     deploy:
@@ -202,27 +220,28 @@ services:
       labels:
         - "traefik.enable=true"
         - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.woocrm-builder.rule=Host(`builder.woocrm.wootech.com.br`) || Host(`flows.woocrm.wootech.com.br`)"
-        - "traefik.http.routers.woocrm-builder.entrypoints=websecure"
-        - "traefik.http.routers.woocrm-builder.tls=true"
-        - "traefik.http.routers.woocrm-builder.tls.certresolver=letsencrypt"
-        - "traefik.http.services.woocrm-builder.loadbalancer.server.port=3000"
+        - "traefik.http.routers.typebot-builder.rule=Host(`builder.woocrm.wootech.com.br`) || Host(`flows.woocrm.wootech.com.br`)"
+        - "traefik.http.routers.typebot-builder.entrypoints=websecure"
+        - "traefik.http.routers.typebot-builder.tls=true"
+        - "traefik.http.routers.typebot-builder.tls.certresolver=letsencrypt"
+        - "traefik.http.services.typebot-builder.loadbalancer.server.port=3000"
 
   # ----------------------------------------------------------------------------
-  # 7. Motor de Execução de Funis / Viewer (Sua Marca - WooCRM Bot)
+  # 8. Motor de Execução / Viewer Oficial (Typebot GitHub - baptisteArno/typebot.io)
   # ----------------------------------------------------------------------------
-  woocrm-flows-viewer:
-    image: ghcr.io/fluowai/woocrm-flows-viewer:latest
+  typebot-viewer:
+    image: baptistearno/typebot-viewer:latest
     networks:
       - woo-network
+    depends_on:
+      - typebot-db
     environment:
       - NODE_ENV=production
       - NEXTAUTH_URL=https://bot.woocrm.wootech.com.br
       - NEXT_PUBLIC_VIEWER_URL=https://bot.woocrm.wootech.com.br
       - ENCRYPTION_SECRET=3cdba78c2171eb633c0db70c04a3076a2262a52c6500871f439727872091fdd2
-      - DATABASE_URL=postgresql://postgres.tmcwacoaxkjfmlilmolz:VrtYoeNB5apKoaQV@aws-1-sa-east-1.pooler.supabase.com:6543/postgres
+      - DATABASE_URL=postgresql://typebot:typebot-secret-pass-2026@typebot-db:5432/typebot
       - DISABLE_TELEMETRY=true
-      - NEXT_PUBLIC_BRAND_NAME=WooCRM Flows
     deploy:
       replicas: 1
       restart_policy:
@@ -230,11 +249,11 @@ services:
       labels:
         - "traefik.enable=true"
         - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.woocrm-viewer.rule=Host(`bot.woocrm.wootech.com.br`)"
-        - "traefik.http.routers.woocrm-viewer.entrypoints=websecure"
-        - "traefik.http.routers.woocrm-viewer.tls=true"
-        - "traefik.http.routers.woocrm-viewer.tls.certresolver=letsencrypt"
-        - "traefik.http.services.woocrm-viewer.loadbalancer.server.port=3000"
+        - "traefik.http.routers.typebot-viewer.rule=Host(`bot.woocrm.wootech.com.br`)"
+        - "traefik.http.routers.typebot-viewer.entrypoints=websecure"
+        - "traefik.http.routers.typebot-viewer.tls=true"
+        - "traefik.http.routers.typebot-viewer.tls.certresolver=letsencrypt"
+        - "traefik.http.services.typebot-viewer.loadbalancer.server.port=3000"
 
 # ==============================================================================
 # Redes (Network Topology - Docker Swarm)
@@ -254,3 +273,5 @@ volumes:
     name: woocrm-wa-akg-sessions
   woocrm-wacalls-data:
     name: woocrm-wacalls-data
+  typebot-db-data:
+    name: typebot-db-data
