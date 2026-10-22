@@ -6231,6 +6231,7 @@ CREATE TABLE IF NOT EXISTS resellers (
   document TEXT,
   contact_email TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended', 'trial')),
+  branding JSONB DEFAULT '{"brand_name":null,"brand_short":null,"tagline":null,"logo_url":null,"logo_dark_url":null,"favicon_url":null,"primary_color":null,"theme_preset":null,"support_url":null,"terms_url":null,"onboarding_completed":false}'::jsonb,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );

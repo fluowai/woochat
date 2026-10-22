@@ -324,12 +324,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setAccount(accountRow);
 
         try {
+          const isWhitelabelStack =
+            process.env.NEXT_PUBLIC_APP_MODE === 'whitelabel' ||
+            Boolean(process.env.NEXT_PUBLIC_RESELLER_ID);
+
           const { data: platMember } = await supabase
             .from("platform_members")
             .select("role")
             .eq("user_id", userId)
             .maybeSingle();
-          const mega = platMember?.role === "mega_admin";
+          // Na stack White-Label, Mega Admin é estritamente bloqueado (sempre false)
+          const mega = !isWhitelabelStack && platMember?.role === "mega_admin";
           setIsMegaAdmin(mega);
 
           const { data: resMember } = await supabase
@@ -337,7 +342,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             .select("role, reseller_id, resellers(id, name)")
             .eq("user_id", userId)
             .maybeSingle();
-          const superAdm = resMember?.role === "super_admin";
+          let superAdm = resMember?.role === "super_admin";
+
+          // Em stack White-Label, administradores da conta operam como Super Admin da revenda
+          if (isWhitelabelStack && !superAdm) {
+            if (accountRole === "owner" || accountRole === "admin") {
+              superAdm = true;
+            }
+          }
+
           setIsSuperAdmin(superAdm);
           if (resMember) {
             const rData = resMember.resellers as unknown as { id?: string; name?: string } | Array<{ id?: string; name?: string }> | null;
@@ -347,11 +360,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               name: rObj?.name ?? "Revenda Parceira",
               role: resMember.role,
             });
+          } else if (isWhitelabelStack && superAdm) {
+            const envResellerId = process.env.NEXT_PUBLIC_RESELLER_ID || "whitelabel-reseller";
+            setReseller({
+              id: envResellerId,
+              name: process.env.NEXT_PUBLIC_BRAND_NAME || "Revenda White-Label",
+              role: "super_admin",
+            });
           }
 
           const savedContext = typeof window !== "undefined" ? localStorage.getItem("woodesk_active_context") as ActiveContext | null : null;
           if (savedContext && (savedContext === "platform" || savedContext === "reseller" || savedContext === "company")) {
-            setActiveContextState(savedContext);
+            if (isWhitelabelStack && savedContext === "platform") {
+              setActiveContextState("reseller");
+            } else {
+              setActiveContextState(savedContext);
+            }
           } else if (mega) {
             setActiveContextState("platform");
           } else if (superAdm) {
@@ -405,7 +429,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(MOCK_ADMIN_USER);
           setProfile(MOCK_ADMIN_PROFILE);
           setAccount(MOCK_ADMIN_ACCOUNT);
-          setIsMegaAdmin(true);
+          const isWhitelabel =
+            process.env.NEXT_PUBLIC_APP_MODE === "whitelabel" ||
+            Boolean(process.env.NEXT_PUBLIC_RESELLER_ID);
+          setIsMegaAdmin(!isWhitelabel);
           setIsSuperAdmin(true);
           setReseller({
             id: "mock-reseller",
@@ -416,7 +443,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             typeof window !== "undefined"
               ? (localStorage.getItem("woodesk_active_context") as ActiveContext | null)
               : null;
-          setActiveContextState(savedCtx ?? "platform");
+          setActiveContextState(
+            savedCtx === "platform" && isWhitelabel
+              ? "reseller"
+              : savedCtx ?? (isWhitelabel ? "reseller" : "platform")
+          );
           setLoading(false);
           setProfileLoading(false);
           clearTimeout(safetyTimer);

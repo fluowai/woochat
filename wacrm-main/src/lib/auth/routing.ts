@@ -45,6 +45,18 @@ export function resolveUserLevel(input: RouteResolutionInput): UserLevel {
  * - Operational (Agent/Viewer) -> /inbox
  */
 export function resolveUserLandingRoute(input: RouteResolutionInput): string {
+  const isWhitelabel = process.env.NEXT_PUBLIC_APP_MODE === 'whitelabel';
+
+  if (isWhitelabel) {
+    if (input.isSuperAdmin && input.activeContext !== 'company') {
+      return '/reseller';
+    }
+    if (input.accountRole === 'owner' || input.accountRole === 'admin') {
+      return '/admin';
+    }
+    return '/inbox';
+  }
+
   if (input.activeContext === 'company') {
     if (input.accountRole === 'owner' || input.accountRole === 'admin') {
       return '/admin';
@@ -81,7 +93,10 @@ export function isRouteAccessibleForRole(
   pathname: string,
   input: RouteResolutionInput
 ): boolean {
+  const isWhitelabel = process.env.NEXT_PUBLIC_APP_MODE === 'whitelabel';
+
   if (pathname.startsWith('/platform')) {
+    if (isWhitelabel) return false;
     return !!input.isMegaAdmin;
   }
   if (pathname.startsWith('/reseller')) {

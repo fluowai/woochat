@@ -137,6 +137,16 @@ export async function proxy(request: NextRequest) {
     return withRefreshedCookies(NextResponse.redirect(url));
   }
 
+  const isWhitelabelStack =
+    process.env.NEXT_PUBLIC_APP_MODE === 'whitelabel' ||
+    Boolean(process.env.RESELLER_ID);
+
+  if (isWhitelabelStack && request.nextUrl.pathname.startsWith('/platform')) {
+    const url = request.nextUrl.clone();
+    url.pathname = '/reseller';
+    return withRefreshedCookies(NextResponse.redirect(url));
+  }
+
   if (!hasUser && PROTECTED_PATHS.some(path => request.nextUrl.pathname.startsWith(path))) {
     const url = request.nextUrl.clone();
     url.pathname = '/login';

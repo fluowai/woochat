@@ -2,6 +2,31 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-22 — Isolamento Estrito de Papéis White-Label (Super Admin), Customização de Marca com Onboarding Wizard e Infraestrutura Dedicada (Supabase + MinIO)
+
+- **Isolamento Estrito de Papéis (Tier Boundaries & White-Label Lockdown)**:
+  - `src/hooks/use-auth.tsx`: Em deploys com `NEXT_PUBLIC_APP_MODE === 'whitelabel'` ou `NEXT_PUBLIC_RESELLER_ID`, desativa incondicionalmente o privilégio `isMegaAdmin = false`, mapeando os administradores da revenda estritamente para `isSuperAdmin = true` e fixando o contexto de governança no Portal do Revendedor (`/reseller`). O papel `Mega Admin` permanece exclusivo da plataforma central/operadora.
+  - `src/proxy.ts`: Middleware atualizado para interceptar requisições para `/platform*` em instâncias white-label e redirecionar imediatamente para `/reseller`.
+  - `src/lib/auth/routing.ts`: Bloqueio estrito no landing route e guardas de rota cliente (`resolveUserLandingRoute`, `isRouteAccessibleForRole`), garantindo que usuários de stacks white-label nunca alcancem rotas Mega Admin.
+- **Identidade Visual Dinâmica & Customização White-Label**:
+  - `supabase/migrations/060_reseller_branding.sql`: Coluna `branding JSONB` na tabela `resellers` contendo `brand_name`, `brand_short`, `tagline`, `logo_url`, `logo_dark_url`, `favicon_url`, `primary_color`, `theme_preset`, `support_url`, `terms_url` e `onboarding_completed`.
+  - `src/lib/resellers/types.ts`: Tipagem forte com a interface `ResellerBranding`.
+  - `src/components/brand/brand-provider.tsx`: Contexto `BrandProvider` que consome as configurações da revenda, injeta variáveis CSS dinâmicas (`--primary`, `--primary-foreground`, `--ring`, `--sidebar-primary`, etc.) no root do DOM, e atualiza o favicon em tempo real.
+  - `src/components/brand/wootech-logo.tsx`: Logotipo reativo que consome `useBrand()` e renderiza o logo customizado ou monograma estilizado da revenda, eliminando menções fixas a "WOOTECH".
+  - `src/app/api/reseller/branding/route.ts`: Rotas autenticadas `GET` e `POST` com validação de hex colors, sanitização e rate limiting.
+  - `src/app/api/public/branding/route.ts`: Endpoint público para injeção de branding nas páginas não autenticadas (Login, Recuperação de Senha) baseado no host do parceiro.
+- **Assistente de Onboarding White-Label (`/reseller/onboarding`)**:
+  - `src/app/(dashboard)/reseller/onboarding/page.tsx`: Wizard interativo em 3 passos para o Super Admin:
+    - *Passo 1 (Identidade & Marca)*: Configuração de Nome da Marca, Sigla, Slogan, Logo URL e Favicon com pré-visualização ao vivo.
+    - *Passo 2 (Cores & Estilo)*: Seletor de temas (Emerald, Indigo, Violet, Orange, Sky, Slate, Rose) e seletor de cor Hex personalizado com cálculo automático de contraste e preview de botões/badges.
+    - *Passo 3 (Infraestrutura Isolada)*: Validação do isolamento de dados por revenda, com inputs de credenciais Supabase e MinIO dedicado e botão de teste de conexão em tempo real (`/api/reseller/infra/test`).
+- **Painel de Gestão de Marca e Layout em Abas no Portal do Revendedor**:
+  - `src/components/reseller/branding-panel.tsx`: Componente com formulário completo de edição contínua da marca e botão para reabrir o assistente.
+  - `src/app/(dashboard)/reseller/page.tsx`: Reestruturado com abas (`Tabs`): "Visão Geral & Clientes", "Identidade Visual", "Infraestrutura" e "Stacks & Licenças", além de banner inteligente convidando para o Onboarding caso ainda não esteja concluído.
+- **Infraestrutura Isolada por White-Label (Zero Data-Mixing)**:
+  - Garantido que cada stack white-label opera com seu próprio banco Supabase e MinIO S3 criptografados em repouso via `src/lib/resellers/data-source.ts` e testáveis via `/api/reseller/infra/test`.
+  - Suíte de 195 testes unitários executada com 100% de sucesso (`src/proxy.test.ts`, `src/lib/auth/*`, `src/lib/licensing/*`, `src/lib/resellers/*`).
+
 ## 2026-10-22 — Blindagem Anti-Pirataria, Trava Criptográfica de Domínio Estrito e Gerador de Stacks Portainer
 
 - **Trava de Domínio Estrito (Domain Lock Engine)**:

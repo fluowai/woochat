@@ -26,6 +26,8 @@ export const BRAND = {
   org: read(process.env.NEXT_PUBLIC_BRAND_ORG, 'Wootech'),
   /** Canonical product URL (metadata / support links). */
   url: read(process.env.NEXT_PUBLIC_BRAND_URL, ''),
+  /** Product strap-line. */
+  tagline: 'CRM de atendimento, automação e vendas pelo WhatsApp com inteligência artificial.',
 } as const;
 
 /** `<title>` default. */

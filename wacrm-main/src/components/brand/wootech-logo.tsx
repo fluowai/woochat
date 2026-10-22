@@ -65,17 +65,28 @@ export function WootechMark({ className }: { className?: string }) {
   );
 }
 
+import { useBrand } from "./brand-provider";
+
 export function WootechLogo({
   className,
   variant = "horizontal",
   size = "md",
   showTagline = true,
 }: WootechLogoProps) {
+  const brand = useBrand();
+
   const sizeMap = {
     sm: "h-7",
     md: "h-9",
     lg: "h-12",
     xl: "h-16",
+  };
+
+  const imgSizeMap = {
+    sm: "max-h-7 max-w-[120px]",
+    md: "max-h-9 max-w-[160px]",
+    lg: "max-h-12 max-w-[200px]",
+    xl: "max-h-16 max-w-[260px]",
   };
 
   const textMap = {
@@ -84,6 +95,22 @@ export function WootechLogo({
     lg: "text-2xl",
     xl: "text-4xl",
   };
+
+  // If a custom image logo is configured in the white-label branding
+  if (brand.logoUrl) {
+    return (
+      <div className={cn("flex items-center", className)}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={brand.logoUrl}
+          alt={brand.brandName}
+          className={cn("object-contain", imgSizeMap[size])}
+        />
+      </div>
+    );
+  }
+
+  const isCustomBrand = brand.brandShort !== "Woodesk" && brand.brandShort !== "WooChat";
 
   if (variant === "mark") {
     return (
@@ -101,20 +128,32 @@ export function WootechLogo({
         </div>
         <div className="flex flex-col items-center">
           <div className={cn("font-black tracking-tight font-heading leading-none flex items-center", textMap[size])}>
-            <span className="text-foreground">WOO</span>
-            <span className="text-primary bg-gradient-to-r from-orange-500 to-amber-500 bg-clip-text text-transparent">
-              TECH
-            </span>
+            {isCustomBrand ? (
+              <span className="text-foreground tracking-normal">{brand.brandShort}</span>
+            ) : (
+              <>
+                <span className="text-foreground">WOO</span>
+                <span className="text-primary bg-gradient-to-r from-orange-500 to-amber-500 bg-clip-text text-transparent">
+                  TECH
+                </span>
+              </>
+            )}
           </div>
           {showTagline && (
             <div className="flex items-center gap-1 mt-1 text-[9px] font-semibold tracking-widest text-muted-foreground uppercase">
-              <span>IA</span>
-              <span className="text-primary">•</span>
-              <span>WEB</span>
-              <span className="text-primary">•</span>
-              <span>SEGURANÇA</span>
-              <span className="text-primary">•</span>
-              <span>SUPORTE</span>
+              {isCustomBrand ? (
+                <span>{brand.tagline || "Soluções Comerciais Inteligentes"}</span>
+              ) : (
+                <>
+                  <span>IA</span>
+                  <span className="text-primary">•</span>
+                  <span>WEB</span>
+                  <span className="text-primary">•</span>
+                  <span>SEGURANÇA</span>
+                  <span className="text-primary">•</span>
+                  <span>SUPORTE</span>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -130,14 +169,20 @@ export function WootechLogo({
       </div>
       <div className="flex flex-col justify-center leading-tight">
         <div className={cn("font-black tracking-tight font-heading leading-none flex items-center", textMap[size])}>
-          <span className="text-foreground">WOO</span>
-          <span className="text-primary bg-gradient-to-r from-orange-500 to-amber-500 bg-clip-text text-transparent">
-            TECH
-          </span>
+          {isCustomBrand ? (
+            <span className="text-foreground tracking-normal">{brand.brandShort}</span>
+          ) : (
+            <>
+              <span className="text-foreground">WOO</span>
+              <span className="text-primary bg-gradient-to-r from-orange-500 to-amber-500 bg-clip-text text-transparent">
+                TECH
+              </span>
+            </>
+          )}
         </div>
         {showTagline && (
-          <span className="text-[8px] font-bold tracking-wider text-muted-foreground uppercase mt-0.5">
-            Tecnologia que Impulsiona
+          <span className="text-[8px] font-bold tracking-wider text-muted-foreground uppercase mt-0.5 truncate max-w-[150px]">
+            {isCustomBrand ? brand.tagline || "Soluções Comerciais" : "Tecnologia que Impulsiona"}
           </span>
         )}
       </div>

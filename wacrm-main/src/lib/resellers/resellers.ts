@@ -34,6 +34,7 @@ export async function getUserReseller(
       document: r.document,
       contactEmail: r.contact_email,
       status: r.status,
+      branding: r.branding ?? null,
       createdAt: r.created_at,
     },
   }
