@@ -2,6 +2,15 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-22 — Espelhamento e Hospedagem Própria dos Microserviços no GitHub da Organização (`fluowai`)
+
+- **Migração dos Repositórios Upstream para a Organização `fluowai`**:
+  - `https://github.com/baptisteArno/typebot.io` ➔ [`https://github.com/fluowai/woofunnel`](https://github.com/fluowai/woofunnel): Monorepo completo do Typebot importado com todos os branches, tags e histórico para permitir compilação e customização da imagem Docker privada (`ghcr.io/fluowai/woocrm-flows-*`).
+  - `https://github.com/mrifqidaffaaditya/WA-AKG` ➔ [`https://github.com/fluowai/woohubapi2`](https://github.com/fluowai/woohubapi2): Motor de WhatsApp Baileys espelhado integralmente (branches e tags).
+  - `https://github.com/JotaDev66/WaCalls` ➔ [`https://github.com/fluowai/woocalls`](https://github.com/fluowai/woocalls): Motor VoIP e chamadas WebRTC espelhado integralmente (branches e tags).
+- **Limpeza de Artefatos Temporários**:
+  - Diretório temporário de clonagem removido com segurança após validação de integridade e verificação remota de HEAD em todos os destinos.
+
 ## 2026-10-22 — Motor de Funis Typebot 100% White-label (WooCRM Flows) e Conexão com Pipeline de Vendas
 
 - **Ingestão Automática de Leads no Pipeline do CRM**:
