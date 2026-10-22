@@ -4,8 +4,9 @@
 # Rede Overlay Externa: woo-network (ID: 90dc9qtro0euu4ype94xoawb7)
 # Repositório Principal: https://github.com/fluowai/woochat
 # Domínio Principal: https://woochat.wootech.com.br (e woocrm.wootech.com.br)
-# Motor WhatsApp: WA-AKG (https://github.com/mrifqidaffaaditya/wa-akg)
-# Motor VoIP: WaCalls (https://github.com/JotaDev66/WaCalls)
+# Motor WhatsApp: WooHub API (https://github.com/fluowai/woohubapi2)
+# Motor VoIP: WooCalls (https://github.com/fluowai/woocalls)
+# Motor Funis: WooFunnel Typebot (https://github.com/fluowai/woofunnel)
 # ==============================================================================
 
 version: '3.8'
@@ -48,7 +49,7 @@ services:
       # E-mail Transacional & Marketing (Resend)
       - RESEND_API_KEY=${RESEND_API_KEY:-re_placeholder_resend_api_key}
 
-      # Motores Auxiliares Conectados (WhatsApp WA-AKG & Ligações WaCalls)
+      # Motores Auxiliares Conectados (WhatsApp WooHub & Ligações WooCalls)
       - WA_AKG_BASE_URL=http://woocrm-wa-akg:3001
       - WA_AKG_API_KEY=wootech-akg-secret-key-123
       - WACALLS_BASE_URL=http://woocrm-wacalls:8080
@@ -56,6 +57,10 @@ services:
       - WACALLS_WS_URL=wss://woochat.wootech.com.br/calls/ws
       - WACALLS_HTTP_URL=http://woocrm-wacalls:8080
       - NEXT_PUBLIC_WACALLS_WS_URL=wss://woochat.wootech.com.br/calls/ws
+
+      # Integração de Funis (WooFunnel / Typebot)
+      - TYPEBOT_BUILDER_URL=https://builder.woocrm.wootech.com.br
+      - TYPEBOT_VIEWER_URL=https://bot.woocrm.wootech.com.br
 
       # Cache Redis
       - REDIS_URL=redis://woocrm-redis:6379
@@ -74,67 +79,81 @@ services:
         - "traefik.http.services.woocrm.loadbalancer.server.port=3000"
 
   # ----------------------------------------------------------------------------
-  # 2. Motor de WhatsApp QR Code: WA-AKG (Desativado temporariamente - imagem não pública)
+  # 2. Motor de WhatsApp QR Code: WooHub API (fluowai/woohubapi2 - Supabase PostgreSQL)
   # ----------------------------------------------------------------------------
-  # woocrm-wa-akg:
-  #   image: ghcr.io/mrifqidaffaaditya/wa-akg:latest
-  #   ports:
-  #     - target: 3001
-  #       published: 3001
-  #       protocol: tcp
-  #       mode: host
-  #   networks:
-  #     - woo-network
-  #   environment:
-  #     - PORT=3001
-  #     - API_KEY=wootech-akg-secret-key-123
-  #     - WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/wa-akg
-  #   volumes:
-  #     - woocrm-wa-akg-sessions:/app/sessions
-  #   deploy:
-  #     replicas: 1
-  #     restart_policy:
-  #       condition: any
-  #     labels:
-  #       - "traefik.enable=true"
-  #       - "traefik.docker.network=woo-network"
-  #       - "traefik.http.routers.wa-akg.rule=Host(`wa.wootech.com.br`) || (Host(`woochat.wootech.com.br`) && PathPrefix(`/wa-api`))"
-  #       - "traefik.http.routers.wa-akg.entrypoints=websecure"
-  #       - "traefik.http.routers.wa-akg.tls=true"
-  #       - "traefik.http.routers.wa-akg.tls.certresolver=letsencrypt"
-  #       - "traefik.http.services.wa-akg.loadbalancer.server.port=3001"
+  woocrm-wa-akg:
+    image: ghcr.io/fluowai/woohubapi2:latest
+    ports:
+      - target: 3001
+        published: 3001
+        protocol: tcp
+        mode: host
+    networks:
+      - woo-network
+    environment:
+      # Conexão direta com Supabase Cloud PostgreSQL (schema isolado 'woohub')
+      - DATABASE_URL=postgresql://postgres.tmcwacoaxkjfmlilmolz:VrtYoeNB5apKoaQV@aws-1-sa-east-1.pooler.supabase.com:5432/postgres?schema=woohub
+      - AUTH_SECRET=wootech-wa-akg-secret-2026-auth-32chars
+      - BASE_URL=https://wa.wootech.com.br
+      - NEXTAUTH_URL=https://wa.wootech.com.br
+      - NODE_ENV=production
+      - PORT=3001
+      - HOSTNAME=0.0.0.0
+      - API_KEY=wootech-akg-secret-key-123
+      - WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/wa-akg
+      - ADMIN_EMAIL=admin@wootech.com.br
+      - ADMIN_PASSWORD=admin-wootech-pass-2026
+      - BAILEYS_LOG_LEVEL=error
+      - TZ=America/Sao_Paulo
+      - LOCALE=pt-BR
+      - DEFAULT_LANGUAGE=pt-BR
+    volumes:
+      - woocrm-wa-akg-data:/app/data
+      - woocrm-wa-akg-uploads:/app/uploads
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+      labels:
+        - "traefik.enable=true"
+        - "traefik.docker.network=woo-network"
+        - "traefik.http.routers.wa-akg.rule=Host(`wa.wootech.com.br`) || (Host(`woochat.wootech.com.br`) && PathPrefix(`/wa-api`))"
+        - "traefik.http.routers.wa-akg.entrypoints=websecure"
+        - "traefik.http.routers.wa-akg.tls=true"
+        - "traefik.http.routers.wa-akg.tls.certresolver=letsencrypt"
+        - "traefik.http.services.wa-akg.loadbalancer.server.port=3001"
 
   # ----------------------------------------------------------------------------
-  # 3. Motor de Ligações e Voz: WaCalls (Desativado temporariamente - imagem privada)
+  # 3. Motor de Ligações e Voz: WooCalls (fluowai/woocalls)
   # ----------------------------------------------------------------------------
-  # woocrm-wacalls:
-  #   image: jotadev66/wacalls:latest
-  #   ports:
-  #     - target: 8080
-  #       published: 8080
-  #       protocol: tcp
-  #       mode: host
-  #   networks:
-  #     - woo-network
-  #   environment:
-  #     - PORT=8080
-  #     - API_KEY=wootech-calls-secret-2026
-  #     - WA_AKG_URL=http://woocrm-wa-akg:3001
-  #     - CRM_WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/calls
-  #   volumes:
-  #     - woocrm-wacalls-data:/data
-  #   deploy:
-  #     replicas: 1
-  #     restart_policy:
-  #       condition: any
-  #     labels:
-  #       - "traefik.enable=true"
-  #       - "traefik.docker.network=woo-network"
-  #       - "traefik.http.routers.wacalls.rule=Host(`calls.wootech.com.br`) || (Host(`woochat.wootech.com.br`) && PathPrefix(`/calls`))"
-  #       - "traefik.http.routers.wacalls.entrypoints=websecure"
-  #       - "traefik.http.routers.wacalls.tls=true"
-  #       - "traefik.http.routers.wacalls.tls.certresolver=letsencrypt"
-  #       - "traefik.http.services.wacalls.loadbalancer.server.port=8080"
+  woocrm-wacalls:
+    image: ghcr.io/fluowai/woocalls:latest
+    ports:
+      - target: 8080
+        published: 8080
+        protocol: tcp
+        mode: host
+    networks:
+      - woo-network
+    environment:
+      - PORT=8080
+      - API_KEY=wootech-calls-secret-2026
+      - WA_AKG_URL=http://woocrm-wa-akg:3001
+      - CRM_WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/calls
+    volumes:
+      - woocrm-wacalls-data:/data
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+      labels:
+        - "traefik.enable=true"
+        - "traefik.docker.network=woo-network"
+        - "traefik.http.routers.wacalls.rule=Host(`calls.wootech.com.br`) || (Host(`woochat.wootech.com.br`) && PathPrefix(`/calls`))"
+        - "traefik.http.routers.wacalls.entrypoints=websecure"
+        - "traefik.http.routers.wacalls.tls=true"
+        - "traefik.http.routers.wacalls.tls.certresolver=letsencrypt"
+        - "traefik.http.services.wacalls.loadbalancer.server.port=8080"
 
   # ----------------------------------------------------------------------------
   # 4. Cache & PubSub em Memória (Redis 7)
@@ -178,7 +197,7 @@ services:
         condition: any
 
   # ----------------------------------------------------------------------------
-  # 6. Banco de Dados Dedicado dos Funis (PostgreSQL 16 - Typebot GitHub)
+  # 6. Banco de Dados Dedicado dos Funis (PostgreSQL 16)
   # ----------------------------------------------------------------------------
   typebot-db:
     image: postgres:16-alpine
@@ -196,10 +215,10 @@ services:
         condition: any
 
   # ----------------------------------------------------------------------------
-  # 7. Criador de Funis / Builder Oficial (Typebot GitHub - baptisteArno/typebot.io)
+  # 7. Criador de Funis / Builder Oficial (fluowai/woofunnel)
   # ----------------------------------------------------------------------------
   typebot-builder:
-    image: baptistearno/typebot-builder:latest
+    image: ghcr.io/fluowai/woofunnel-builder:latest
     networks:
       - woo-network
     depends_on:
@@ -227,10 +246,10 @@ services:
         - "traefik.http.services.typebot-builder.loadbalancer.server.port=3000"
 
   # ----------------------------------------------------------------------------
-  # 8. Motor de Execução / Viewer Oficial (Typebot GitHub - baptisteArno/typebot.io)
+  # 8. Motor de Execução / Viewer Oficial (fluowai/woofunnel)
   # ----------------------------------------------------------------------------
   typebot-viewer:
-    image: baptistearno/typebot-viewer:latest
+    image: ghcr.io/fluowai/woofunnel-viewer:latest
     networks:
       - woo-network
     depends_on:
@@ -269,8 +288,10 @@ networks:
 volumes:
   woocrm-redis-data:
     name: woocrm-redis-data
-  woocrm-wa-akg-sessions:
-    name: woocrm-wa-akg-sessions
+  woocrm-wa-akg-data:
+    name: woocrm-wa-akg-data
+  woocrm-wa-akg-uploads:
+    name: woocrm-wa-akg-uploads
   woocrm-wacalls-data:
     name: woocrm-wacalls-data
   typebot-db-data:

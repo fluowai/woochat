@@ -2,14 +2,25 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
-## 2026-10-22 — Espelhamento e Hospedagem Própria dos Microserviços no GitHub da Organização (`fluowai`)
+## 2026-10-22 — CI/CD Automatizado no GHCR e Stack Docker Swarm Oficial com Repositórios Próprios
 
-- **Migração dos Repositórios Upstream para a Organização `fluowai`**:
-  - `https://github.com/baptisteArno/typebot.io` ➔ [`https://github.com/fluowai/woofunnel`](https://github.com/fluowai/woofunnel): Monorepo completo do Typebot importado com todos os branches, tags e histórico para permitir compilação e customização da imagem Docker privada (`ghcr.io/fluowai/woocrm-flows-*`).
-  - `https://github.com/mrifqidaffaaditya/WA-AKG` ➔ [`https://github.com/fluowai/woohubapi2`](https://github.com/fluowai/woohubapi2): Motor de WhatsApp Baileys espelhado integralmente (branches e tags).
-  - `https://github.com/JotaDev66/WaCalls` ➔ [`https://github.com/fluowai/woocalls`](https://github.com/fluowai/woocalls): Motor VoIP e chamadas WebRTC espelhado integralmente (branches e tags).
-- **Limpeza de Artefatos Temporários**:
-  - Diretório temporário de clonagem removido com segurança após validação de integridade e verificação remota de HEAD em todos os destinos.
+- **Build e Publicação Automática de Containers no GitHub Container Registry (`ghcr.io/fluowai/*`)**:
+  - `fluowai/woohubapi2`:
+    - Ajustado `Dockerfile` para base oficial `node:20-alpine`.
+    - Migrado `prisma/schema.prisma` de `provider = "mysql"` para `provider = "postgresql"` com suporte nativo ao Supabase (schema `woohub`).
+    - Criado workflow `.github/workflows/docker-publish.yml` que compila e publica `ghcr.io/fluowai/woohubapi2:latest`.
+    - Execução do GitHub Actions concluída com sucesso.
+  - `fluowai/woocalls`:
+    - Criado `Dockerfile` multi-stage (Node 22 para client Vite + Go Alpine para o servidor de alta performance + Alpine minimal runtime).
+    - Criado workflow `.github/workflows/docker-publish.yml` que compila e publica `ghcr.io/fluowai/woocalls:latest`.
+    - Execução do GitHub Actions concluída com sucesso.
+  - `fluowai/woofunnel`:
+    - Criado workflow `.github/workflows/docker-publish.yml` com matriz de compilação multi-target para `builder` e `viewer`.
+    - Imagens compiladas e publicadas com sucesso: `ghcr.io/fluowai/woofunnel-builder:latest` e `ghcr.io/fluowai/woofunnel-viewer:latest`.
+- **Atualização da Stack Portainer Swarm (`docker-compose.portainer.yml`)**:
+  - Serviços de WhatsApp (`woocrm-wa-akg`) e Ligações VoIP (`woocrm-wacalls`) reativados e apontados para as imagens oficiais da organização (`ghcr.io/fluowai/woohubapi2:latest` e `ghcr.io/fluowai/woocalls:latest`).
+  - Funis Typebot (`typebot-builder` e `typebot-viewer`) apontados para `ghcr.io/fluowai/woofunnel-builder:latest` e `ghcr.io/fluowai/woofunnel-viewer:latest`.
+  - Topologia de rede externa `woo-network` e roteamento Traefik preservados rigorosamente.
 
 ## 2026-10-22 — Motor de Funis Typebot 100% White-label (WooCRM Flows) e Conexão com Pipeline de Vendas
 
