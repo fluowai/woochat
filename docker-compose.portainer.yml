@@ -74,67 +74,67 @@ services:
         - "traefik.http.services.woocrm.loadbalancer.server.port=3000"
 
   # ----------------------------------------------------------------------------
-  # 2. Motor de WhatsApp QR Code: WA-AKG (Baileys Multi-Device)
+  # 2. Motor de WhatsApp QR Code: WA-AKG (Desativado temporariamente - imagem não pública)
   # ----------------------------------------------------------------------------
-  woocrm-wa-akg:
-    image: ghcr.io/mrifqidaffaaditya/wa-akg:latest
-    ports:
-      - target: 3001
-        published: 3001
-        protocol: tcp
-        mode: host
-    networks:
-      - woo-network
-    environment:
-      - PORT=3001
-      - API_KEY=wootech-akg-secret-key-123
-      - WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/wa-akg
-    volumes:
-      - woocrm-wa-akg-sessions:/app/sessions
-    deploy:
-      replicas: 1
-      restart_policy:
-        condition: any
-      labels:
-        - "traefik.enable=true"
-        - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.wa-akg.rule=Host(`wa.wootech.com.br`) || (Host(`woochat.wootech.com.br`) && PathPrefix(`/wa-api`))"
-        - "traefik.http.routers.wa-akg.entrypoints=websecure"
-        - "traefik.http.routers.wa-akg.tls=true"
-        - "traefik.http.routers.wa-akg.tls.certresolver=letsencrypt"
-        - "traefik.http.services.wa-akg.loadbalancer.server.port=3001"
+  # woocrm-wa-akg:
+  #   image: ghcr.io/mrifqidaffaaditya/wa-akg:latest
+  #   ports:
+  #     - target: 3001
+  #       published: 3001
+  #       protocol: tcp
+  #       mode: host
+  #   networks:
+  #     - woo-network
+  #   environment:
+  #     - PORT=3001
+  #     - API_KEY=wootech-akg-secret-key-123
+  #     - WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/wa-akg
+  #   volumes:
+  #     - woocrm-wa-akg-sessions:/app/sessions
+  #   deploy:
+  #     replicas: 1
+  #     restart_policy:
+  #       condition: any
+  #     labels:
+  #       - "traefik.enable=true"
+  #       - "traefik.docker.network=woo-network"
+  #       - "traefik.http.routers.wa-akg.rule=Host(`wa.wootech.com.br`) || (Host(`woochat.wootech.com.br`) && PathPrefix(`/wa-api`))"
+  #       - "traefik.http.routers.wa-akg.entrypoints=websecure"
+  #       - "traefik.http.routers.wa-akg.tls=true"
+  #       - "traefik.http.routers.wa-akg.tls.certresolver=letsencrypt"
+  #       - "traefik.http.services.wa-akg.loadbalancer.server.port=3001"
 
   # ----------------------------------------------------------------------------
-  # 3. Motor de Ligações e Voz: WaCalls (VoIP WhatsApp WebRTC / Go)
+  # 3. Motor de Ligações e Voz: WaCalls (Desativado temporariamente - imagem privada)
   # ----------------------------------------------------------------------------
-  woocrm-wacalls:
-    image: jotadev66/wacalls:latest
-    ports:
-      - target: 8080
-        published: 8080
-        protocol: tcp
-        mode: host
-    networks:
-      - woo-network
-    environment:
-      - PORT=8080
-      - API_KEY=wootech-calls-secret-2026
-      - WA_AKG_URL=http://woocrm-wa-akg:3001
-      - CRM_WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/calls
-    volumes:
-      - woocrm-wacalls-data:/data
-    deploy:
-      replicas: 1
-      restart_policy:
-        condition: any
-      labels:
-        - "traefik.enable=true"
-        - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.wacalls.rule=Host(`calls.wootech.com.br`) || (Host(`woochat.wootech.com.br`) && PathPrefix(`/calls`))"
-        - "traefik.http.routers.wacalls.entrypoints=websecure"
-        - "traefik.http.routers.wacalls.tls=true"
-        - "traefik.http.routers.wacalls.tls.certresolver=letsencrypt"
-        - "traefik.http.services.wacalls.loadbalancer.server.port=8080"
+  # woocrm-wacalls:
+  #   image: jotadev66/wacalls:latest
+  #   ports:
+  #     - target: 8080
+  #       published: 8080
+  #       protocol: tcp
+  #       mode: host
+  #   networks:
+  #     - woo-network
+  #   environment:
+  #     - PORT=8080
+  #     - API_KEY=wootech-calls-secret-2026
+  #     - WA_AKG_URL=http://woocrm-wa-akg:3001
+  #     - CRM_WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/calls
+  #   volumes:
+  #     - woocrm-wacalls-data:/data
+  #   deploy:
+  #     replicas: 1
+  #     restart_policy:
+  #       condition: any
+  #     labels:
+  #       - "traefik.enable=true"
+  #       - "traefik.docker.network=woo-network"
+  #       - "traefik.http.routers.wacalls.rule=Host(`calls.wootech.com.br`) || (Host(`woochat.wootech.com.br`) && PathPrefix(`/calls`))"
+  #       - "traefik.http.routers.wacalls.entrypoints=websecure"
+  #       - "traefik.http.routers.wacalls.tls=true"
+  #       - "traefik.http.routers.wacalls.tls.certresolver=letsencrypt"
+  #       - "traefik.http.services.wacalls.loadbalancer.server.port=8080"
 
   # ----------------------------------------------------------------------------
   # 4. Cache & PubSub em Memória (Redis 7)
