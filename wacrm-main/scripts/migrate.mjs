@@ -226,7 +226,8 @@ async function run() {
       }
 
       console.log(`⏳ [Aplicando]   ${file}...`);
-      const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf-8');
+      const rawSql = fs.readFileSync(path.join(migrationsDir, file), 'utf-8');
+      const sql = rawSql.replace(/^\uFEFF/, '');
 
       try {
         await client.query(sql);

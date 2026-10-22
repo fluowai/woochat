@@ -1,4 +1,4 @@
-﻿-- ============================================================
+-- ============================================================
 -- 059_conversation_assignment_visibility.sql
 --
 -- Restrict conversation visibility based on assignment:

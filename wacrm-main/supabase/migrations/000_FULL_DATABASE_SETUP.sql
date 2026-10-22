@@ -6231,7 +6231,6 @@ CREATE TABLE IF NOT EXISTS resellers (
   document TEXT,
   contact_email TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended', 'trial')),
-  branding JSONB DEFAULT '{"brand_name":null,"brand_short":null,"tagline":null,"logo_url":null,"logo_dark_url":null,"favicon_url":null,"primary_color":null,"theme_preset":null,"support_url":null,"terms_url":null,"onboarding_completed":false}'::jsonb,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -7020,32 +7019,210 @@ CREATE POLICY audit_log_insert ON audit_log
 
 
 -- ------------------------------------------------------------
+-- MIGRATION: 059_conversation_assignment_visibility.sql
+-- ------------------------------------------------------------
+-- ============================================================
+-- 059_conversation_assignment_visibility.sql
+--
+-- Restrict conversation visibility based on assignment:
+-- - Conversations assigned to a specific agent are only visible to:
+--   1) The assigned agent themselves
+--   2) Account owners/admins (managers within the account)
+--   3) Platform members (mega_admin/support) 
+--   4) Reseller members (super_admin/support) for their accounts
+-- - Unassigned conversations (queue) remain visible to account members
+--   with agent+ role (so they can pick them up). Account admins/owners
+--   always see all conversations regardless of assignment.
+--
+-- Reports/summaries of all attendances should only be visible to
+-- managers (owner/admin/platform/reseller super_admin/support).
+-- This migration enforces at DB level via RLS.
+-- ============================================================
+
+-- Drop and recreate conversations_select policy with assignment-based visibility
+DROP POLICY IF EXISTS conversations_select ON conversations;
+
+CREATE POLICY conversations_select ON conversations FOR SELECT USING (
+  -- Platform members (mega_admin/support) see all conversations across all accounts
+  (SELECT is_platform_member('support'))
+  OR
+  -- Reseller members see conversations for accounts in their reseller
+  EXISTS (
+    SELECT 1 FROM accounts a
+    WHERE a.id = conversations.account_id
+      AND a.reseller_id IS NOT NULL
+      AND is_reseller_member(a.reseller_id, 'support')
+  )
+  OR
+  -- Account members with assignment-based visibility
+  (
+    is_account_member(conversations.account_id)
+    AND (
+      -- Account managers (owner/admin) see ALL conversations in their account
+      is_account_member(conversations.account_id, 'admin')
+      OR
+      -- Unassigned conversations in the queue are visible to agents who can pick them up
+      conversations.assigned_agent_id IS NULL
+      OR
+      -- Assigned conversations are only visible to the assigned agent
+      conversations.assigned_agent_id = auth.uid()
+    )
+  )
+);
+
+-- Also ensure conversations_update is properly restricted
+DROP POLICY IF EXISTS conversations_update ON conversations;
+
+CREATE POLICY conversations_update ON conversations FOR UPDATE USING (
+  -- Platform/reseller managers see all
+  (SELECT is_platform_member('support'))
+  OR
+  EXISTS (
+    SELECT 1 FROM accounts a
+    WHERE a.id = conversations.account_id
+      AND a.reseller_id IS NOT NULL
+      AND is_reseller_member(a.reseller_id, 'support')
+  )
+  OR
+  -- Account managers can update any conversation in their account
+  is_account_member(conversations.account_id, 'admin')
+  OR
+  -- Agents can only update conversations assigned to them or unassigned ones
+  (
+    is_account_member(conversations.account_id, 'agent')
+    AND (
+      conversations.assigned_agent_id IS NULL
+      OR conversations.assigned_agent_id = auth.uid()
+    )
+  )
+);
+
+COMMENT ON POLICY conversations_select ON conversations IS 
+'Visibility: platform/reseller managers see all; account admins/owners see all; agents see unassigned queue items or only conversations assigned to them';
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 059_stack_access_credentials.sql
+-- ------------------------------------------------------------
+-- ============================================================
+-- 059_stack_access_credentials
+--
+-- Credencial de controlo de cada stack self-hosted:
+--   * installation_id — a stack gerada para um super admin
+--   * password_hash   — hash scrypt da senha de controlo (nunca em claro)
+--
+-- O control plane emite a senha uma única vez (no download do pacote de
+-- instalação) e guarda apenas o hash. A stack usa a senha no arranque
+-- (src/lib/licensing/boot-gate.ts) e nos endpoints de controlo.
+--
+-- Control-plane table: service_role escreve; nenhum papel de cliente
+-- lê. ADDITIVE & IDEMPOTENT. Follows 048–050 conventions.
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS stack_access_credentials (
+  installation_id TEXT PRIMARY KEY,
+  reseller_id UUID NOT NULL REFERENCES resellers(id) ON DELETE CASCADE,
+  password_hash TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  rotated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  rotated_by UUID REFERENCES auth.users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_stack_access_credentials_reseller
+  ON stack_access_credentials(reseller_id);
+
+COMMENT ON TABLE stack_access_credentials IS
+  'Hash scrypt da senha de controlo de cada stack self-hosted; a senha em claro só existe no .env da stack.';
+
+-- ============================================================
+-- RLS
+--
+-- Service_role bypasses RLS (Supabase default) and owns every write
+-- path — no client policies, matching the stack_licenses convention
+-- in 051.
+-- ============================================================
+ALTER TABLE stack_access_credentials ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS stack_access_credentials_select ON stack_access_credentials;
+CREATE POLICY stack_access_credentials_select ON stack_access_credentials
+  FOR SELECT USING ((SELECT is_platform_member('support')));
+
+
+-- ------------------------------------------------------------
 -- MIGRATION: 060_reseller_branding.sql
 -- ------------------------------------------------------------
-ALTER TABLE resellers ADD COLUMN IF NOT EXISTS branding JSONB DEFAULT '{
-  "brand_name": "Woodesk Comercial",
-  "brand_short": "Woodesk",
-  "primary_color": "#FF6600",
-  "theme_preset": "wootech",
-  "onboarding_completed": false
-}'::jsonb;
+-- ============================================================
+-- 060_reseller_branding.sql
+-- White-label visual identity, custom branding & onboarding status
+-- ============================================================
+
+ALTER TABLE resellers
+  ADD COLUMN IF NOT EXISTS branding JSONB DEFAULT '{
+    "brand_name": null,
+    "brand_short": null,
+    "tagline": null,
+    "logo_url": null,
+    "logo_dark_url": null,
+    "favicon_url": null,
+    "primary_color": null,
+    "theme_preset": null,
+    "support_url": null,
+    "terms_url": null,
+    "onboarding_completed": false
+  }'::jsonb;
+
+COMMENT ON COLUMN resellers.branding IS 'Custom white-label branding, logos, theme colors, and onboarding state.';
+
 
 -- ------------------------------------------------------------
 -- MIGRATION: 061_whatsapp_channels_woocalls.sql
 -- ------------------------------------------------------------
+-- ============================================================
+-- 061_whatsapp_channels_woocalls.sql
+-- Allow 'woocalls' provider in whatsapp_channels and add voice line flag
+-- ============================================================
+
 ALTER TABLE whatsapp_channels DROP CONSTRAINT IF EXISTS whatsapp_channels_provider_check;
 ALTER TABLE whatsapp_channels ADD CONSTRAINT whatsapp_channels_provider_check 
   CHECK (provider IN ('meta', 'evolution', 'wuzapi', 'wa-akg', 'woohub', 'woocalls'));
 
+-- Flag indicating whether this WhatsApp line is allocated as the primary voice line for WooCalls VoIP
 ALTER TABLE whatsapp_channels 
   ADD COLUMN IF NOT EXISTS is_voice_allocated BOOLEAN DEFAULT FALSE;
 
 CREATE INDEX IF NOT EXISTS idx_whatsapp_channels_voice 
   ON whatsapp_channels(account_id, is_voice_allocated);
 
+
 -- ------------------------------------------------------------
 -- MIGRATION: 062_round_robin_sla.sql
 -- ------------------------------------------------------------
+-- ============================================================
+-- 062_round_robin_sla.sql
+--
+-- Woodesk Comercial / WooChat — Lead Routing (Round-Robin) & Inbox SLA
+--
+-- 1. Accounts:
+--    - routing_settings JSONB: stores round-robin and SLA configuration
+--    - last_round_robin_agent_id UUID: stores the last agent that received a lead
+--
+-- 2. Conversations:
+--    - waiting_since TIMESTAMPTZ: timestamp when customer began waiting for reply
+--    - first_response_at TIMESTAMPTZ: timestamp of first agent reply
+--    - first_response_time_seconds INTEGER: elapsed seconds until first response
+--    - sla_status TEXT: 'ok', 'warning', 'breached'
+--
+-- 3. Deals:
+--    - assigned_agent_id UUID: assigned salesperson from round-robin or manual
+--
+-- 4. RPCs:
+--    - Update bump_conversation_on_inbound to set waiting_since
+--    - Atomic assign_next_round_robin_agent function
+--
+-- Non-destructive, additive, and idempotent.
+-- ============================================================
+
+-- 1. Extend accounts table
 ALTER TABLE accounts
   ADD COLUMN IF NOT EXISTS routing_settings JSONB DEFAULT '{
     "round_robin_enabled": true,
@@ -7057,6 +7234,12 @@ ALTER TABLE accounts
 ALTER TABLE accounts
   ADD COLUMN IF NOT EXISTS last_round_robin_agent_id UUID REFERENCES auth.users(id) ON DELETE SET NULL;
 
+COMMENT ON COLUMN accounts.routing_settings IS
+  'Configuration for automatic lead round-robin distribution and inbox SLA timers.';
+COMMENT ON COLUMN accounts.last_round_robin_agent_id IS
+  'Tracks the last agent that was assigned a lead/conversation for fair cyclic distribution.';
+
+-- 2. Extend conversations table
 ALTER TABLE conversations
   ADD COLUMN IF NOT EXISTS waiting_since TIMESTAMPTZ;
 
@@ -7069,6 +7252,7 @@ ALTER TABLE conversations
 ALTER TABLE conversations
   ADD COLUMN IF NOT EXISTS sla_status TEXT DEFAULT 'ok';
 
+-- Drop existing check constraint if any before recreating
 ALTER TABLE conversations
   DROP CONSTRAINT IF EXISTS conversations_sla_status_check;
 
@@ -7083,12 +7267,19 @@ CREATE INDEX IF NOT EXISTS idx_conversations_waiting_since
 CREATE INDEX IF NOT EXISTS idx_conversations_sla_status
   ON conversations(account_id, sla_status);
 
+COMMENT ON COLUMN conversations.waiting_since IS
+  'Timestamp when the contact messaged and is awaiting an agent response.';
+COMMENT ON COLUMN conversations.sla_status IS
+  'Current SLA breach state: ok (within time), warning (approaching threshold), breached (exceeded SLA).';
+
+-- 3. Extend deals table
 ALTER TABLE deals
   ADD COLUMN IF NOT EXISTS assigned_agent_id UUID REFERENCES auth.users(id) ON DELETE SET NULL;
 
 CREATE INDEX IF NOT EXISTS idx_deals_assigned_agent
   ON deals(account_id, assigned_agent_id);
 
+-- 4. Update bump_conversation_on_inbound RPC to start waiting_since
 CREATE OR REPLACE FUNCTION public.bump_conversation_on_inbound(
   p_conversation_id UUID,
   p_last_message_text TEXT
@@ -7112,6 +7303,7 @@ REVOKE ALL ON FUNCTION public.bump_conversation_on_inbound(UUID, TEXT) FROM anon
 REVOKE ALL ON FUNCTION public.bump_conversation_on_inbound(UUID, TEXT) FROM authenticated;
 GRANT EXECUTE ON FUNCTION public.bump_conversation_on_inbound(UUID, TEXT) TO service_role;
 
+-- 5. Mark agent response RPC (stops waiting_since and computes response duration)
 CREATE OR REPLACE FUNCTION public.record_conversation_agent_response(
   p_conversation_id UUID
 )
@@ -7158,6 +7350,7 @@ REVOKE ALL ON FUNCTION public.record_conversation_agent_response(UUID) FROM PUBL
 REVOKE ALL ON FUNCTION public.record_conversation_agent_response(UUID) FROM anon;
 GRANT EXECUTE ON FUNCTION public.record_conversation_agent_response(UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.record_conversation_agent_response(UUID) TO service_role;
+
 
 -- ------------------------------------------------------------
 -- VERIFICAÇÃO FINAL DE ESQUEMA (CI ASSERTIONS)
