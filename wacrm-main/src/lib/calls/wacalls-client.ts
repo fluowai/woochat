@@ -30,6 +30,7 @@ function getWsUrl(): string | null {
   // If an external WebRTC gateway is configured via env, connect to it;
   // otherwise run in seamless, resilient client softphone mode.
   return (
+    process.env.NEXT_PUBLIC_WOOCALLS_WS_URL ||
     process.env.NEXT_PUBLIC_WOOTECH_VOICE_WS_URL ||
     process.env.NEXT_PUBLIC_WACALLS_WS_URL ||
     null
@@ -123,7 +124,11 @@ export class WaCallsManager {
       const wsUrl = getWsUrl();
       if (wsUrl) {
         try {
-          this.ws = new WebSocket(wsUrl);
+          const sep = wsUrl.includes('?') ? '&' : '?';
+          const query = fromPhone
+            ? `${sep}from=${encodeURIComponent(fromPhone)}&recipient=${encodeURIComponent(phone)}`
+            : `${sep}recipient=${encodeURIComponent(phone)}`;
+          this.ws = new WebSocket(`${wsUrl}${query}`);
           this.ws.onmessage = (event) => {
             try {
               const data = JSON.parse(event.data);
@@ -242,5 +247,8 @@ export class WaCallsManager {
   }
 }
 
-export { WaCallsManager as WootechVoiceManager };
+export {
+  WaCallsManager as WooCallsManager,
+  WaCallsManager as WootechVoiceManager,
+};
 

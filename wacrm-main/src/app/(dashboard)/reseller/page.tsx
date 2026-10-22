@@ -100,12 +100,12 @@ export default function ResellerPortalPage() {
 
         <div className="flex items-center gap-2">
           {isSuperAdmin && (
-            <Button asChild variant="outline" size="sm" className="gap-1.5">
-              <Link href="/reseller/onboarding">
+            <Link href="/reseller/onboarding">
+              <Button variant="outline" size="sm" className="gap-1.5">
                 <Wand2 className="size-3.5 text-primary" />
                 <span>Onboarding Wizard</span>
-              </Link>
-            </Button>
+              </Button>
+            </Link>
           )}
           {isSuperAdmin && (
             <CreateCompanyDialog onCreated={loadData} />
@@ -127,12 +127,12 @@ export default function ResellerPortalPage() {
               </p>
             </div>
           </div>
-          <Button asChild size="sm" className="gap-1.5 shrink-0">
-            <Link href="/reseller/onboarding">
+          <Link href="/reseller/onboarding">
+            <Button size="sm" className="gap-1.5 shrink-0">
               <span>Iniciar Onboarding</span>
               <ArrowRight className="size-3.5" />
-            </Link>
-          </Button>
+            </Button>
+          </Link>
         </div>
       )}
 

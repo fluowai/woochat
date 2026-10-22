@@ -290,7 +290,7 @@ export default function PlatformAdminPage() {
                 <Activity className="h-3.5 w-3.5 text-amber-500" />
                 <span>Motor VoIP / Voz</span>
               </div>
-              <p className="text-sm font-bold text-foreground">WaCalls :8080</p>
+              <p className="text-sm font-bold text-foreground">WooCalls :8080</p>
               <p className="text-[11px] text-muted-foreground">WebRTC Calling Daemon</p>
             </div>
           </div>

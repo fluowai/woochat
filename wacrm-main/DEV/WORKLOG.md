@@ -2,6 +2,31 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-22 — Padronização WooCalls (VoIP WebRTC :8080) e Locação de Linhas Telefônicas na Aba Canais
+
+- **Padronização Oficial da Nomenclatura WooCalls**:
+  - Eliminado o termo `WaCalls` e padronizado formalmente como `WooCalls` em toda a interface do usuário, cartões de infraestrutura, rotas e componentes.
+  - Exportado `WooCallsManager` em `src/lib/calls/wacalls-client.ts` com suporte à variável `NEXT_PUBLIC_WOOCALLS_WS_URL`.
+- **API Própria do WooCalls & Ponte de Sessão (`src/app/api/woocalls/session/route.ts`)**:
+  - Novo endpoint REST conectando o frontend ao daemon `woocrm-wacalls:8080` com autenticação `WOOCALLS_API_KEY`:
+    - `GET`: Inspeciona a integridade do motor (`/api/session/status`, `/api/device/status`), obtém o QR Code ativo (`/api/session/qr`) e retorna a linha atualmente locada para ligações.
+    - `POST`: Permite locar linhas existentes (`action: 'allocate_line'`), cadastrar novos números por DDD ou gerar novo pareamento por QR Code.
+    - `DELETE`: Notifica o daemon WooCalls para desconectar o aparelho e libera a alocação da linha no banco Supabase.
+- **Migração do Banco de Dados (`supabase/migrations/061_whatsapp_channels_woocalls.sql`)**:
+  - Restrição de provedores atualizada para incluir `woocalls`: `CHECK (provider IN ('meta', 'evolution', 'wuzapi', 'wa-akg', 'woohub', 'woocalls'))`.
+  - Nova coluna `is_voice_allocated BOOLEAN DEFAULT FALSE` com índice `idx_whatsapp_channels_voice` para rastrear qual linha é o Caller ID oficial de voz.
+  - Atualizado `supabase/migrations/000_FULL_DATABASE_SETUP.sql`.
+- **Card Dedicado e Modal de Locação na Aba Canais (`src/app/(dashboard)/channels/page.tsx`)**:
+  - Adicionado o cartão de destaque **"WooCalls — Motor de Telefonia & Voz WhatsApp"** informando status do daemon (porta 8080) e o telefone locado para chamadas com badge "Caller ID Principal".
+  - Novo modal `WooCallsConnectModal` (`src/components/settings/woocalls-connect-modal.tsx`) permitindo:
+    1. Locar uma linha WhatsApp existente já conectada.
+    2. Cadastrar e locar um número com DDD diretamente.
+    3. Parear via QR Code gerado pelo próprio motor WooCalls.
+  - Em cada cartão de linha cadastrada, adicionado o botão com 1 clique **"Locar no WooCalls (Tornar Linha de Voz)"** e badge destacado para a linha de voz ativa.
+- **Sinalização WebRTC Aprimorada**:
+  - `src/lib/calls/wacalls-client.ts`: Amarrado `fromPhone` aos parâmetros de consulta na conexão WebSocket (`/calls/ws?from=...&recipient=...`).
+  - `src/lib/whatsapp/calls/wacalls-client.ts` e `src/app/api/whatsapp/calls/route.ts`: Adicionado suporte a `fromPhone` na requisição `POST /api/calls/initiate` enviada ao backend WooCalls.
+
 ## 2026-10-22 — Isolamento Estrito de Papéis White-Label (Super Admin), Customização de Marca com Onboarding Wizard e Infraestrutura Dedicada (Supabase + MinIO)
 
 - **Isolamento Estrito de Papéis (Tier Boundaries & White-Label Lockdown)**:

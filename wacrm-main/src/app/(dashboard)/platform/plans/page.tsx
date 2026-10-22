@@ -214,7 +214,7 @@ export default function PlatformPlansPage() {
                   </div>
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                    <span>Voz & Softphone WebRTC (WaCalls)</span>
+                    <span>Voz & Softphone WebRTC (WooCalls)</span>
                   </div>
                 </div>
               </CardContent>

@@ -22,7 +22,8 @@ function getWaCallsApiKey(): string {
  */
 export async function initiateWhatsAppCall(
   phone: string,
-  contactName: string
+  contactName: string,
+  fromPhone?: string
 ): Promise<WhatsAppCall> {
   const baseUrl = getWaCallsBaseUrl();
   const apiKey = getWaCallsApiKey();
@@ -39,6 +40,7 @@ export async function initiateWhatsAppCall(
         callId,
         recipient: phone.replace(/\D/g, ''),
         contactName,
+        fromPhone: fromPhone ? fromPhone.replace(/\D/g, '') : undefined,
       }),
     });
 

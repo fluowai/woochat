@@ -27,6 +27,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { WaAkgConnectModal } from '@/components/settings/wa-akg-connect-modal';
+import { WooCallsConnectModal } from '@/components/settings/woocalls-connect-modal';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import Link from 'next/link';
@@ -37,6 +38,7 @@ interface ConnectedChannel {
   phone_number_id: string;
   provider: string;
   connection_state: string;
+  is_voice_allocated?: boolean;
   created_at?: string;
   updated_at?: string;
 }
@@ -47,11 +49,18 @@ interface WooHubStatus {
   sessionId?: string;
 }
 
+interface WooCallsStatus {
+  engineOnline: boolean;
+  status: string;
+  phone?: string | null;
+}
+
 export default function ChannelsPage() {
   const { accountId, canEditSettings } = useAuth();
   const [loading, setLoading] = useState(true);
   const [savingProvider, setSavingProvider] = useState(false);
   const [showWooHubModal, setShowWooHubModal] = useState(false);
+  const [showWooCallsModal, setShowWooCallsModal] = useState(false);
   const [activeProvider, setActiveProvider] = useState<'meta' | 'wa-akg'>('meta');
   const [connectedLines, setConnectedLines] = useState<ConnectedChannel[]>([]);
 
@@ -65,6 +74,13 @@ export default function ChannelsPage() {
   // WooHub Status
   const [wooHubStatus, setWooHubStatus] = useState<WooHubStatus>({
     status: 'disconnected',
+  });
+
+  // WooCalls VoIP Status
+  const [wooCallsStatus, setWooCallsStatus] = useState<WooCallsStatus>({
+    engineOnline: false,
+    status: 'disconnected',
+    phone: null,
   });
 
   const loadChannels = useCallback(async () => {
@@ -112,6 +128,21 @@ export default function ChannelsPage() {
           if (Array.isArray(data.channels)) {
             setConnectedLines(data.channels);
           }
+        }
+      } catch {
+        // quiet fallback
+      }
+
+      // 3. Fetch WooCalls allocated voice line and engine status
+      try {
+        const wcRes = await fetch('/api/woocalls/session', { cache: 'no-store' });
+        if (wcRes.ok) {
+          const wcData = await wcRes.json();
+          setWooCallsStatus({
+            engineOnline: wcData.engineOnline ?? false,
+            status: wcData.status || 'disconnected',
+            phone: wcData.phone || wcData.allocatedChannel?.phone_number_id || null,
+          });
         }
       } catch {
         // quiet fallback
@@ -165,6 +196,49 @@ export default function ChannelsPage() {
     }
   };
 
+  const handleAllocateLineForWooCalls = async (channelId: string, phone: string) => {
+    try {
+      setLoading(true);
+      const res = await fetch('/api/woocalls/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'allocate_line',
+          channelId,
+        }),
+      });
+
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error('Falha ao locar linha no WooCalls', { description: payload.error });
+        return;
+      }
+
+      toast.success(`Linha ${phone} locada como número oficial do WooCalls!`);
+      loadChannels();
+    } catch {
+      toast.error('Erro de conexão ao locar linha');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDisconnectWooCalls = async () => {
+    try {
+      setLoading(true);
+      const res = await fetch('/api/woocalls/session', { method: 'DELETE' });
+      if (res.ok) {
+        toast.success('Linha de voz do WooCalls desvinculada');
+        setWooCallsStatus({ engineOnline: true, status: 'disconnected', phone: null });
+        loadChannels();
+      }
+    } catch {
+      toast.error('Erro ao desvincular linha do WooCalls');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleDisconnectLine = async (phone: string) => {
     try {
       setLoading(true);
@@ -184,22 +258,6 @@ export default function ChannelsPage() {
     }
   };
 
-  const handleDisconnectAll = async () => {
-    try {
-      setLoading(true);
-      const res = await fetch('/api/whatsapp/instances', { method: 'DELETE' });
-      if (res.ok) {
-        toast.success('Todas as sessões WooHub foram desconectadas');
-        setWooHubStatus({ status: 'disconnected' });
-        loadChannels();
-      }
-    } catch {
-      toast.error('Erro ao desconectar sessão');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
     <div className="space-y-8 max-w-6xl mx-auto pb-16">
       {/* Page Header */}
@@ -210,7 +268,7 @@ export default function ChannelsPage() {
               Canais & Telefonia WhatsApp
             </h1>
             <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-400 font-mono text-xs">
-              Wootech Voice & Chat
+              WooCalls & WooHub
             </Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -232,14 +290,135 @@ export default function ChannelsPage() {
 
           <Button
             size="sm"
-            onClick={() => setShowWooHubModal(true)}
+            onClick={() => setShowWooCallsModal(true)}
             className="gap-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-600/20"
           >
+            <PhoneCall className="h-4 w-4" />
+            Locar Telefone no WooCalls
+          </Button>
+
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setShowWooHubModal(true)}
+            className="gap-2 text-xs border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10"
+          >
             <Plus className="h-4 w-4" />
-            Conectar Linha WhatsApp
+            Conectar Linha Mensageria
           </Button>
         </div>
       </div>
+
+      {/* DEDICATED SECTION: WOOCALLS MOTOR DE LIGAÇÕES E VOZ */}
+      <Card className="border-emerald-500/40 bg-gradient-to-r from-emerald-950/20 via-card to-card shadow-sm">
+        <CardHeader className="pb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="size-9 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center">
+                <PhoneCall className="size-5" />
+              </div>
+              <div>
+                <CardTitle className="text-base font-bold flex items-center gap-2">
+                  <span>WooCalls — Motor de Telefonia & Voz WhatsApp</span>
+                  <Badge variant="outline" className="text-[10px] border-emerald-500/30 text-emerald-400 bg-emerald-500/10 font-mono">
+                    VoIP WebRTC :8080
+                  </Badge>
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Serviço independente para chamadas 1:1 nativas de WhatsApp direto pelo fone de ouvido no CRM.
+                </CardDescription>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-400 bg-emerald-950/40 border border-emerald-500/30 px-2.5 py-1 rounded-full">
+                <span className="relative flex size-2">
+                  <span className="animate-ping absolute inline-flex size-full rounded-full bg-emerald-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full size-2 bg-emerald-500"></span>
+                </span>
+                <span>Daemon WooCalls Ativo</span>
+              </span>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="pt-0">
+          {wooCallsStatus.phone ? (
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
+              <div className="flex items-center gap-3">
+                <div className="flex size-11 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                  <Radio className="size-5 animate-pulse" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                      Telefone Locado para Ligações:
+                    </span>
+                    <span className="font-mono text-base font-bold text-emerald-400">
+                      {wooCallsStatus.phone}
+                    </span>
+                    <Badge className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20 text-[10px]">
+                      Caller ID Principal
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Este chip é acionado automaticamente quando sua equipe clica em "Ligar" no Inbox ou usa a Discadora.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <Link href={`/calls?line=${encodeURIComponent(wooCallsStatus.phone)}`}>
+                  <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 shadow-sm">
+                    <PhoneOutgoing className="size-3.5" />
+                    Abrir Discadora
+                  </Button>
+                </Link>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setShowWooCallsModal(true)}
+                  className="text-xs border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10"
+                >
+                  Alterar Linha
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={handleDisconnectWooCalls}
+                  className="text-xs text-muted-foreground hover:text-destructive"
+                >
+                  Desvincular
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-dashed border-border/80 bg-muted/20 p-4">
+              <div className="flex items-center gap-3">
+                <div className="flex size-10 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                  <PhoneCall className="size-5" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-semibold text-foreground">
+                    Nenhum telefone locado para chamadas no WooCalls
+                  </h4>
+                  <p className="text-xs text-muted-foreground max-w-xl">
+                    Selecione uma linha existente ou conecte um chip WhatsApp para efetuar ligações pelo navegador com áudio WebRTC.
+                  </p>
+                </div>
+              </div>
+
+              <Button
+                size="sm"
+                onClick={() => setShowWooCallsModal(true)}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 shrink-0 shadow-sm"
+              >
+                <Plus className="size-3.5" />
+                Locar Telefone no WooCalls
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Default Channel Active Selector Banner */}
       <Card className="border-primary/30 bg-gradient-to-r from-primary/5 via-card to-card">
@@ -248,7 +427,7 @@ export default function ChannelsPage() {
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-primary" />
               <h3 className="font-semibold text-foreground text-sm sm:text-base">
-                Provedor de Envio Ativo da Conta
+                Provedor de Mensagens Ativo da Conta
               </h3>
             </div>
             <p className="text-xs text-muted-foreground">
@@ -292,11 +471,11 @@ export default function ChannelsPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
-              <PhoneCall className="h-5 w-5 text-emerald-500" />
-              Linhas WhatsApp Conectadas para Chamadas & Discadora
+              <Smartphone className="h-5 w-5 text-emerald-500" />
+              Linhas WhatsApp Cadastradas
             </h2>
             <p className="text-xs text-muted-foreground">
-              Estes números estão autenticados via WooHub API e disponíveis na Discadora VoIP e no Softphone Wootech.
+              Números autenticados no sistema para mensagens e elegíveis para telefonia via WooCalls.
             </p>
           </div>
 
@@ -307,7 +486,7 @@ export default function ChannelsPage() {
             className="text-xs border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10 gap-1.5 self-start sm:self-auto"
           >
             <Plus className="h-3.5 w-3.5" />
-            Adicionar Nova Linha
+            Adicionar Linha
           </Button>
         </div>
 
@@ -319,10 +498,10 @@ export default function ChannelsPage() {
               </div>
               <div className="space-y-1">
                 <h4 className="text-sm font-semibold text-foreground">
-                  Nenhuma linha WhatsApp conectada para chamadas
+                  Nenhuma linha WhatsApp conectada
                 </h4>
                 <p className="text-xs text-muted-foreground max-w-md">
-                  Para utilizar a discadora de voz e fazer ligações de WhatsApp pelo navegador, conecte seu aparelho via QR Code ou número com DDD.
+                  Para utilizar a discadora de voz WooCalls e fazer ligações de WhatsApp pelo navegador, conecte seu aparelho via QR Code ou número com DDD.
                 </p>
               </div>
               <Button
@@ -336,75 +515,18 @@ export default function ChannelsPage() {
           </Card>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {/* If connected lines list from DB */}
-            {connectedLines.map((line) => (
-              <Card
-                key={line.id}
-                className="border-emerald-500/30 bg-card hover:border-emerald-500/50 transition-all shadow-sm"
-              >
-                <CardHeader className="p-4 pb-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <div className="h-9 w-9 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center shrink-0">
-                        <Smartphone className="h-4 w-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <CardTitle className="text-sm font-bold truncate">
-                          {line.name}
-                        </CardTitle>
-                        <CardDescription className="text-xs font-mono text-emerald-400">
-                          {line.phone_number_id}
-                        </CardDescription>
-                      </div>
-                    </div>
-                    <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[10px] gap-1 shrink-0">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                      Pronto
-                    </Badge>
-                  </div>
-                </CardHeader>
-                <CardContent className="p-4 pt-2 space-y-3 text-xs">
-                  <div className="flex items-center justify-between text-muted-foreground text-[11px] pt-1 border-t border-border/40">
-                    <span>Motor:</span>
-                    <span className="font-semibold text-foreground">WooHub Gateway</span>
-                  </div>
-                  <div className="flex items-center justify-between text-muted-foreground text-[11px]">
-                    <span>Discadora VoIP:</span>
-                    <span className="font-semibold text-emerald-400">Habilitada (1:1 Voz)</span>
-                  </div>
-
-                  <div className="flex items-center gap-2 pt-2">
-                    <Link
-                      href={`/calls?line=${encodeURIComponent(line.phone_number_id)}`}
-                      className="flex-1"
-                    >
-                      <Button
-                        size="sm"
-                        className="w-full text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 h-8 shadow-sm"
-                      >
-                        <PhoneOutgoing className="h-3.5 w-3.5" />
-                        Usar na Discadora
-                      </Button>
-                    </Link>
-
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleDisconnectLine(line.phone_number_id)}
-                      className="h-8 text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                      title="Desconectar esta linha"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-
-            {/* If fallback line exists in status but not in list */}
-            {wooHubStatus.phone &&
-              !connectedLines.some((l) => l.phone_number_id === wooHubStatus.phone) && (
-                <Card className="border-emerald-500/30 bg-card hover:border-emerald-500/50 transition-all shadow-sm">
+            {connectedLines.map((line) => {
+              const isVoiceAllocated =
+                line.is_voice_allocated || line.phone_number_id === wooCallsStatus.phone;
+              return (
+                <Card
+                  key={line.id}
+                  className={`transition-all shadow-sm ${
+                    isVoiceAllocated
+                      ? 'border-emerald-500 bg-emerald-500/5 ring-1 ring-emerald-500/30'
+                      : 'border-border bg-card hover:border-emerald-500/40'
+                  }`}
+                >
                   <CardHeader className="p-4 pb-2">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5">
@@ -413,225 +535,97 @@ export default function ChannelsPage() {
                         </div>
                         <div className="min-w-0">
                           <CardTitle className="text-sm font-bold truncate">
-                            Linha Ativa WooHub
+                            {line.name}
                           </CardTitle>
                           <CardDescription className="text-xs font-mono text-emerald-400">
-                            {wooHubStatus.phone}
+                            {line.phone_number_id}
                           </CardDescription>
                         </div>
                       </div>
-                      <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[10px] gap-1 shrink-0">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                        Online
-                      </Badge>
+                      {isVoiceAllocated ? (
+                        <Badge className="bg-emerald-500 text-white text-[10px] gap-1 shrink-0">
+                          <PhoneCall className="size-2.5" />
+                          Voz WooCalls
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[10px] gap-1 shrink-0">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                          Pronto
+                        </Badge>
+                      )}
                     </div>
                   </CardHeader>
                   <CardContent className="p-4 pt-2 space-y-3 text-xs">
                     <div className="flex items-center justify-between text-muted-foreground text-[11px] pt-1 border-t border-border/40">
-                      <span>Gateway:</span>
-                      <span className="font-semibold text-foreground">WooHub API</span>
+                      <span>Provedor:</span>
+                      <span className="font-semibold text-foreground uppercase">{line.provider}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-muted-foreground text-[11px]">
+                      <span>Telefonia WooCalls:</span>
+                      <span className={`font-semibold ${isVoiceAllocated ? 'text-emerald-400' : 'text-muted-foreground'}`}>
+                        {isVoiceAllocated ? 'Locada (Caller ID Principal)' : 'Disponível'}
+                      </span>
                     </div>
 
-                    <div className="flex items-center gap-2 pt-2">
-                      <Link
-                        href={`/calls?line=${encodeURIComponent(wooHubStatus.phone)}`}
-                        className="flex-1"
-                      >
+                    <div className="flex flex-col gap-2 pt-2">
+                      <div className="flex items-center gap-2">
+                        <Link
+                          href={`/calls?line=${encodeURIComponent(line.phone_number_id)}`}
+                          className="flex-1"
+                        >
+                          <Button
+                            size="sm"
+                            className="w-full text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 h-8 shadow-sm"
+                          >
+                            <PhoneOutgoing className="h-3.5 w-3.5" />
+                            Usar na Discadora
+                          </Button>
+                        </Link>
+
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleDisconnectLine(line.phone_number_id)}
+                          className="h-8 text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                          title="Desconectar esta linha"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+
+                      {!isVoiceAllocated && (
                         <Button
                           size="sm"
-                          className="w-full text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 h-8"
+                          variant="outline"
+                          onClick={() => handleAllocateLineForWooCalls(line.id, line.phone_number_id)}
+                          className="w-full text-xs border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10 gap-1.5 h-7"
                         >
-                          <PhoneOutgoing className="h-3.5 w-3.5" />
-                          Usar na Discadora
+                          <PhoneCall className="size-3" />
+                          Locar no WooCalls (Tornar Linha de Voz)
                         </Button>
-                      </Link>
-
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={handleDisconnectAll}
-                        className="h-8 text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                        title="Desconectar linha"
-                      >
-                        <Power className="h-3.5 w-3.5" />
-                      </Button>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
-              )}
+              );
+            })}
           </div>
         )}
       </div>
 
-      {/* Grid of Connectors */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
-        {/* Channel 1: Meta Cloud API (Oficial) */}
-        <Card className={`relative overflow-hidden transition-all border-border bg-card ${
-          activeProvider === 'meta' ? 'ring-2 ring-primary/40' : ''
-        }`}>
-          {activeProvider === 'meta' && (
-            <div className="absolute top-0 right-0 bg-primary text-primary-foreground text-[10px] font-bold uppercase tracking-wider px-3 py-0.5 rounded-bl-lg">
-              Canal Padrão
-            </div>
-          )}
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-400 border border-blue-500/20">
-                  <Globe className="h-5 w-5" />
-                </div>
-                <div>
-                  <CardTitle className="text-lg">WhatsApp Cloud API</CardTitle>
-                  <CardDescription className="text-xs">API Oficial da Meta (Business Cloud)</CardDescription>
-                </div>
-              </div>
-              {metaStatus.configured ? (
-                <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-400 gap-1 text-xs">
-                  <CheckCircle2 className="h-3 w-3" /> Configurada
-                </Badge>
-              ) : (
-                <Badge variant="outline" className="border-zinc-700 text-zinc-400 gap-1 text-xs">
-                  <XCircle className="h-3 w-3" /> Não Configurada
-                </Badge>
-              )}
-            </div>
-          </CardHeader>
-
-          <CardContent className="space-y-4 text-xs">
-            <p className="text-muted-foreground leading-relaxed">
-              Integração oficial certificada pela Meta. Ideal para operações formais com número de empresa verificado (WABA),
-              botões interativos nativos e disparo de modelos homologados.
-            </p>
-
-            <div className="rounded-lg bg-muted/40 p-3 space-y-2 border border-border/50">
-              <div className="flex items-center justify-between text-muted-foreground">
-                <span>Janela de Atendimento:</span>
-                <span className="font-medium text-foreground">24 horas (requer template após)</span>
-              </div>
-              <div className="flex items-center justify-between text-muted-foreground">
-                <span>Custo por Conversa:</span>
-                <span className="font-medium text-foreground">Tarifado pela Meta por modelo</span>
-              </div>
-              <div className="flex items-center justify-between text-muted-foreground">
-                <span>Status da Conta:</span>
-                <span className="font-medium text-foreground">
-                  {metaStatus.configured ? 'Pronto para envio' : 'Pendente de credenciais'}
-                </span>
-              </div>
-            </div>
-
-            <div className="pt-2 flex items-center justify-between">
-              <Link href="/settings?tab=whatsapp">
-                <Button variant="outline" size="sm" className="gap-2 text-xs">
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  Gerenciar Credenciais Meta
-                </Button>
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Channel 2: WooHub API (Conexão Direta) */}
-        <Card className={`relative overflow-hidden transition-all border-border bg-card ${
-          activeProvider === 'wa-akg' ? 'ring-2 ring-emerald-500/50 shadow-lg shadow-emerald-500/5' : ''
-        }`}>
-          {activeProvider === 'wa-akg' && (
-            <div className="absolute top-0 right-0 bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-wider px-3 py-0.5 rounded-bl-lg">
-              Canal Padrão
-            </div>
-          )}
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-400 border border-emerald-500/20">
-                  <Smartphone className="h-5 w-5" />
-                </div>
-                <div>
-                  <CardTitle className="text-lg flex items-center gap-2">
-                    WooHub API
-                    <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px] font-mono">
-                      Conexão Direta
-                    </Badge>
-                  </CardTitle>
-                  <CardDescription className="text-xs">Gateway Multidispositivo & Chamadas VoIP</CardDescription>
-                </div>
-              </div>
-
-              {wooHubStatus.status === 'connected' ? (
-                <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 gap-1 text-xs">
-                  <CheckCircle2 className="h-3 w-3" /> Online
-                </Badge>
-              ) : wooHubStatus.status === 'scan_qr' ? (
-                <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-amber-400 gap-1 text-xs animate-pulse">
-                  <QrCode className="h-3 w-3" /> Aguardando Leitura
-                </Badge>
-              ) : (
-                <Badge variant="outline" className="border-zinc-700 text-zinc-400 gap-1 text-xs">
-                  <Power className="h-3 w-3" /> Desconectado
-                </Badge>
-              )}
-            </div>
-          </CardHeader>
-
-          <CardContent className="space-y-4 text-xs">
-            <p className="text-muted-foreground leading-relaxed">
-              Conexão rápida de alta flexibilidade via leitura de QR Code ou pareamento por número. Permite efetuar chamadas
-              de voz VoIP no navegador, envio de notas de áudio humanizadas e sem taxas por template.
-            </p>
-
-            <div className="rounded-lg bg-muted/40 p-3 space-y-2 border border-border/50">
-              <div className="flex items-center justify-between text-muted-foreground">
-                <span>Linhas Ativas:</span>
-                <span className="font-medium text-foreground font-mono">
-                  {connectedLines.length > 0 ? `${connectedLines.length} linha(s) conectada(s)` : 'Nenhuma linha ativa'}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-muted-foreground">
-                <span>Chamadas de Voz:</span>
-                <span className="font-medium text-emerald-400">Habilitadas (Wootech Voice)</span>
-              </div>
-              <div className="flex items-center justify-between text-muted-foreground">
-                <span>Modelos de Mensagem:</span>
-                <span className="font-medium text-emerald-400">Texto livre sem restrição de 24h</span>
-              </div>
-            </div>
-
-            <div className="pt-2 flex items-center justify-between gap-2">
-              <Button
-                size="sm"
-                onClick={() => setShowWooHubModal(true)}
-                className="gap-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Conectar / Gerenciar Linhas
-              </Button>
-
-              {connectedLines.length > 0 && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleDisconnectAll}
-                  className="text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                >
-                  Desconectar Tudo
-                </Button>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Modal de Conexão WhatsApp / WooHub (100% White Label) */}
+      {/* WooHub Connect Modal (Mensageria) */}
       <WaAkgConnectModal
         open={showWooHubModal}
         onOpenChange={setShowWooHubModal}
-        onConnected={(connectedPhone) => {
-          setWooHubStatus({
-            status: 'connected',
-            phone: connectedPhone,
-          });
-          loadChannels();
-        }}
+        onConnected={() => loadChannels()}
+      />
+
+      {/* WooCalls Connect Modal (Voz & Telefonia) */}
+      <WooCallsConnectModal
+        open={showWooCallsModal}
+        onOpenChange={setShowWooCallsModal}
+        existingChannels={connectedLines}
+        onAllocated={() => loadChannels()}
       />
     </div>
   );

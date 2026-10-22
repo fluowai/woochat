@@ -172,12 +172,12 @@ export function BrandingPanel({ canEdit }: { canEdit: boolean }) {
             </CardDescription>
           </div>
           <div className="flex items-center gap-2">
-            <Button asChild variant="outline" size="sm" className="gap-1.5">
-              <Link href="/reseller/onboarding">
+            <Link href="/reseller/onboarding">
+              <Button variant="outline" size="sm" className="gap-1.5">
                 <Wand2 className="size-3.5 text-primary" />
                 <span>Assistente de Onboarding</span>
-              </Link>
-            </Button>
+              </Button>
+            </Link>
             {canEdit && (
               <Button
                 onClick={handleSave}

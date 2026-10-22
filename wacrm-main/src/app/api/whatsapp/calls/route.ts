@@ -15,14 +15,14 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const { action, phone, contactName, callId, muted } = body;
+    const { action, phone, contactName, callId, muted, fromPhone } = body;
 
     if (action === 'initiate') {
       if (!phone) {
         return NextResponse.json({ error: 'Phone number is required' }, { status: 400 });
       }
 
-      const call = await initiateWhatsAppCall(phone, contactName || phone);
+      const call = await initiateWhatsAppCall(phone, contactName || phone, fromPhone);
       return NextResponse.json({ success: true, call });
     }
 
