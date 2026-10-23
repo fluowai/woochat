@@ -23,10 +23,12 @@ import {
   Sparkles,
   Smartphone,
   Eye,
+  GitBranch,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import QRCode from 'qrcode';
 import type { FlowRow } from '@/lib/flows/types';
+import { PipelineDestinationModal } from './pipeline-destination-modal';
 
 interface ShareModalProps {
   open: boolean;
@@ -39,6 +41,7 @@ export function ShareModal({ open, onOpenChange, flow }: ShareModalProps) {
   const [copiedEmbed, setCopiedEmbed] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'link' | 'qr' | 'embed'>('link');
+  const [showPipelineModal, setShowPipelineModal] = useState(false);
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const publicUrl = `${origin}/bot/${flow.id}`;
@@ -264,6 +267,32 @@ export function ShareModal({ open, onOpenChange, flow }: ShareModalProps) {
           </div>
         )}
 
+        {/* Pipeline destination card */}
+        <div className="p-3 rounded-xl border border-blue-500/30 bg-blue-500/5 flex items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="size-8 rounded-lg bg-blue-500/15 text-blue-400 flex items-center justify-center shrink-0">
+              <GitBranch className="size-4" />
+            </div>
+            <div className="min-w-0">
+              <h5 className="font-semibold text-foreground truncate">
+                Funil do Pipeline de Destino
+              </h5>
+              <p className="text-[11px] text-muted-foreground truncate">
+                Configure qual pipeline e etapa receberão os leads capturados por este link.
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setShowPipelineModal(true)}
+            className="text-xs h-8 shrink-0 border-blue-500/40 text-blue-400 hover:bg-blue-500/10 shadow-2xs"
+          >
+            Escolher Funil
+          </Button>
+        </div>
+
         {/* Footer */}
         <div className="pt-3 border-t border-border/60 flex items-center justify-between">
           <Button
@@ -288,6 +317,14 @@ export function ShareModal({ open, onOpenChange, flow }: ShareModalProps) {
           </Button>
         </div>
       </DialogContent>
+
+      <PipelineDestinationModal
+        open={showPipelineModal}
+        onOpenChange={setShowPipelineModal}
+        flowId={flow.id}
+        initialPipelineId={(flow.trigger_config as any)?.pipeline_id}
+        initialStageId={(flow.trigger_config as any)?.stage_id}
+      />
     </Dialog>
   );
 }

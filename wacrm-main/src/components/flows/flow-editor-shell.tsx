@@ -19,6 +19,7 @@ import { ValidationPanel } from "./validation-panel";
 import { NODE_META, nodeColors, type NodeType } from "./shared";
 import { ShareModal } from "./share-modal";
 import { TestChatDrawer } from "./test-chat-drawer";
+import { PipelineDestinationModal } from "./pipeline-destination-modal";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { FlowRow, FlowNodeRow } from "@/lib/flows/types";
@@ -47,10 +48,11 @@ export function FlowEditorShell({ initialFlow, initialNodes }: Props) {
 
 function FlowEditorInner({ initialFlow }: { initialFlow: FlowRow }) {
   const t = useTranslations("Flows.builder");
-  const { flow, state } = useFlowEditor();
+  const { flow, state, setState } = useFlowEditor();
 
   const [showTestChat, setShowTestChat] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
+  const [showPipelineModal, setShowPipelineModal] = useState(false);
 
   const [view, setView] = useState<View>(() => {
     try {
@@ -79,6 +81,7 @@ function FlowEditorInner({ initialFlow }: { initialFlow: FlowRow }) {
       <EditorHeader
         onOpenTestChat={() => setShowTestChat(true)}
         onOpenShare={() => setShowShareModal(true)}
+        onOpenPipeline={() => setShowPipelineModal(true)}
       />
 
       {/* ---- mode row: view toggle + quick share + node-type legend ---- */}
@@ -102,6 +105,18 @@ function FlowEditorInner({ initialFlow }: { initialFlow: FlowRow }) {
               label="Visão em Lista"
             />
           </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setShowPipelineModal(true)}
+            className="h-8 gap-1.5 text-xs border-blue-500/30 text-blue-400 hover:bg-blue-500/10 rounded-lg shadow-2xs"
+            title="Escolher qual funil do pipeline receberá os leads deste fluxo"
+          >
+            <GitFork className="h-3.5 w-3.5 rotate-90" />
+            <span>Funil do Pipeline</span>
+          </Button>
 
           <Button
             type="button"
@@ -172,6 +187,25 @@ function FlowEditorInner({ initialFlow }: { initialFlow: FlowRow }) {
         open={showShareModal}
         onOpenChange={setShowShareModal}
         flow={flow}
+      />
+
+      {/* Pipeline Destination Selector Modal */}
+      <PipelineDestinationModal
+        open={showPipelineModal}
+        onOpenChange={setShowPipelineModal}
+        flowId={flow.id}
+        initialPipelineId={(state.trigger_config?.pipeline_id as string) || undefined}
+        initialStageId={(state.trigger_config?.stage_id as string) || undefined}
+        onSave={(pipelineId, stageId) => {
+          setState((prev) => ({
+            ...prev,
+            trigger_config: {
+              ...prev.trigger_config,
+              pipeline_id: pipelineId,
+              stage_id: stageId,
+            },
+          }));
+        }}
       />
     </div>
   );

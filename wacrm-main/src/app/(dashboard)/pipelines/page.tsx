@@ -30,6 +30,7 @@ import { useCan } from "@/hooks/use-can";
 import { useAuth } from "@/hooks/use-auth";
 import { GatedButton } from "@/components/ui/gated-button";
 import { useTranslations } from "next-intl";
+import { cn } from "@/lib/utils";
 
 import {
   loadAccountSegment,
@@ -383,7 +384,36 @@ export default function PipelinesPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground hidden sm:inline-block">
+            Funil:
+          </span>
+
+          {/* Quick tabs for instant 1-click switching if account has multiple pipelines */}
+          {pipelines.length > 1 && pipelines.length <= 5 && (
+            <div className="hidden md:flex items-center gap-1 bg-muted/60 p-1 rounded-xl border border-border">
+              {pipelines.map((p) => {
+                const isSelected = p.id === selectedPipelineId;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setSelectedPipelineId(p.id)}
+                    className={cn(
+                      "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all",
+                      isSelected
+                        ? "bg-card text-foreground shadow-xs ring-1 ring-border text-primary"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    <GitBranch className={cn("size-3.5", isSelected ? "text-primary" : "text-muted-foreground")} />
+                    <span>{p.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {/* Pipeline selector dropdown */}
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -410,7 +440,7 @@ export default function PipelinesPage() {
                   onClick={() => setSelectedPipelineId(p.id)}
                   className={
                     p.id === selectedPipelineId
-                      ? "text-primary"
+                      ? "text-primary font-semibold"
                       : "text-popover-foreground"
                   }
                 >
