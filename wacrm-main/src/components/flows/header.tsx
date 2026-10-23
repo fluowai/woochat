@@ -27,6 +27,7 @@ import { useTranslations } from "next-intl";
 import {
   ArrowLeft,
   CircleDot,
+  GitBranch,
   History,
   Loader2,
   PauseCircle,
@@ -47,9 +48,10 @@ import {
 interface EditorHeaderProps {
   onOpenTestChat?: () => void;
   onOpenShare?: () => void;
+  onOpenPipeline?: () => void;
 }
 
-export function EditorHeader({ onOpenTestChat, onOpenShare }: EditorHeaderProps = {}) {
+export function EditorHeader({ onOpenTestChat, onOpenShare, onOpenPipeline }: EditorHeaderProps = {}) {
   const router = useRouter();
   const t = useTranslations("Flows.header");
   const {
@@ -103,6 +105,23 @@ export function EditorHeader({ onOpenTestChat, onOpenShare }: EditorHeaderProps 
 
         {/* ---- right: runs · delete · activate · save ---- */}
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          {onOpenPipeline && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onOpenPipeline}
+              className="gap-1.5 border-blue-500/40 text-blue-400 hover:bg-blue-500/10 text-xs shadow-xs"
+              title="Configurar funil de vendas (pipeline) de destino dos leads capturados"
+            >
+              <GitBranch className="h-3.5 w-3.5" />
+              <span>Pipeline</span>
+              {Boolean(state.trigger_config?.pipeline_id) && (
+                <span className="size-1.5 rounded-full bg-blue-400"></span>
+              )}
+            </Button>
+          )}
+
           {onOpenTestChat && (
             <Button
               type="button"

@@ -14,7 +14,8 @@ describe("formatCurrency", () => {
     expect(out).not.toContain(".00");
   });
 
-  it("defaults to USD when no currency is given", () => {
+  it("defaults to BRL (Reais) when no currency is given", () => {
+    expect(DEFAULT_CURRENCY).toBe("BRL");
     expect(formatCurrency(10)).toBe(formatCurrency(10, DEFAULT_CURRENCY));
   });
 
@@ -49,6 +50,9 @@ describe("formatCurrency", () => {
 
 describe("formatCurrencyShort", () => {
   it("abbreviates millions and thousands with the currency symbol", () => {
+    expect(formatCurrencyShort(2_500_000, "BRL")).toBe("R$2.5M");
+    expect(formatCurrencyShort(3_400, "BRL")).toBe("R$3.4k");
+    expect(formatCurrencyShort(900, "BRL")).toBe("R$900");
     expect(formatCurrencyShort(2_500_000, "USD")).toBe("$2.5M");
     expect(formatCurrencyShort(3_400, "USD")).toBe("$3.4k");
     expect(formatCurrencyShort(900, "USD")).toBe("$900");

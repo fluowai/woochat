@@ -114,7 +114,7 @@ export async function POST(
     } else {
       // Synthesize synthetic phone for web lead based on email hash or random
       const hashSeed = Math.abs(
-        Array.from(email || name || String(Date.now())).reduce((acc, c) => acc + c.charCodeAt(0), 10000000)
+        (Array.from(email || name || String(Date.now())) as string[]).reduce((acc: number, c: string) => acc + c.charCodeAt(0), 10000000)
       ) % 90000000 + 10000000;
       sanitizedPhone = `+5599${hashSeed}`;
     }

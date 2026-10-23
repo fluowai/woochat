@@ -83,18 +83,15 @@ export default function PublicBotPage() {
   const initialMode = viewParam || flow.trigger_config?.view_mode || 'whatsapp';
 
   return (
-    <div className="min-h-screen h-screen bg-[#111b21] flex flex-col items-center justify-center p-0 sm:p-3 md:p-6 overflow-hidden">
-      {/* Desktop expansive container: takes full viewport on mobile, and a spacious max-w-6xl on desktop */}
-      <div className="w-full h-full sm:max-w-5xl md:max-w-6xl lg:max-w-7xl sm:h-[95vh] sm:rounded-2xl overflow-hidden shadow-2xl flex flex-col border border-[#2a3942]/60 bg-[#202c33]">
-        <BotWebChat
-          flowId={flow.id}
-          flowName={flow.name}
-          nodes={nodes}
-          entryNodeId={flow.entry_node_id}
-          initialViewMode={initialMode}
-          isEmbedded={true}
-        />
-      </div>
+    <div className="w-screen h-screen h-dvh max-h-screen overflow-hidden bg-[#111b21] flex flex-col p-0 m-0">
+      <BotWebChat
+        flowId={flow.id}
+        flowName={flow.name}
+        nodes={nodes}
+        entryNodeId={flow.entry_node_id}
+        initialViewMode={initialMode}
+        isEmbedded={false}
+      />
     </div>
   );
 }

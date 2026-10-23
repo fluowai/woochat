@@ -12,15 +12,15 @@
 
 import { getAppLocale, getT } from "@/lib/i18n/translate";
 
-/** App-wide fallback when no account/deal currency is available. */
-export const DEFAULT_CURRENCY = "USD";
+/** App-wide fallback when no account/deal currency is available. Official default is BRL (Reais). */
+export const DEFAULT_CURRENCY = "BRL";
 
 export interface CurrencyOption {
-  /** ISO-4217 code, e.g. "USD". Stored verbatim in the DB. */
+  /** ISO-4217 code, e.g. "BRL". Stored verbatim in the DB. */
   code: string;
-  /** Human label for the dropdown, e.g. "US Dollar". */
+  /** Human label for the dropdown, e.g. "Real Brasileiro". */
   label: string;
-  /** Symbol for compact display, e.g. "$". */
+  /** Symbol for compact display, e.g. "R$". */
   symbol: string;
 }
 
@@ -32,13 +32,13 @@ const t = getT("Currency");
  * list to offer more — nothing else needs to change.
  */
 export const CURRENCIES: CurrencyOption[] = [
+  { code: "BRL", label: t("BRL"), symbol: "R$" },
   { code: "USD", label: t("USD"), symbol: "$" },
   { code: "EUR", label: t("EUR"), symbol: "€" },
   { code: "GBP", label: t("GBP"), symbol: "£" },
   { code: "INR", label: t("INR"), symbol: "₹" },
   { code: "AUD", label: t("AUD"), symbol: "A$" },
   { code: "CAD", label: t("CAD"), symbol: "C$" },
-  { code: "BRL", label: t("BRL"), symbol: "R$" },
   { code: "JPY", label: t("JPY"), symbol: "¥" },
   { code: "CNY", label: t("CNY"), symbol: "¥" },
   { code: "AED", label: t("AED"), symbol: "د.إ" },
@@ -68,7 +68,8 @@ export function formatCurrency(
 ): string {
   const code = (currency || DEFAULT_CURRENCY).trim();
   const amount = Number(value) || 0;
-  const locale = getAppLocale();
+  const appLocale = getAppLocale();
+  const locale = code === "BRL" && (appLocale === "pt" || !appLocale) ? "pt-BR" : appLocale;
   try {
     return new Intl.NumberFormat(locale, {
       style: "currency",
