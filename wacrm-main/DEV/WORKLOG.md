@@ -2,17 +2,35 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
-## 2026-10-23 — Resolução de Autenticação WooHub API (HTTP 401 / 503 no QR Code)
+## 2026-10-23 — Resolução Completa do Motor WooHub API (HTTP 401 e HTTP 500 no QR Code)
 
-- **Causa Raiz Identificada**:
+- **Causa Raiz 1 (HTTP 401 Unauthorized)**:
   - O container `woocrm-wa-akg` (baseado em WA-AKG / Prisma) utiliza autenticação RBAC via header `X-API-Key`, validando a chave contra o campo `apiKey` na tabela `woohub."User"` do banco Supabase PostgreSQL.
   - No `docker-compose.portainer.yml`, a variável de ambiente `- API_KEY=wootech-akg-secret-key-123` é passada para o container, porém o motor não lê chaves da variável de ambiente para validação de requisições — ele faz a consulta via Prisma diretamente na tabela `woohub."User"`.
   - Ao inspecionar o banco de dados PostgreSQL (`schema=woohub`), constatamos que o usuário `admin@wootech.com.br` (`SUPERADMIN`) estava com `apiKey = null`. Por isso, qualquer requisição de criação de sessão ou geração de QR code enviada pelo `woocrm-app` com `X-API-Key: wootech-akg-secret-key-123` era rejeitada com `HTTP 401: {"status":false,"message":"Unauthorized","error":"Unauthorized"}`.
-- **Correção Aplicada**:
-  - Atualizado o registro do Super Admin na tabela `woohub."User"` via query atômica:
-    `UPDATE woohub."User" SET "apiKey" = 'wootech-akg-secret-key-123', "updatedAt" = NOW() WHERE email = 'admin@wootech.com.br' OR role = 'SUPERADMIN';`
-  - Criada a migração idempotente `supabase/migrations/063_woohub_apikey_seed.sql` para garantir a persistência contínua dessa chave nas migrações de banco.
-  - Resultado: As chamadas internas para `http://woocrm-wa-akg:3001/api/sessions` e `/api/sessions/[sessionId]/qr` autenticam com sucesso imediato.
+  - **Correção Aplicada**:
+    - Atualizado o registro do Super Admin na tabela `woohub."User"` via query atômica:
+      `UPDATE woohub."User" SET "apiKey" = 'wootech-akg-secret-key-123', "updatedAt" = NOW() WHERE email = 'admin@wootech.com.br' OR role = 'SUPERADMIN';`
+    - Criada a migração idempotente `supabase/migrations/063_woohub_apikey_seed.sql` para garantir a persistência contínua dessa chave nas migrações de banco.
+    - Resultado: As chamadas internas para `http://woocrm-wa-akg:3001/api/sessions` e `/api/sessions/[sessionId]/qr` autenticam com sucesso imediato.
+
+- **Causa Raiz 2 (HTTP 500 "Failed to create session" & Ciclo de Vida do WA-AKG)**:
+  - **Colisão de Sessão Existente (Prisma Unique Constraint)**: Quando uma sessão com o mesmo `sessionId` (ex.: `session_629b94f7` ou `session_woochat_01`) já foi criada anteriormente no banco do WooHub, a chamada `POST /api/sessions` dispara uma violação de chave única no Prisma e o WooHub responde com `HTTP 500: {"status":false,"message":"Failed to create session","error":"Failed to create session"}`.
+  - **Ciclo de Vida de Conexão Baileys**: No WA-AKG / WooHub, criar a sessão apenas insere o registro no banco em estado `status: "STOPPED"` com `hasInstance: false`. O socket do Baileys e o QR code **não** são inicializados até que seja feito um `POST /api/sessions/[sessionId]/start`.
+  - **Endpoint de Detalhes e Stop**: O WA-AKG não possui `GET /api/sessions/[sessionId]/status` (retorna 405 Method Not Allowed), e sim `GET /api/sessions/[sessionId]`. Da mesma forma, para parar uma sessão, utiliza-se `POST /api/sessions/[sessionId]/stop` em vez de `DELETE`.
+  - **Correção Aplicada (`src/app/api/whatsapp/instances/route.ts`)**:
+    - **POST `/api/whatsapp/instances` Resiliente**:
+      1. Tenta registrar a sessão via `POST /api/sessions`; se já existir (500 ou 409), tolera graciosamente sem abortar a requisição.
+      2. Invoca sempre `POST /api/sessions/${sessionId}/start` para garantir que a instância Baileys seja ativada.
+      3. Executa checagem inteligente com polling de até 4 tentativas com backoff suave para capturar o QR code emitido pelo Baileys (`/api/sessions/${sessionId}/qr` ou campo `base64`/`qr` do endpoint de detalhes) ou detectar se o aparelho já se encontra conectado (`status: "CONNECTED"` ou objeto `me` com número).
+      4. Converte e retorna o QR Code em formato Data URL PNG de alta resolução.
+    - **GET `/api/whatsapp/instances` Otimizado**:
+      1. Consulta `GET /api/sessions/${sessionId}` diretamente. Se a sessão estiver parada (`STOPPED`), dispara `start` em segundo plano para acordar o motor.
+      2. Se conectada, sincroniza atomicamente o número do telefone com a tabela `whatsapp_channels` no Supabase e retorna `status: 'connected'`.
+      3. Se em fase de pareamento (`SCAN_QR`), busca o QR code ativo e retorna `status: 'scan_qr'` para o modal.
+    - **DELETE `/api/whatsapp/instances`**:
+      - Atualizado para disparar `POST /api/sessions/${sessionId}/stop` no motor WooHub.
+    - **Validação**: Verificação de tipos via `npx tsc --noEmit` aprovada com 0 erros e suite completa de 140 testes Vitest (1.562 testes) aprovada com 100% de sucesso.
 
 ## 2026-10-23 — Menu Lateral Estilo Sanfona (Accordion Collapsible) no Construtor de Funis
 

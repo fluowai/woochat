@@ -125,30 +125,65 @@ export async function GET(req: NextRequest) {
     let qrCode: string | null = null;
     let engineOnline = false;
 
-    // Check WA-AKG daemon status if available
+    // Check WA-AKG daemon status and session details
     try {
-      const qrRes = await fetch(`${baseUrl}/api/sessions/${sessionId}/qr`, {
+      // 1. Check session details via GET /api/sessions/${sessionId}
+      const sessionRes = await fetch(`${baseUrl}/api/sessions/${sessionId}`, {
         headers: { 'X-API-Key': apiKey },
         signal: AbortSignal.timeout(8000),
       });
-      if (qrRes.ok) {
+
+      if (sessionRes.ok) {
         engineOnline = true;
-        const qrData = await qrRes.json().catch(() => null);
-        const raw = qrData?.qr || qrData?.qrCode || qrData?.data || null;
-        if (raw) {
-          qrCode = await formatQrToDataUrl(raw);
+        const resJson = await sessionRes.json().catch(() => ({}));
+        const sData = resJson?.data || resJson;
+        const sStatus = sData?.status; // e.g. "CONNECTED", "WORKING", "SCAN_QR", "STOPPED"
+
+        if (sStatus === 'CONNECTED' || sStatus === 'WORKING' || sData?.me) {
+          status = 'connected';
+          const detectedPhone = sData?.me?.id ? sData.me.id.split('@')[0].split(':')[0] : null;
+          if (detectedPhone) {
+            phone = detectedPhone.startsWith('+') ? detectedPhone : `+${detectedPhone}`;
+            // Sync to whatsapp_channels if not already connected
+            try {
+              await admin.from('whatsapp_channels').upsert(
+                {
+                  account_id: accountId,
+                  provider: 'woohub',
+                  name: `WhatsApp (${phone})`,
+                  phone_number_id: phone,
+                  connection_state: 'connected',
+                  updated_at: new Date().toISOString(),
+                },
+                { onConflict: 'phone_number_id' }
+              );
+            } catch {}
+          }
+        } else if (sStatus === 'STOPPED') {
+          // If stopped, trigger start in the background to bring Baileys alive
+          fetch(`${baseUrl}/api/sessions/${sessionId}/start`, {
+            method: 'POST',
+            headers: { 'X-API-Key': apiKey },
+          }).catch(() => {});
+        } else if (sStatus === 'SCAN_QR') {
+          if (status !== 'connected') status = 'scan_qr';
         }
       }
 
-      const statusRes = await fetch(`${baseUrl}/api/sessions/${sessionId}/status`, {
-        headers: { 'X-API-Key': apiKey },
-        signal: AbortSignal.timeout(8000),
-      });
-      if (statusRes.ok) {
-        engineOnline = true;
-        const statusData = await statusRes.json().catch(() => ({}));
-        status = statusData?.status || (qrCode ? 'scan_qr' : status);
-        if (statusData?.phone) phone = statusData.phone;
+      // 2. Fetch QR code if not already connected
+      if (status !== 'connected') {
+        const qrRes = await fetch(`${baseUrl}/api/sessions/${sessionId}/qr`, {
+          headers: { 'X-API-Key': apiKey },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (qrRes.ok) {
+          engineOnline = true;
+          const qrData = await qrRes.json().catch(() => null);
+          const raw = qrData?.base64 || qrData?.qr || qrData?.qrCode || qrData?.data || null;
+          if (raw) {
+            qrCode = await formatQrToDataUrl(raw);
+          }
+        }
       }
     } catch {
       engineOnline = false;
@@ -270,52 +305,132 @@ export async function POST(req: NextRequest) {
     const apiKey = getApiKey();
     let qrCode: string | null = null;
     let engineError: string | null = null;
+    let engineOnline = false;
+    let isConnected = false;
+    let connectedPhone: string | null = null;
 
     try {
-      const createRes = await fetch(`${baseUrl}/api/sessions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-API-Key': apiKey,
-        },
-        body: JSON.stringify({
-          sessionId,
-          name: sessionName,
-        }),
-        signal: AbortSignal.timeout(12000),
-      });
+      // Step A: Ensure session is registered in WooHub.
+      // POST /api/sessions creates the session. If it already exists (409 or 500 Unique constraint),
+      // that is expected and safe to ignore.
+      try {
+        const createRes = await fetch(`${baseUrl}/api/sessions`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-API-Key': apiKey,
+          },
+          body: JSON.stringify({
+            sessionId,
+            name: sessionName,
+          }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (createRes.ok) {
+          engineOnline = true;
+        } else if (createRes.status === 401) {
+          engineError = 'WooHub API: Não autorizado (verifique a API Key).';
+        }
+      } catch {}
 
-      if (createRes.ok) {
-        const createData = await createRes.json().catch(() => ({}));
-        const raw = createData?.qr || createData?.qrCode || createData?.data || null;
-        if (raw) {
-          qrCode = await formatQrToDataUrl(raw);
-        } else {
-          // If session created without inline QR, fetch from the QR endpoint
-          const qrRes = await fetch(`${baseUrl}/api/sessions/${sessionId}/qr`, {
+      // Step B: Start or revive the Baileys session
+      try {
+        const startRes = await fetch(`${baseUrl}/api/sessions/${sessionId}/start`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-API-Key': apiKey,
+          },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (startRes.ok) {
+          engineOnline = true;
+        }
+      } catch {}
+
+      // Step C: Poll for session status and QR code (up to 4 attempts with short backoff)
+      for (let attempt = 0; attempt < 4; attempt++) {
+        // Check session details
+        try {
+          const detailRes = await fetch(`${baseUrl}/api/sessions/${sessionId}`, {
             headers: { 'X-API-Key': apiKey },
-            signal: AbortSignal.timeout(8000),
+            signal: AbortSignal.timeout(5000),
           });
-          if (qrRes.ok) {
-            const qrData = await qrRes.json().catch(() => null);
-            const rawQr = qrData?.qr || qrData?.qrCode || qrData?.data || null;
-            if (rawQr) {
-              qrCode = await formatQrToDataUrl(rawQr);
+          if (detailRes.ok) {
+            engineOnline = true;
+            const detailData = await detailRes.json().catch(() => ({}));
+            const sData = detailData?.data || detailData;
+            if (sData?.status === 'CONNECTED' || sData?.status === 'WORKING' || sData?.me) {
+              isConnected = true;
+              const detectedPhone = sData?.me?.id ? sData.me.id.split('@')[0].split(':')[0] : null;
+              if (detectedPhone) {
+                connectedPhone = detectedPhone.startsWith('+') ? detectedPhone : `+${detectedPhone}`;
+              }
+              break;
+            }
+            if (sData?.qr) {
+              qrCode = await formatQrToDataUrl(sData.qr);
+              break;
             }
           }
+        } catch {}
+
+        // Check dedicated QR endpoint
+        try {
+          const qrRes = await fetch(`${baseUrl}/api/sessions/${sessionId}/qr`, {
+            headers: { 'X-API-Key': apiKey },
+            signal: AbortSignal.timeout(5000),
+          });
+          if (qrRes.ok) {
+            engineOnline = true;
+            const qrData = await qrRes.json().catch(() => null);
+            const raw = qrData?.base64 || qrData?.qr || qrData?.qrCode || qrData?.data || null;
+            if (raw) {
+              qrCode = await formatQrToDataUrl(raw);
+              break;
+            }
+          }
+        } catch {}
+
+        if (!qrCode && !isConnected && attempt < 3) {
+          await new Promise((r) => setTimeout(r, 800));
         }
-      } else {
-        const errText = await createRes.text().catch(() => '');
-        engineError = `Motor WooHub API HTTP ${createRes.status}: ${errText || createRes.statusText}`;
       }
     } catch (err: any) {
-      engineError = 'Não foi possível conectar ao motor WooHub API. O serviço pode estar inicializando no servidor.';
+      engineError = 'Não foi possível conectar ao motor WooHub API. O serviço pode estar reiniciando.';
+    }
+
+    if (isConnected) {
+      // Sync to database
+      if (connectedPhone) {
+        try {
+          await admin.from('whatsapp_channels').upsert(
+            {
+              account_id: accountId,
+              provider: 'woohub',
+              name: `WhatsApp (${connectedPhone})`,
+              phone_number_id: connectedPhone,
+              connection_state: 'connected',
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'phone_number_id' }
+          );
+        } catch {}
+      }
+
+      return NextResponse.json({
+        success: true,
+        sessionId,
+        status: 'connected',
+        phone: connectedPhone,
+        engineUrl: baseUrl,
+      });
     }
 
     if (!qrCode) {
       if (process.env.ENABLE_MOCK_QR === 'true') {
         qrCode = generateMockQrDataUrl(sessionId);
-      } else {
+      } else if (!engineOnline) {
         return NextResponse.json(
           {
             success: false,
@@ -324,7 +439,7 @@ export async function POST(req: NextRequest) {
             qrCode: null,
             error:
               engineError ||
-              'Motor WhatsApp WooHub API indisponível no momento. O serviço está iniciando.',
+              'Motor WhatsApp WooHub API indisponível no momento. Verifique se o container está em execução.',
           },
           { status: 503 }
         );
@@ -362,10 +477,10 @@ export async function DELETE(req: NextRequest) {
     const baseUrl = getBaseUrl();
     const apiKey = getApiKey();
     try {
-      await fetch(`${baseUrl}/api/sessions/${sessionId}`, {
-        method: 'DELETE',
+      await fetch(`${baseUrl}/api/sessions/${sessionId}/stop`, {
+        method: 'POST',
         headers: { 'X-API-Key': apiKey },
-        signal: AbortSignal.timeout(1200),
+        signal: AbortSignal.timeout(5000),
       });
     } catch {}
 
