@@ -2,6 +2,36 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-23 — Funil Público em Tela Toda com Template Fidedigno ao WhatsApp Web, Seletor de Funil do Pipeline e Moeda Oficial em Reais (BRL)
+
+- **Acesso Público ao Funil em Tela Toda com Template Idêntico ao WhatsApp Web (`src/app/bot/[id]/page.tsx` & `src/components/flows/bot-web-chat.tsx`)**:
+  - **Tela Toda (Full Viewport)**: Removidos todos os confinamentos de layout (paddings externos, alturas reduzidas `95vh` e bordas em card no desktop). A rota `/bot/[id]` agora ocupa 100% da viewport (`w-screen h-screen h-dvh max-h-screen overflow-hidden`) com adaptação total para desktop e mobile.
+  - **Simulação Fidedigna do WhatsApp Web**:
+    - **Barra Lateral Desktop com Navegação**: Em resoluções médias/grandes (desktop), exibe a clássica barra lateral esquerda do WhatsApp Web contendo o perfil de usuário, busca de contatos ("Pesquisar ou começar uma nova conversa"), lista de conversas com a conversa ativa do bot em destaque (avatar com anel online, título do funil, resumo da última mensagem, hora e confirmação de leitura azul `CheckCheck`), além de botão para recolher/expandir a barra lateral para modo foco.
+    - **Fundo com Doodles Oficiais WhatsApp**: Integrado papel de parede com padrão SVG idêntico ao WhatsApp Web (`/inbox-doodle.svg`) em modo Claro e Escuro com opacidade balanceada.
+    - **Balões com Bico/Cauda Triangular em SVG Oficial**: Mensagens recebidas (bot) e enviadas (usuário) agora contam com o recorte pontiagudo clássico do WhatsApp no canto superior, sombra suave e timestamps flutuantes com tiques duplos azuis (`#53bdeb`).
+    - **Alternância de Tema WhatsApp Web (Claro / Escuro)**: Seletor no cabeçalho com ícones de sol/lua permitindo alternar instantaneamente entre o WhatsApp Web Dark (`#0b141a` / `#202c33` / `#005c4b`) e WhatsApp Web Light (`#efeae2` / `#ffffff` / `#d9fdd3`).
+    - **Barra Inferior de Digitação WhatsApp Web**: Ícones de emoji e anexo/clipe, campo de texto arredondado com placeholder oficial "Mensagem", ícone de microfone/áudio quando vazio e botão circular verde de envio (`#00a884`) quando há texto.
+    - **Avisos Oficiais**: Banner superior informativo de criptografia ponta a ponta e pílula central de data "HOJE".
+- **Seleção Dinâmica do Funil do Pipeline de Destino dos Leads**:
+  - `src/components/flows/pipeline-destination-modal.tsx`:
+    - Modal interativo que carrega os pipelines e etapas da conta via Supabase, permitindo escolher qual **Funil do Pipeline** e qual **Etapa Inicial** receberão os leads capturados quando o usuário preencher o chat web.
+    - Gravação atômica em `flows.trigger_config.pipeline_id` e `flows.trigger_config.stage_id`.
+  - `src/components/flows/header.tsx` & `src/components/flows/flow-editor-shell.tsx`:
+    - Botão "Pipeline" integrado ao cabeçalho do editor com ícone `GitBranch`, exibindo indicador de pipeline configurado e acionando o modal de seleção.
+  - `src/components/flows/share-modal.tsx`:
+    - Card informativo no modal de compartilhamento público destacando o funil de destino configurado com botão de acesso direto para alteração do pipeline.
+  - `src/app/(dashboard)/pipelines/page.tsx`:
+    - Adicionadas abas rápidas (tabs) no topo para alternância instantânea entre múltiplos funis/pipelines com 1 clique e rótulo explícito "Funil: [Nome]".
+- **Padronização da Moeda Oficial do Pipeline para Real (BRL / R$)**:
+  - `src/lib/currency.ts` & `src/lib/currency.test.ts`:
+    - `DEFAULT_CURRENCY` definido oficialmente como `"BRL"`.
+    - Lista `CURRENCIES` reorganizada com `BRL` (`R$`) na primeira posição.
+    - Formatação inteligente para padrão brasileiro (`R$ 1.500`, `R$ 2.5M`, `R$ 900`).
+    - 100% dos testes unitários em Vitest validados com sucesso.
+  - `supabase/migrations/051_default_currency_brl.sql`:
+    - Migração SQL criada para garantir `default_currency SET DEFAULT 'BRL'` na tabela `accounts` e atualizar contas legadas.
+
 ## 2026-10-23 — Correção de Roteamento Traefik (/calls 404) & Padronização WooHub API como Provedor Principal de Mensageria
 
 - **Resolução do Erro 404 na Rota `/calls` e Pré-busca de Navegação RSC**:
