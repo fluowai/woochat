@@ -2,8 +2,8 @@
 // Provider registry — the single place the CRM resolves a
 // transport from a channel's `provider` value.
 //
-// `meta` is the only AVAILABLE connector. `evolution` and `wuzapi`
-// are declared stubs (capability-described, `available: false`) so
+// `meta` is the primary connector along with `wa-akg`/`woohub`. `wuzapi`
+// is a declared stub (capability-described, `available: false`) so
 // the UI and callers can plan for them without any being advertised
 // as working. Adding a real connector = implement the interface,
 // set `available: true`, add it to `REGISTRY`.
@@ -53,22 +53,6 @@ function declaredStub(
   };
 }
 
-// Evolution API (Baileys/Whatsmeow-based, unofficial) — QR connect,
-// no Meta-approved templates. NOT implemented.
-const evolutionProvider = declaredStub('evolution', 'Evolution API (não implementado)', {
-  text: true,
-  media: true,
-  templates: false,
-  qrConnect: true,
-  reactions: true,
-  typingIndicator: true,
-  interactiveButtons: true,
-  interactiveLists: true,
-  statusCallbacks: true,
-  inboundWebhooks: true,
-  requiresApprovedTemplates: false,
-});
-
 // WuzAPI (Whatsmeow) — QR connect, no Meta-approved templates. NOT implemented.
 const wuzapiProvider = declaredStub('wuzapi', 'WuzAPI / Whatsmeow (não implementado)', {
   text: true,
@@ -88,7 +72,6 @@ const REGISTRY: Record<ProviderId, WhatsAppProvider> = {
   meta: metaProvider,
   'wa-akg': waAkgProvider,
   woohub: waAkgProvider,
-  evolution: evolutionProvider,
   wuzapi: wuzapiProvider,
 };
 

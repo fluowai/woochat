@@ -6,11 +6,11 @@
 // WhatsApp Business Cloud API) is implemented — it wraps the
 // existing `meta-api.ts` so behaviour is byte-for-byte the same.
 //
-// `evolution` / `wuzapi` are DECLARED, CAPABILITY-DESCRIBED STUBS
-// (`available: false`). They exist so the CRM never has to be
+// `wuzapi` is a DECLARED, CAPABILITY-DESCRIBED STUB
+// (`available: false`). It exists so the CRM never has to be
 // duplicated when a non-Meta connector is added, and so callers
 // can reason about feature parity (templates vs QR connect, etc.)
-// before flipping a channel over. They are NOT functional and any
+// before flipping a channel over. It is NOT functional and any
 // send attempt throws `ProviderUnavailableError`.
 //
 // Capabilities are deliberately explicit: "approved templates",
@@ -32,9 +32,9 @@ import type {
   SendTypingIndicatorArgs,
 } from '@/lib/whatsapp/meta-api';
 
-export type ProviderId = 'meta' | 'evolution' | 'wuzapi' | 'wa-akg' | 'woohub';
+export type ProviderId = 'meta' | 'wa-akg' | 'woohub' | 'wuzapi';
 
-export const PROVIDER_IDS: readonly ProviderId[] = ['meta', 'evolution', 'wuzapi', 'wa-akg', 'woohub'];
+export const PROVIDER_IDS: readonly ProviderId[] = ['meta', 'wa-akg', 'woohub', 'wuzapi'];
 
 /**
  * What a provider can actually do. Keep these honest — a `false`

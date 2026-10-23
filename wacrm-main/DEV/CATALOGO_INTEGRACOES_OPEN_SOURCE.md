@@ -30,8 +30,6 @@
 
 | Tecnologia / Repositório | Funcionalidade | Problema que Resolve no WooChat | Licença | Stack | Método de Integração | Complexidade | Recomendação |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Chatwoot Live Chat Widget**<br>[`chatwoot/chatwoot`](https://github.com/chatwoot/chatwoot) *(Componente Widget)* | Widget de chat ao vivo leve para incorporação em websites com sincronização de mensagens. | Resolve a ausência de Live Chat no WooChat. Em vez de instalar o Chatwoot inteiro, aproveita-se a interface de widget ou adota-se o Papercups. | **MIT** (Widget) | JavaScript / Preact | Script embutível via `<script>` que conversa com a API do WooChat | **Média** | **INTEGRAR (P1)** (Permite atender visitantes de sites no mesmo Inbox) |
-| **Evolution API**<br>[`EvolutionAPI/evolution-api`](https://github.com/EvolutionAPI/evolution-api) | Gateway de WhatsApp multidevice baseado em Baileys com suporte a instâncias múltiplas. | Pode atuar como motor alternativo ou secundário ao WA-AKG/WooHub para instâncias QR Code de alta resiliência. | **Apache 2.0** | Node.js, TypeScript | Serviço Docker Separado via REST Webhooks | **Baixa** | **ACOMPANHAR** (O WooChat já possui o WA-AKG e WooHub nativos) |
 | **GramJS / Telethon**<br>[`gram-js/gramjs`](https://github.com/gram-js/gramjs) | Biblioteca cliente oficial do protocolo MTProto do Telegram. | Adiciona o canal Telegram ao Inbox do WooChat sem custos de terceiros, permitindo receber e responder chats do Telegram. | **MIT** | TypeScript / Node.js | Módulo interno em `src/lib/telegram/` | **Média** | **INTEGRAR (P2)** (Cria canal de contingência para quando o WhatsApp oscilar) |
 
 ---

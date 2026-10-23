@@ -18,19 +18,18 @@ describe('provider registry', () => {
     expect(resolveProvider(null).id).toBe('meta');
   });
 
-  it('declares evolution and wuzapi but marks them unavailable, while wa-akg is available', () => {
+  it('declares wuzapi as unavailable, while wa-akg and meta are available', () => {
     const byId = Object.fromEntries(listProviders().map((p) => [p.id, p]));
     expect(byId.meta.available).toBe(true);
     expect(byId['wa-akg'].available).toBe(true);
-    expect(byId.evolution.available).toBe(false);
     expect(byId.wuzapi.available).toBe(false);
   });
 
   it('does not treat QR connectors as having Meta-approved templates', () => {
-    const evolution = getProviderCapabilities('evolution');
-    expect(evolution.qrConnect).toBe(true);
-    expect(evolution.templates).toBe(false);
-    expect(evolution.requiresApprovedTemplates).toBe(false);
+    const wuzapi = getProviderCapabilities('wuzapi');
+    expect(wuzapi.qrConnect).toBe(true);
+    expect(wuzapi.templates).toBe(false);
+    expect(wuzapi.requiresApprovedTemplates).toBe(false);
 
     const akg = getProviderCapabilities('wa-akg');
     expect(akg.qrConnect).toBe(true);
@@ -43,9 +42,9 @@ describe('provider registry', () => {
   });
 
   it('throws ProviderUnavailableError when sending through a stub', async () => {
-    const evolution = resolveProvider('evolution');
+    const wuzapi = resolveProvider('wuzapi');
     await expect(
-      evolution.sendText({
+      wuzapi.sendText({
         phoneNumberId: 'x',
         accessToken: 'x',
         to: '5511999999999',
@@ -57,8 +56,9 @@ describe('provider registry', () => {
   it('validates provider ids', () => {
     expect(isProviderId('meta')).toBe(true);
     expect(isProviderId('wa-akg')).toBe(true);
-    expect(isProviderId('evolution')).toBe(true);
+    expect(isProviderId('woohub')).toBe(true);
     expect(isProviderId('wuzapi')).toBe(true);
+    expect(isProviderId('evolution')).toBe(false);
     expect(isProviderId('twilio')).toBe(false);
     expect(isProviderId(undefined)).toBe(false);
   });

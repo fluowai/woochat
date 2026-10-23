@@ -114,7 +114,7 @@ export async function GET(req: NextRequest) {
         .from('whatsapp_channels')
         .select('*')
         .eq('account_id', accountId)
-        .in('provider', ['wa-akg', 'woohub', 'evolution', 'wuzapi'])
+        .in('provider', ['wa-akg', 'woohub', 'wuzapi'])
         .order('created_at', { ascending: false });
       if (data) dbChannels = data;
     } catch {}
@@ -250,7 +250,7 @@ export async function POST(req: NextRequest) {
           .from('whatsapp_channels')
           .select('*')
           .eq('account_id', accountId)
-          .in('provider', ['wa-akg', 'woohub', 'evolution', 'wuzapi'])
+          .in('provider', ['wa-akg', 'woohub', 'wuzapi'])
           .order('created_at', { ascending: false });
         if (data) updatedChannels = data;
       } catch {}

@@ -19,6 +19,8 @@ Formato: `[data] o quê · por quê · arquivos`.
       - Posicionado como segunda opção opcional (`provider: 'meta'`), rotulado como **Secundária / Contingência** para templates institucionais HSM aprovados pela Meta.
   - `src/components/settings/wa-akg-connect-modal.tsx` & `src/app/api/whatsapp/instances/route.ts`:
     - Removida 100% qualquer exibição da biblioteca técnica `WA-AKG` ou URLs de host interno nos popups, telas de erro e respostas da API, padronizando a mensagem de forma amigável e 100% White Label: **WooHub API**.
+  - `src/lib/whatsapp/providers/`:
+    - Erradicado completamente o provedor stub `evolution` de `types.ts`, `registry.ts` e `registry.test.ts`. O ecossistema agora suporta exclusivamente `meta` (Oficial) e `woohub` / `wa-akg` (Conexão Direta WhatsApp Baileys).
 
 ## 2026-10-23 — Reengenharia dos Funis: Layout Fidedigno ao Typebot com Drag-and-Drop, Simulador Interativo e Link Público de Compartilhamento (100% White Label)
 
