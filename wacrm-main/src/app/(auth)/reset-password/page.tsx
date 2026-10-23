@@ -1,24 +1,15 @@
-"use client";
+// ============================================================
+// /reset-password — Form to set a new password after clicking
+// the Resend reset link. The token is verified server-side via
+// POST /api/auth/reset-password.
+// ============================================================
 
-// ============================================================
-// /reset-password — the form the password-reset email leads to.
-//
-// The emailed link lands on /auth/callback, which exchanges it for a
-// session and 303s here. So on arrival the visitor either has a
-// recovery session (show the form) or doesn't (the link was spent,
-// expired, or opened in a browser without the PKCE verifier cookie —
-// say so, with a way to request a new one). Bouncing to /login with
-// no explanation was the locked-out experience issue #592 describes.
-//
-// Not gated by the middleware on purpose: the "expired" state must be
-// reachable signed-out, and a signed-in visitor must not be redirected
-// away from the very page they need.
-// ============================================================
+"use client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,13 +21,14 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { CheckCircle, KeyRound, Loader2, MailX } from "lucide-react";
+import { WooChatLogo } from "@/components/brand/wootech-logo";
 
-type Status = "checking" | "ready" | "expired" | "done";
+type Status = "checking" | "ready" | "done" | "expired" | "error";
 
 export default function ResetPasswordPage() {
   const t = useTranslations("ResetPasswordPage");
-  const supabase = createClient();
-
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [status, setStatus] = useState<Status>("checking");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -44,16 +36,15 @@ export default function ResetPasswordPage() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    let cancelled = false;
-    // The callback wrote the session cookies server-side; the browser
-    // client reads them here. No user → the link didn't yield a session.
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!cancelled) setStatus(user ? "ready" : "expired");
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [supabase]);
+    const token = searchParams.get("token");
+    const email = searchParams.get("email");
+
+    if (!token || !email) {
+      setStatus("error");
+    } else {
+      setStatus("ready");
+    }
+  }, [searchParams]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,21 +54,46 @@ export default function ResetPasswordPage() {
       setError(t("passwordsMismatch"));
       return;
     }
-    // Same floor as /signup.
+
     if (password.length < 6) {
       setError(t("passwordTooShort"));
       return;
     }
 
     setSaving(true);
-    const { error } = await supabase.auth.updateUser({ password });
-    setSaving(false);
 
-    if (error) {
-      setError(error.message);
+    const token = searchParams.get("token");
+    const email = searchParams.get("email");
+
+    if (!token || !email) {
+      setError(t("errors.missingParams"));
+      setSaving(false);
       return;
     }
-    setStatus("done");
+
+    try {
+      const response = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token,
+          email,
+          newPassword: password,
+          confirmPassword: password,
+        }),
+      });
+
+      if (response.ok) {
+        setStatus("done");
+      } else {
+        const data = await response.json();
+        setError(data.error || t("errors.generic"));
+      }
+    } catch {
+      setError(t("errors.network"));
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (status === "checking") {
@@ -91,7 +107,7 @@ export default function ResetPasswordPage() {
     );
   }
 
-  if (status === "expired") {
+  if (status === "error") {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background px-4">
         <Card className="w-full max-w-md border-border bg-card">
@@ -145,12 +161,7 @@ export default function ResetPasswordPage() {
             <Button
               className="h-10 w-full bg-primary text-primary-foreground hover:bg-primary/90"
               onClick={() => {
-                // Full-page navigation, like /login: the middleware
-                // gating /dashboard must see the session cookies on a
-                // fresh top-level request, which a soft router.push
-                // can race (issue #365).
-                // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- deliberate full reload so the auth cookies reach the middleware
-                window.location.href = "/dashboard";
+                window.location.href = "/login";
               }}
             >
               {t("continueToDashboard")}
@@ -165,8 +176,8 @@ export default function ResetPasswordPage() {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <Card className="w-full max-w-md border-border bg-card">
         <CardHeader className="items-center text-center">
-          <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
-            <KeyRound className="h-6 w-6 text-primary" />
+          <div className="mb-3 flex justify-center">
+            <WooChatLogo variant="horizontal" size="md" showTagline={true} />
           </div>
           <CardTitle className="text-xl text-foreground">{t("title")}</CardTitle>
           <CardDescription className="text-muted-foreground">

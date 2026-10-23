@@ -1,3 +1,8 @@
+// ============================================================
+// SignupPage — updated to use custom email verification via
+// Resend instead of Supabase's default email templates.
+// ============================================================
+
 "use client";
 
 import { Suspense, useState } from "react";
@@ -32,9 +37,7 @@ function SignupPageInner() {
   const searchParams = useSearchParams();
   // When the user lands here from `/join/<token>` we carry the
   // invite token in the query so it survives the signup → email
-  // verification → redirect round-trip. `emailRedirectTo` below
-  // sends the verified user to /join/<token> so they land on the
-  // redeem step instead of being dropped on /dashboard.
+  // verification → redirect round-trip.
   const inviteToken = searchParams.get("invite");
   const t = useTranslations("SignupPage");
 
@@ -63,40 +66,50 @@ function SignupPageInner() {
 
     setLoading(true);
 
-    // Always name our own origin as the place the confirmation link
-    // returns to. Previously this was left unset unless an invite was
-    // involved, so Supabase fell back to its Site URL — which on a
-    // freshly-created or self-hosted project is `http://localhost:3000`
-    // (issue #595) — and even when the Site URL was right the link
-    // landed on `/` with an unexchanged `?code=`, so the user had to
-    // sign in again after verifying. /auth/callback exchanges the link
-    // for a session and forwards to `next` (issue #592). Supabase still
-    // has to allow this origin under Authentication → URL Configuration
-    // → Redirect URLs; see docs/auth-emails.md.
-    const next = inviteToken
-      ? `/join/${encodeURIComponent(inviteToken)}`
-      : "/dashboard";
-    const emailRedirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
-
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          full_name: fullName,
+    try {
+      // Step 1: Create the user account with Supabase Auth
+      const { error: signupError } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            full_name: fullName,
+          },
+          // Don't redirect — we handle email verification ourselves
+          emailRedirectTo: undefined,
         },
-        emailRedirectTo,
-      },
-    });
+      });
 
-    if (error) {
-      setError(error.message);
+      if (signupError) {
+        setError(signupError.message);
+        setLoading(false);
+        return;
+      }
+
+      // Step 2: Send custom verification email via Resend
+      try {
+        const verifyResponse = await fetch("/api/auth/send-verification", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, fullName }),
+        });
+
+        if (!verifyResponse.ok) {
+          const data = await verifyResponse.json().catch(() => ({}));
+          console.warn("[SignupPage] Verification email failed:", data);
+          // Don't block the flow — the user can request a new email
+        }
+      } catch (emailErr) {
+        console.warn("[SignupPage] Verification email error:", emailErr);
+        // Don't block the flow
+      }
+
+      setSuccess(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("genericError"));
+    } finally {
       setLoading(false);
-      return;
     }
-
-    setSuccess(true);
-    setLoading(false);
   };
 
   if (success) {

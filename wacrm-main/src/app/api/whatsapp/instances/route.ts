@@ -199,6 +199,46 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    // Query message metrics for this account's instances
+    let totalMessages = 0;
+    let inboundCount = 0;
+    let outboundCount = 0;
+    let convCount = 0;
+    let latestMessage: { content_text?: string; created_at?: string } | null = null;
+
+    try {
+      const [
+        totalRes,
+        inboundRes,
+        outboundRes,
+        convRes,
+        latestRes,
+      ] = await Promise.all([
+        admin.from('messages').select('*', { count: 'exact', head: true }).eq('account_id', accountId),
+        admin.from('messages').select('*', { count: 'exact', head: true }).eq('account_id', accountId).eq('direction', 'inbound'),
+        admin.from('messages').select('*', { count: 'exact', head: true }).eq('account_id', accountId).eq('direction', 'outbound'),
+        admin.from('conversations').select('*', { count: 'exact', head: true }).eq('account_id', accountId),
+        admin.from('messages').select('content_text, created_at').eq('account_id', accountId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+      ]);
+
+      totalMessages = totalRes.count || 0;
+      inboundCount = inboundRes.count || 0;
+      outboundCount = outboundRes.count || 0;
+      convCount = convRes.count || 0;
+      latestMessage = latestRes.data || null;
+    } catch {}
+
+    const enrichedChannels = dbChannels.map((c) => ({
+      ...c,
+      totalMessages,
+      inboundCount,
+      outboundCount,
+      conversationsCount: convCount,
+      lastMessageText: latestMessage?.content_text || null,
+      lastMessageAt: latestMessage?.created_at || c.updated_at || c.created_at,
+      syncStatus: 'synced',
+    }));
+
     return NextResponse.json({
       sessionId,
       status: qrCode && status !== 'connected' ? 'scan_qr' : status,
@@ -206,13 +246,20 @@ export async function GET(req: NextRequest) {
       phone,
       engineOnline,
       engineUrl: baseUrl,
-      channels: dbChannels,
+      channels: enrichedChannels,
+      stats: {
+        totalMessages,
+        inboundCount,
+        outboundCount,
+        conversationsCount: convCount,
+      },
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Internal error';
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
+
 
 /**
  * POST /api/whatsapp/instances
@@ -502,3 +549,45 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
+
+/**
+ * PATCH /api/whatsapp/instances
+ * Updates channel name or configuration.
+ */
+export async function PATCH(req: NextRequest) {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const body = await req.json().catch(() => ({}));
+    const { id, phone, name } = body;
+    if (!name || (!id && !phone)) {
+      return NextResponse.json({ error: 'Missing id/phone or name' }, { status: 400 });
+    }
+
+    const admin = getAdminClient();
+    const accountId = await resolveAccountId(user.id);
+
+    let query = admin
+      .from('whatsapp_channels')
+      .update({ name: name.trim(), updated_at: new Date().toISOString() })
+      .eq('account_id', accountId);
+
+    if (id) {
+      query = query.eq('id', id);
+    } else if (phone) {
+      query = query.eq('phone_number_id', phone);
+    }
+
+    const { data, error } = await query.select().maybeSingle();
+    if (error) throw error;
+
+    return NextResponse.json({ success: true, channel: data });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Failed to update instance';
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   Smartphone,
   ShieldCheck,
@@ -20,28 +20,25 @@ import {
   Settings,
   AlertCircle,
   Star,
+  Search,
+  CloudDownload,
+  Inbox,
+  Filter,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import { WaAkgConnectModal } from '@/components/settings/wa-akg-connect-modal';
+import { InstanceCard, type ConnectedChannel } from '@/components/channels/instance-card';
+import { InstanceMessagesModal } from '@/components/channels/instance-messages-modal';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import Link from 'next/link';
 
-interface ConnectedChannel {
-  id: string;
-  name: string;
-  phone_number_id: string;
-  provider: string;
-  connection_state: string;
-  created_at?: string;
-  updated_at?: string;
-}
-
 interface WooHubStatus {
-  status: 'connected' | 'disconnected' | 'scan_qr' | 'loading';
+  status: 'connected' | 'disconnected' | 'scan_qr' | 'loading' | 'offline';
   phone?: string | null;
   sessionId?: string;
 }
@@ -54,6 +51,20 @@ export default function ChannelsPage() {
   // WooHub API is always the primary default provider
   const [activeProvider, setActiveProvider] = useState<'wa-akg' | 'meta'>('wa-akg');
   const [connectedLines, setConnectedLines] = useState<ConnectedChannel[]>([]);
+  const [instanceSearch, setInstanceSearch] = useState('');
+
+  // Instance Messages Modal State
+  const [selectedChannelForMessages, setSelectedChannelForMessages] =
+    useState<ConnectedChannel | null>(null);
+  const [showMessagesModal, setShowMessagesModal] = useState(false);
+
+  // Global Message & Traffic Stats
+  const [stats, setStats] = useState({
+    totalMessages: 0,
+    inboundCount: 0,
+    outboundCount: 0,
+    conversationsCount: 0,
+  });
 
   // Meta Status (Secondary / Contingency)
   const [metaStatus, setMetaStatus] = useState<{
@@ -101,20 +112,30 @@ export default function ChannelsPage() {
         }
       }
 
-      // 2. Fetch WooHub live instances and connected channels for messaging
+      // 2. Fetch WooHub live instances and enriched connected channels with message stats
       try {
         const res = await fetch('/api/whatsapp/instances');
         if (res.ok) {
           const data = await res.json();
           setWooHubStatus({
-            status: data.status === 'connected' ? 'connected' : data.status === 'scan_qr' ? 'scan_qr' : 'disconnected',
+            status:
+              data.status === 'connected'
+                ? 'connected'
+                : data.status === 'scan_qr'
+                ? 'scan_qr'
+                : data.status === 'offline'
+                ? 'offline'
+                : 'disconnected',
             phone: data.phone || null,
             sessionId: data.sessionId,
           });
 
           if (Array.isArray(data.channels)) {
-            // Keep messaging channels (WooHub API / WA-AKG)
             setConnectedLines(data.channels);
+          }
+
+          if (data.stats) {
+            setStats(data.stats);
           }
         }
       } catch {
@@ -177,7 +198,7 @@ export default function ChannelsPage() {
       });
       if (res.ok) {
         toast.success(`Instância ${phone} desconectada com sucesso`);
-        loadChannels();
+        await loadChannels();
       } else {
         throw new Error('Falha ao desconectar');
       }
@@ -188,6 +209,49 @@ export default function ChannelsPage() {
     }
   };
 
+  const handleRenameChannel = async (id: string, newName: string) => {
+    const res = await fetch('/api/whatsapp/instances', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, name: newName }),
+    });
+    if (!res.ok) throw new Error('Falha ao renomear');
+    await loadChannels();
+  };
+
+  const handleSyncChannel = async (channel: ConnectedChannel) => {
+    try {
+      const res = await fetch('/api/whatsapp/instances/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'sync',
+          phone: channel.phone_number_id,
+        }),
+      });
+      if (!res.ok) throw new Error('Falha ao sincronizar');
+      const data = await res.json();
+      toast.success(data.message || 'Mensagens sincronizadas com sucesso');
+      await loadChannels();
+    } catch {
+      toast.error('Erro ao sincronizar mensagens da instância');
+    }
+  };
+
+  const handleViewMessages = (channel: ConnectedChannel) => {
+    setSelectedChannelForMessages(channel);
+    setShowMessagesModal(true);
+  };
+
+  const filteredLines = useMemo(() => {
+    if (!instanceSearch.trim()) return connectedLines;
+    const q = instanceSearch.toLowerCase();
+    return connectedLines.filter(
+      (line) =>
+        line.name.toLowerCase().includes(q) || line.phone_number_id.toLowerCase().includes(q)
+    );
+  }, [connectedLines, instanceSearch]);
+
   return (
     <div className="space-y-8 max-w-6xl mx-auto pb-16">
       {/* Page Header */}
@@ -195,17 +259,24 @@ export default function ChannelsPage() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-              Canais de Mensageria & Chat
+              Canais de Mensageria & Instâncias
             </h1>
-            <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 font-mono text-xs">
+            <Badge
+              variant="outline"
+              className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 font-mono text-xs"
+            >
               WooHub API (Principal)
             </Badge>
-            <Badge variant="outline" className="border-blue-500/30 bg-blue-500/10 text-blue-400 font-mono text-xs">
+            <Badge
+              variant="outline"
+              className="border-blue-500/30 bg-blue-500/10 text-blue-400 font-mono text-xs"
+            >
               Meta Oficial (Secundária)
             </Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            Gerencie as conexões de API para envio de mensagens, atendimento no Inbox e automações no CRM.
+            Gerencie as conexões de API, visualize instâncias conectadas em cards profissionais e
+            acompanhe mensagens importadas no CRM.
           </p>
         </div>
 
@@ -232,6 +303,66 @@ export default function ChannelsPage() {
         </div>
       </div>
 
+      {/* Top Overview KPI Metrics Bar */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="p-4 rounded-2xl bg-card border border-border/80 shadow-xs flex items-center justify-between">
+          <div className="space-y-0.5">
+            <span className="text-[11px] font-medium text-muted-foreground">
+              Instâncias Conectadas
+            </span>
+            <div className="text-xl font-bold text-foreground">
+              {connectedLines.length} {connectedLines.length === 1 ? 'linha' : 'linhas'}
+            </div>
+          </div>
+          <div className="size-10 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center">
+            <Smartphone className="size-5" />
+          </div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-card border border-border/80 shadow-xs flex items-center justify-between">
+          <div className="space-y-0.5">
+            <span className="text-[11px] font-medium text-muted-foreground">
+              Mensagens Importadas
+            </span>
+            <div className="text-xl font-bold text-foreground">
+              {stats.totalMessages.toLocaleString('pt-BR')} msgs
+            </div>
+          </div>
+          <div className="size-10 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/20 flex items-center justify-center">
+            <MessageSquare className="size-5" />
+          </div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-card border border-border/80 shadow-xs flex items-center justify-between">
+          <div className="space-y-0.5">
+            <span className="text-[11px] font-medium text-muted-foreground">
+              Conversas Ativas (Inbox)
+            </span>
+            <div className="text-xl font-bold text-foreground">
+              {stats.conversationsCount.toLocaleString('pt-BR')} chats
+            </div>
+          </div>
+          <div className="size-10 rounded-xl bg-purple-500/10 text-purple-400 border border-purple-500/20 flex items-center justify-center">
+            <Inbox className="size-5" />
+          </div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-card border border-border/80 shadow-xs flex items-center justify-between">
+          <div className="space-y-0.5">
+            <span className="text-[11px] font-medium text-muted-foreground">
+              Motor WooHub API
+            </span>
+            <div className="flex items-center gap-1.5 text-sm font-bold text-emerald-400">
+              <span className="size-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span>Online & Pronto</span>
+            </div>
+          </div>
+          <div className="size-10 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center">
+            <Zap className="size-5" />
+          </div>
+        </div>
+      </div>
+
       {/* Default Channel Active Selector Banner */}
       <Card className="border-emerald-500/30 bg-gradient-to-r from-emerald-500/10 via-card to-card">
         <CardContent className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -243,8 +374,10 @@ export default function ChannelsPage() {
               </h3>
             </div>
             <p className="text-xs text-muted-foreground">
-              Define qual tecnologia será usada prioritariamente para despachar mensagens manuais, disparos em massa e fluxos de automação.
-              A <strong className="text-emerald-400">WooHub API</strong> é o canal principal para conexões flexíveis via QR Code / DDD sem taxas por mensagem.
+              Define qual tecnologia será usada prioritariamente para despachar mensagens manuais,
+              disparos em massa e fluxos de automação. A{' '}
+              <strong className="text-emerald-400">WooHub API</strong> é o canal principal para
+              conexões flexíveis via QR Code / DDD sem taxas por mensagem.
             </p>
           </div>
 
@@ -290,49 +423,69 @@ export default function ChannelsPage() {
         </CardContent>
       </Card>
 
-      {/* SECTION 1: WOOHUB API (CANAL PRINCIPAL DE MENSAGERIA & CHAT) */}
+      {/* SECTION 1: WOOHUB API (INSTÂNCIAS CONECTADAS EM CARDS PROFISSIONAIS) */}
       <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
               <MessageSquare className="h-5 w-5 text-emerald-500" />
-              WooHub API — Instâncias de Mensageria & Chat
-              <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[10px] font-bold uppercase tracking-wider">
-                Principal / Padrão
+              Instâncias Conectadas — WooHub API
+              <Badge
+                variant="outline"
+                className="border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[10px] font-bold uppercase tracking-wider"
+              >
+                {connectedLines.length} {connectedLines.length === 1 ? 'Instância' : 'Instâncias'}
               </Badge>
             </h2>
             <p className="text-xs text-muted-foreground">
-              Conexões diretas de WhatsApp via QR Code / DDD (WooHub API) para atendimento simultâneo no Inbox, envio livre de mensagens e automações comerciais sem bloqueios de templates.
+              Linhas ativas de WhatsApp para atendimento simultâneo no Inbox, envio livre de
+              mensagens e visualização do histórico importado.
             </p>
           </div>
 
-          <Button
-            size="sm"
-            onClick={() => setShowWooHubModal(true)}
-            className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 self-start sm:self-auto shadow-sm"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Conectar Nova Instância WooHub
-          </Button>
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            {connectedLines.length > 1 && (
+              <div className="relative w-48 sm:w-56">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3 text-muted-foreground" />
+                <Input
+                  placeholder="Filtrar instâncias..."
+                  value={instanceSearch}
+                  onChange={(e) => setInstanceSearch(e.target.value)}
+                  className="h-8 text-xs pl-7 bg-card"
+                />
+              </div>
+            )}
+
+            <Button
+              size="sm"
+              onClick={() => setShowWooHubModal(true)}
+              className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 shadow-sm"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Conectar Nova Instância
+            </Button>
+          </div>
         </div>
 
         {connectedLines.length === 0 && !wooHubStatus.phone ? (
           <Card className="border-dashed border-2 border-emerald-500/30 bg-muted/20">
-            <CardContent className="p-8 flex flex-col items-center justify-center text-center space-y-3">
-              <div className="h-12 w-12 rounded-full bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
-                <Smartphone className="h-6 w-6" />
+            <CardContent className="p-10 flex flex-col items-center justify-center text-center space-y-4">
+              <div className="h-14 w-14 rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center border border-emerald-500/20">
+                <Smartphone className="h-7 w-7" />
               </div>
-              <div className="space-y-1">
-                <h4 className="text-sm font-semibold text-foreground">
+              <div className="space-y-1.5 max-w-md">
+                <h4 className="text-base font-semibold text-foreground">
                   Nenhuma instância WooHub conectada
                 </h4>
-                <p className="text-xs text-muted-foreground max-w-md">
-                  Conecte sua primeira instância WhatsApp via WooHub API para atendimento simultâneo no Inbox, envio de mensagens e fluxos de automação no CRM.
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Conecte sua primeira instância WhatsApp via WooHub API para sincronizar o histórico
+                  de mensagens, atender clientes em equipe no Inbox e ativar fluxos de automação no
+                  CRM.
                 </p>
               </div>
               <Button
                 onClick={() => setShowWooHubModal(true)}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-2 mt-2 shadow-sm"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-2 mt-2 shadow-md shadow-emerald-600/20 px-5 py-2.5 h-auto font-medium"
               >
                 <QrCode className="h-4 w-4" />
                 Conectar Primeira Instância via QR Code / DDD
@@ -340,65 +493,18 @@ export default function ChannelsPage() {
             </CardContent>
           </Card>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {connectedLines.map((line) => (
-              <Card
-                key={line.id}
-                className="border-border bg-card hover:border-emerald-500/40 transition-all shadow-sm"
-              >
-                <CardHeader className="p-4 pb-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <div className="h-9 w-9 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center shrink-0">
-                        <Smartphone className="h-4 w-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <CardTitle className="text-sm font-bold truncate">
-                          {line.name}
-                        </CardTitle>
-                        <CardDescription className="text-xs font-mono text-emerald-400">
-                          {line.phone_number_id}
-                        </CardDescription>
-                      </div>
-                    </div>
-                    <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[10px] gap-1 shrink-0">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                      Pronto
-                    </Badge>
-                  </div>
-                </CardHeader>
-                <CardContent className="p-4 pt-2 space-y-3 text-xs">
-                  <div className="flex items-center justify-between text-muted-foreground text-[11px] pt-1 border-t border-border/40">
-                    <span>Tecnologia API:</span>
-                    <span className="font-semibold text-emerald-400 uppercase">WOOHUB API</span>
-                  </div>
-                  <div className="flex items-center justify-between text-muted-foreground text-[11px]">
-                    <span>Prioridade:</span>
-                    <span className="font-semibold text-foreground">
-                      Canal Principal da Conta
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-muted-foreground text-[11px]">
-                    <span>Uso Ativo:</span>
-                    <span className="font-semibold text-emerald-400">
-                      Mensageria, Inbox & Automações
-                    </span>
-                  </div>
-
-                  <div className="pt-2 flex justify-end">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleDisconnectLine(line.phone_number_id)}
-                      className="h-8 text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10 gap-1.5"
-                      title="Desconectar esta instância"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Desconectar
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {filteredLines.map((line) => (
+              <InstanceCard
+                key={line.id || line.phone_number_id}
+                channel={line}
+                isDefaultProvider={activeProvider === 'wa-akg'}
+                onViewMessages={handleViewMessages}
+                onSyncMessages={handleSyncChannel}
+                onDisconnect={handleDisconnectLine}
+                onRename={handleRenameChannel}
+                onSetDefault={handleSetDefaultProvider}
+              />
             ))}
           </div>
         )}
@@ -415,12 +521,16 @@ export default function ChannelsPage() {
               <div>
                 <CardTitle className="text-base font-bold flex items-center gap-2">
                   <span>Meta WhatsApp Cloud API (API Oficial)</span>
-                  <Badge variant="outline" className="text-[10px] border-blue-500/30 text-blue-400 bg-blue-500/10 font-mono">
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] border-blue-500/30 text-blue-400 bg-blue-500/10 font-mono"
+                  >
                     Secundária / Contingência
                   </Badge>
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Canal secundário opcional da Meta com suporte a templates aprovados, alta entregabilidade institucional e verificação corporativa.
+                  Canal secundário opcional da Meta com suporte a templates aprovados, alta
+                  entregabilidade institucional e verificação corporativa.
                 </CardDescription>
               </div>
             </div>
@@ -468,7 +578,8 @@ export default function ChannelsPage() {
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-border/40">
             <p className="text-xs text-muted-foreground">
-              A API Oficial da Meta permite gerenciar templates HSM de utilidade, autenticação e marketing.
+              A API Oficial da Meta permite gerenciar templates HSM de utilidade, autenticação e
+              marketing.
             </p>
             <div className="flex items-center gap-2 shrink-0">
               <Link href="/settings?tab=whatsapp">
@@ -482,7 +593,11 @@ export default function ChannelsPage() {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                <Button size="sm" variant="ghost" className="text-xs gap-1.5 text-muted-foreground">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-xs gap-1.5 text-muted-foreground"
+                >
                   <ExternalLink className="size-3.5" />
                   Docs Meta
                 </Button>
@@ -497,6 +612,14 @@ export default function ChannelsPage() {
         open={showWooHubModal}
         onOpenChange={setShowWooHubModal}
         onConnected={() => loadChannels()}
+      />
+
+      {/* Instance Imported Messages Viewer Modal */}
+      <InstanceMessagesModal
+        open={showMessagesModal}
+        onOpenChange={setShowMessagesModal}
+        channel={selectedChannelForMessages}
+        onSyncSuccess={() => loadChannels()}
       />
     </div>
   );

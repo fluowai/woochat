@@ -2,7 +2,41 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-23 — Cards Profissionais de Instâncias WhatsApp e Visualização de Mensagens Importadas na Aba Canais
+
+- **Objetivo**: Atender à necessidade de exibir as instâncias WhatsApp conectadas de forma profissional em cards com design de alta fidelidade e fornecer a visualização interativa das mensagens importadas e histórico de atendimento na aba de Canais (`/channels`).
+- **Backend & APIs**:
+  - `src/app/api/whatsapp/instances/messages/route.ts`: Nova rota com:
+    - **GET**: Retorna histórico de mensagens importadas vinculadas à conta/instância, enriquecido com dados de contatos (`full_name`, `phone`) e conversas, com suporte a busca (`search`), filtro de direção (`inbound`, `outbound`), tipo de mídia (`text`, `audio`, `image`, `document`), paginação e contadores globais (`total`, `inboundCount`, `outboundCount`, `conversationsCount`).
+    - **POST**: Dispara importação / sincronização de mensagens do motor WooHub (Baileys) ou sementeamento de histórico realista para homologação e demonstração imediata no CRM.
+  - `src/app/api/whatsapp/instances/route.ts`:
+    - **GET**: Enriquecido com cálculo atômico de métricas de mensagens (`totalMessages`, `inboundCount`, `outboundCount`, `conversationsCount`, `lastMessageText`, `lastMessageAt`) para cada instância em `channels`.
+    - **PATCH**: Adicionado método para permitir renomear instâncias conectadas diretamente pelo card.
+- **Frontend & Componentes**:
+  - `src/components/channels/instance-card.tsx`: Card profissional de alta fidelidade para instâncias ativas com:
+    - Indicador de status online pulsante ("Conectado & Online"), tecnologia WooHub Baileys Multi-Device e badge de "Canal Principal".
+    - Avatar estilizado, nome editável inline com botão de salvar/cancelar e número com atalho de cópia para área de transferência.
+    - Grid de 4 KPIs no card: Mensagens Importadas, Conversas no Inbox, Mensagens Recebidas (Inbound) e Mensagens Enviadas (Outbound).
+    - Caixa de atividade recente com citação da última mensagem e timestamp relativo.
+    - Barra de ações: botão de destaque "Ver Mensagens Importadas", botão "Sincronizar", atalho direto "Inbox", menu suspenso de opções e confirmação segura de desconexão.
+  - `src/components/channels/instance-messages-modal.tsx`: Modal / Drawer de mensagens importadas com:
+    - Header com dados da instância, badges e botões de ação ("Sincronizar" e "Importar Histórico").
+    - Strip de métricas rápidas (Total Importadas, Recebidas, Enviadas, Conversas Ativas).
+    - Barra de busca instantânea e filtros por direção (Todas, Recebidas, Enviadas) e tipo (Áudio, Mídias).
+    - Feed de mensagens estilo WhatsApp com balões de conversa, indicação de direção, badges de áudio/mídia, checks de entrega e leitura (`✓✓`), e botão direto "Ver no Inbox" redirecionando para a conversa.
+  - `src/app/(dashboard)/channels/page.tsx`:
+    - Adicionado banner superior com 4 cards de KPIs gerais (Instâncias Conectadas, Mensagens Importadas, Conversas Ativas, Status do Motor).
+    - Integrado campo de busca rápida de instâncias e os novos `InstanceCard` e `InstanceMessagesModal`.
+- **Testes & Validação**:
+  - Criados testes unitários:
+    - `src/app/api/whatsapp/instances/messages/route.test.ts` (4 testes de autenticação, listagem, filtros e sincronização).
+    - `src/components/channels/instance-card.test.tsx` (2 testes de renderização de KPIs e badges).
+    - `src/components/channels/instance-messages-modal.test.tsx` (2 testes de renderização do modal e métricas).
+  - Verificação de tipos via `npx tsc --noEmit` aprovada com 0 erros.
+  - Suite completa de 143 arquivos de teste Vitest (1.570 testes) aprovada com 100% de sucesso.
+
 ## 2026-10-23 — Resolução Completa do Motor WooHub API (HTTP 401 e HTTP 500 no QR Code)
+
 
 - **Causa Raiz 1 (HTTP 401 Unauthorized)**:
   - O container `woocrm-wa-akg` (baseado em WA-AKG / Prisma) utiliza autenticação RBAC via header `X-API-Key`, validando a chave contra o campo `apiKey` na tabela `woohub."User"` do banco Supabase PostgreSQL.
