@@ -16,6 +16,7 @@ import {
   HelpCircle,
   UserPlus,
   FileText,
+  Share2,
 } from "lucide-react";
 
 import { useTranslations } from "next-intl";
@@ -408,20 +409,38 @@ function FlowCard({
         </span>
       </div>
 
-      <div className="mt-4 flex items-center justify-end gap-2 border-t border-border pt-3">
-        <Button variant="ghost" size="sm" onClick={onEdit}>
-          <Pencil className="h-3.5 w-3.5" />
-          {t("edit")}
-        </Button>
+      <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3">
         <Button
+          type="button"
           variant="ghost"
           size="sm"
-          onClick={onDelete}
-          className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
+          onClick={() => {
+            const url = `${window.location.origin}/bot/${flow.id}`;
+            navigator.clipboard.writeText(url);
+            toast.success("Link público do funil copiado!");
+          }}
+          className="text-xs gap-1.5 text-primary hover:bg-primary/10 h-8"
+          title="Copiar link público do funil"
         >
-          <Trash2 className="h-3.5 w-3.5" />
-          {t("delete")}
+          <Share2 className="h-3.5 w-3.5" />
+          <span>Link do Bot</span>
         </Button>
+
+        <div className="flex items-center gap-1.5">
+          <Button variant="ghost" size="sm" onClick={onEdit} className="h-8">
+            <Pencil className="h-3.5 w-3.5" />
+            {t("edit")}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onDelete}
+            className="text-red-400 hover:bg-red-500/10 hover:text-red-300 h-8"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            {t("delete")}
+          </Button>
+        </div>
       </div>
     </div>
   );

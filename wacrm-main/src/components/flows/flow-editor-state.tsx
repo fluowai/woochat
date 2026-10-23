@@ -95,7 +95,7 @@ export interface FlowEditorContextValue {
   // Node mutations. addNode returns the generated key so the caller
   // (a NodeCard "Add" button or canvas "+" button) can scroll to /
   // focus / open the new node.
-  addNode: (type: NodeType) => string;
+  addNode: (type: NodeType, position?: { x: number; y: number }) => string;
   updateNode: (key: string, patch: Partial<BuilderNode>) => void;
   updateNodeConfig: (key: string, patch: Record<string, unknown>) => void;
   updateNodePosition: (key: string, x: number, y: number) => void;
@@ -474,7 +474,7 @@ export function FlowEditorProvider({
   );
 
   const addNode = useCallback(
-    (type: NodeType): string => {
+    (type: NodeType, position?: { x: number; y: number }): string => {
       const meta = NODE_META[type];
       const base = slugify(meta.slugSeed, type);
       let createdKey = base;
@@ -485,6 +485,8 @@ export function FlowEditorProvider({
           node_key,
           node_type: type,
           config: defaultConfigFor(type),
+          position_x: position ? Math.round(position.x) : 0,
+          position_y: position ? Math.round(position.y) : 0,
         };
         return {
           ...s,

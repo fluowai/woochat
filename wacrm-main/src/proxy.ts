@@ -38,7 +38,11 @@ const PROTECTED_PATHS = [
 ];
 
 function isLicenseExempt(pathname: string): boolean {
-  return LICENSE_EXEMPT_PATHS.includes(pathname);
+  return (
+    LICENSE_EXEMPT_PATHS.includes(pathname) ||
+    pathname.startsWith('/bot') ||
+    pathname.startsWith('/api/bot')
+  );
 }
 
 export async function proxy(request: NextRequest) {

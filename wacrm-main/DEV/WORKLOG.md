@@ -2,6 +2,44 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-23 — Reengenharia dos Funis: Layout Fidedigno ao Typebot com Drag-and-Drop, Simulador Interativo e Link Público de Compartilhamento (100% White Label)
+
+- **Menu Lateral Retrátil com Drag-and-Drop (`src/components/flows/flow-sidebar.tsx`)**:
+  - Painel lateral expansível e recolhível com blocos categorizados exatamente no padrão Typebot:
+    - **Mensagens (Bubbles)**: Texto (`send_message`), Mídia/Arquivo (`send_media`).
+    - **Entradas (Inputs)**: Resposta em Texto (`collect_input`), Botões de Opção (`send_buttons`), Menu de Lista (`send_list`).
+    - **Lógica & Ações**: Início (`start`), Condição Se/Senão (`condition`), Aplicar Tag (`set_tag`), Transbordo Humano (`handoff`), Encerrar Funil (`end`).
+  - Suporte completo a HTML5 Drag-and-Drop (`dataTransfer.setData('application/woodesk-node-type', type)`), permitindo que o usuário arraste qualquer bloco para soltá-lo em coordenadas exatas do canvas ReactFlow, com suporte a clique direto como fallback.
+- **Canvas & Cards de Nós no Padrão Typebot (`src/components/flows/flow-canvas.tsx`)**:
+  - `FlowNodeCard`: Reestilizado com largura de 280px, cantos arredondados (`rounded-2xl`), cabeçalho temático com ícones específicos e chave identificadora `#node_key`.
+  - Pré-visualizações fiéis dentro de cada cartão:
+    - Balões de mensagem com renderização de texto e quebras de linha.
+    - Pílulas empilhadas para opções de botões (`send_buttons`) e itens de lista (`send_list`), cada uma com conector de saída colorido dedicado na lateral direita.
+    - Bloco de condição com saídas separadas para **Sim (Verdadeiro)** em verde e **Não (Falso)** em vermelho com conectores individuais.
+    - Conectores de entrada e saída com encaixes precisos (`Handle` customizado) e linhas de conexão magnéticas animadas (`smoothstep`).
+- **Modal de Compartilhamento Público do Funil (`src/components/flows/share-modal.tsx`)**:
+  - Gera link público permanente: `${window.location.origin}/bot/${flow.id}`.
+  - Abas especializadas:
+    - **Link Direto**: URL completa, botão de copiar com feedback sonoro/visual e botão "Abrir no Navegador" em nova aba.
+    - **QR Code**: Geração dinâmica de QR Code para escaneamento móvel com botão de download da imagem PNG.
+    - **Incorporar (Embed)**: Snippet de `<iframe>` pronto para inserção em sites, landing pages ou blogs com cópia em 1 clique.
+- **Rota Web Pública & Engine de Chat para Visitantes (`src/app/bot/[id]/page.tsx` & `src/components/flows/bot-web-chat.tsx`)**:
+  - Página standalone pública e responsiva (`/bot/[id]`), sem exigir login de usuário.
+  - Motor de conversação interativo que percorre os nós do funil:
+    - Indicador de digitação suave ("digitando...").
+    - Renderização sequencial de mensagens de texto e mídia.
+    - Inputs dinâmicos (campo de texto, botões clicáveis, menus de opções).
+    - Suporte a transbordo humano, finalização de funil e botão de reiniciar conversa.
+  - **100% White Label**: Totalmente estilizado com a identidade visual WooChat (cores, balões e tipografia), sem nenhuma menção à palavra "Typebot".
+- **API Pública & Isenção de Autenticação no Proxy**:
+  - `src/app/api/bot/[id]/route.ts`: Endpoint público para leitura segura da estrutura do fluxo via `supabaseAdmin()`.
+  - `src/proxy.ts`: Adicionadas rotas `/bot` e `/api/bot` em `isLicenseExempt` para permitir acesso direto de leads e clientes sem autenticação.
+- **Simulador de Teste ao Vivo no Editor (`src/components/flows/test-chat-drawer.tsx` & `header.tsx`)**:
+  - Botão "Testar" adicionado ao cabeçalho do editor de fluxo.
+  - Gaveta lateral flutuante que abre diretamente sobre o canvas, executando o funil em tempo real com o estado atual do builder.
+- **Ações Rápidas na Listagem de Funis (`src/app/(dashboard)/flows/page.tsx`)**:
+  - Botão de "Link do Bot" (`Share2`) incorporado a cada card da lista de funis, permitindo copiar a URL pública instantaneamente.
+
 ## 2026-10-22 — Separação Arquitetural: Canais (Meta Oficial + Evolution API) e Ligações (Discador + Gestão de Chips WooCalls Baileys)
 
 - **Aba Conexões / Canais (`src/app/(dashboard)/channels/page.tsx`) — Foco Exclusivo em Mensageria & Chat**:

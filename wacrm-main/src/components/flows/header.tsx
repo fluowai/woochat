@@ -32,6 +32,7 @@ import {
   PauseCircle,
   PlayCircle,
   Save,
+  Share2,
   Trash2,
   Workflow,
 } from "lucide-react";
@@ -43,7 +44,12 @@ import {
   type BuilderState,
 } from "./flow-editor-state";
 
-export function EditorHeader() {
+interface EditorHeaderProps {
+  onOpenTestChat?: () => void;
+  onOpenShare?: () => void;
+}
+
+export function EditorHeader({ onOpenTestChat, onOpenShare }: EditorHeaderProps = {}) {
   const router = useRouter();
   const t = useTranslations("Flows.header");
   const {
@@ -97,6 +103,34 @@ export function EditorHeader() {
 
         {/* ---- right: runs · delete · activate · save ---- */}
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          {onOpenTestChat && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onOpenTestChat}
+              className="gap-1.5 border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10 text-xs shadow-xs"
+              title="Testar funil em tempo real (Chat Interativo)"
+            >
+              <PlayCircle className="h-3.5 w-3.5" />
+              <span>Testar</span>
+            </Button>
+          )}
+
+          {onOpenShare && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onOpenShare}
+              className="gap-1.5 border-primary/40 text-primary hover:bg-primary/10 text-xs shadow-xs"
+              title="Compartilhar link público do funil"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+              <span>Compartilhar</span>
+            </Button>
+          )}
+
           <Button
             variant="ghost"
             size="sm"
