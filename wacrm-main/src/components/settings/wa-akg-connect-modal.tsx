@@ -192,10 +192,10 @@ export function WaAkgConnectModal({
             <WootechLogo variant="horizontal" size="sm" showTagline={false} />
           </div>
           <DialogTitle className="text-xl font-bold text-foreground">
-            Conectar Linha WhatsApp (WooHub API)
+            Conectar Instância WhatsApp (WooHub API)
           </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
-            Conecte o número de WhatsApp que efetuará chamadas de voz e envios automáticos.
+            Conecte sua instância WhatsApp via QR Code ou DDD para atendimento no Inbox, mensagens e automações no CRM.
           </DialogDescription>
         </DialogHeader>
 
@@ -206,33 +206,34 @@ export function WaAkgConnectModal({
                 <CheckCircle2 className="h-10 w-10" />
               </div>
               <div className="space-y-1">
-                <h4 className="text-lg font-semibold text-foreground">Linha Conectada!</h4>
+                <h4 className="text-lg font-semibold text-foreground">Instância Conectada com Sucesso!</h4>
                 <p className="text-sm text-muted-foreground font-mono">
-                  {phone ? `Número ativo: ${phone}` : "Sua linha está pronta para uso."}
+                  {phone ? `Número ativo: ${phone}` : "Sua instância está pronta para uso."}
                 </p>
                 <div className="inline-flex items-center gap-1.5 text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full mt-2">
                   <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                  Disponível para Discadora e Disparos
+                  Disponível para Mensageria, Inbox e Automações
                 </div>
               </div>
 
               <div className="flex items-center gap-2 mt-4 w-full">
                 <Button
-                  variant="outline"
                   onClick={() => onOpenChange(false)}
-                  className="flex-1 text-xs"
+                  className="flex-1 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
                 >
-                  Fechar
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Concluir & Atualizar Canais
                 </Button>
                 <Button
+                  variant="outline"
                   onClick={() => {
                     onOpenChange(false);
                     router.push("/calls");
                   }}
-                  className="flex-1 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                  className="text-xs gap-1.5"
                 >
                   <PhoneCall className="h-3.5 w-3.5" />
-                  Ir para Discadora
+                  Ver Ligações
                 </Button>
               </div>
             </div>
@@ -242,15 +243,10 @@ export function WaAkgConnectModal({
                 <AlertCircle className="h-6 w-6" />
               </div>
               <div className="space-y-1">
-                <h4 className="text-sm font-semibold text-foreground">Motor WhatsApp Offline</h4>
+                <h4 className="text-sm font-semibold text-foreground">Motor WooHub Offline</h4>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  {errorMessage || "Não foi possível conectar ao motor WooHub (WA-AKG)."}
+                  {errorMessage || "Não foi possível conectar ao motor WooHub API. O serviço pode estar inicializando no servidor."}
                 </p>
-                {engineUrl && (
-                  <p className="text-[11px] font-mono text-muted-foreground/80 bg-muted/50 rounded px-2 py-1 mt-2">
-                    Host: {engineUrl}
-                  </p>
-                )}
               </div>
               <div className="flex items-center gap-2 mt-2 w-full">
                 <Button

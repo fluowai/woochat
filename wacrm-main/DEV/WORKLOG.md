@@ -2,6 +2,24 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-23 — Correção de Roteamento Traefik (/calls 404) & Padronização WooHub API como Provedor Principal de Mensageria
+
+- **Resolução do Erro 404 na Rota `/calls` e Pré-busca de Navegação RSC**:
+  - `docker-compose.portainer.yml` e `src/components/platform/licenses-stacks-panel.tsx`:
+    - **Causa Raiz Identificada**: A regra do Traefik `Host(woochat.wootech.com.br) && PathPrefix(/calls)` interceptava **todas** as requisições HTTP iniciadas por `/calls` (incluindo a página React `/calls` e as pré-buscas em lote do Next.js `/calls?_rsc=...` feitas a partir dos menus laterais de qualquer tela) e as direcionava para o contêiner `woocrm-wacalls:8080` (daemon WebRTC em Go). Como o motor Go não conhece rotas de página Next.js, respondia invariavelmente com `404 Not Found`.
+    - **Solução Aplicada**: Restringida a regra do Traefik para capturar estritamente o endpoint de sinalização WebSocket e chamadas de voz: `PathPrefix('/calls/ws') || PathPrefix('/wacalls')`.
+    - **Resultado**: Todas as requisições de página (`/calls`, `/calls?_rsc=...`) agora chegam com sucesso ao contêiner Next.js (`woocrm-app:3000`), extinguindo os erros 404 nos consoles e permitindo a navegação suave entre todos os menus.
+- **Padronização Oficial: WooHub API (WA-AKG) como Provedor Principal e Meta Oficial como Secundária**:
+  - `src/app/(dashboard)/channels/page.tsx`:
+    - Removida qualquer menção a "Evolution API" ou "EA". O motor de WhatsApp não oficial baseado no projeto [WA-AKG (mrifqidaffaaditya/WA-AKG)](https://github.com/mrifqidaffaaditya/WA-AKG) agora é oficialmente referenciado em 100% da plataforma como **WooHub API**.
+    - **WooHub API como Canal Principal (Padrão)**:
+      - Alçado à primeira posição prioritária no seletor da conta (`activeProvider: 'wa-akg'`).
+      - Destaque em verde esmeralda com selo **Principal / Padrão**, com foco em envios flexíveis via QR Code / DDD sem tarifas por mensagem ou aprovação prévia de templates.
+    - **Meta WhatsApp Cloud API como Canal Secundário (Contingência)**:
+      - Posicionado como segunda opção opcional (`provider: 'meta'`), rotulado como **Secundária / Contingência** para templates institucionais HSM aprovados pela Meta.
+  - `src/components/settings/wa-akg-connect-modal.tsx`:
+    - Textos e títulos ajustados para refletir a conexão de instâncias via **WooHub API**, com botão de conclusão direta para atualização imediata dos canais de atendimento e mensageria.
+
 ## 2026-10-23 — Reengenharia dos Funis: Layout Fidedigno ao Typebot com Drag-and-Drop, Simulador Interativo e Link Público de Compartilhamento (100% White Label)
 
 - **Menu Lateral Retrátil com Drag-and-Drop (`src/components/flows/flow-sidebar.tsx`)**:

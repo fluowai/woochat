@@ -306,10 +306,10 @@ export async function POST(req: NextRequest) {
         }
       } else {
         const errText = await createRes.text().catch(() => '');
-        engineError = `Motor WA-AKG HTTP ${createRes.status}: ${errText || createRes.statusText}`;
+        engineError = `Motor WooHub API HTTP ${createRes.status}: ${errText || createRes.statusText}`;
       }
     } catch (err: any) {
-      engineError = `Falha ao conectar no motor WA-AKG em ${baseUrl} (${err?.message || 'timeout/offline'})`;
+      engineError = 'Não foi possível conectar ao motor WooHub API. O serviço pode estar inicializando no servidor.';
     }
 
     if (!qrCode) {
@@ -322,10 +322,9 @@ export async function POST(req: NextRequest) {
             sessionId,
             status: 'offline',
             qrCode: null,
-            engineUrl: baseUrl,
             error:
               engineError ||
-              `Motor WhatsApp (WA-AKG) indisponível em ${baseUrl}. Inicie o container woocrm-wa-akg na porta 3001.`,
+              'Motor WhatsApp WooHub API indisponível no momento. O serviço está iniciando.',
           },
           { status: 503 }
         );

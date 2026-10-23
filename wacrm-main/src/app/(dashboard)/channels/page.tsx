@@ -19,6 +19,7 @@ import {
   MessageSquare,
   Settings,
   AlertCircle,
+  Star,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -50,17 +51,18 @@ export default function ChannelsPage() {
   const [loading, setLoading] = useState(true);
   const [savingProvider, setSavingProvider] = useState(false);
   const [showWooHubModal, setShowWooHubModal] = useState(false);
-  const [activeProvider, setActiveProvider] = useState<'meta' | 'wa-akg'>('meta');
+  // WooHub API is always the primary default provider
+  const [activeProvider, setActiveProvider] = useState<'wa-akg' | 'meta'>('wa-akg');
   const [connectedLines, setConnectedLines] = useState<ConnectedChannel[]>([]);
 
-  // Meta Status
+  // Meta Status (Secondary / Contingency)
   const [metaStatus, setMetaStatus] = useState<{
     configured: boolean;
     phone?: string;
     wabaId?: string;
   }>({ configured: false });
 
-  // Evolution API (WooHub / WA-AKG) Status
+  // WooHub Status (Primary WhatsApp Engine - WA-AKG Baileys)
   const [wooHubStatus, setWooHubStatus] = useState<WooHubStatus>({
     status: 'disconnected',
   });
@@ -79,7 +81,7 @@ export default function ChannelsPage() {
         setActiveProvider('wa-akg');
       } else {
         const supabase = createClient();
-        // 1. Fetch WhatsApp Config (Meta Official)
+        // 1. Fetch WhatsApp Config
         const { data: config } = await supabase
           .from('whatsapp_config')
           .select('*')
@@ -92,11 +94,14 @@ export default function ChannelsPage() {
             phone: config.phone_number_id ? `ID: ${config.phone_number_id}` : undefined,
             wabaId: config.waba_id || undefined,
           });
-          setActiveProvider(config.provider === 'wa-akg' ? 'wa-akg' : 'meta');
+          // WooHub (wa-akg) is primary by default unless explicitly configured as meta
+          setActiveProvider(config.provider === 'meta' ? 'meta' : 'wa-akg');
+        } else {
+          setActiveProvider('wa-akg');
         }
       }
 
-      // 2. Fetch Evolution API live instances and connected channels for messaging
+      // 2. Fetch WooHub live instances and connected channels for messaging
       try {
         const res = await fetch('/api/whatsapp/instances');
         if (res.ok) {
@@ -108,7 +113,7 @@ export default function ChannelsPage() {
           });
 
           if (Array.isArray(data.channels)) {
-            // Keep messaging channels (Evolution API / WA-AKG / WooHub)
+            // Keep messaging channels (WooHub API / WA-AKG)
             setConnectedLines(data.channels);
           }
         }
@@ -126,7 +131,7 @@ export default function ChannelsPage() {
     loadChannels();
   }, [loadChannels]);
 
-  const handleSetDefaultProvider = async (provider: 'meta' | 'wa-akg') => {
+  const handleSetDefaultProvider = async (provider: 'wa-akg' | 'meta') => {
     if (!accountId || !canEditSettings) return;
     try {
       setSavingProvider(true);
@@ -138,8 +143,8 @@ export default function ChannelsPage() {
         setActiveProvider(provider);
         toast.success(
           provider === 'wa-akg'
-            ? 'Evolution API definida como canal padrão de envio'
-            : 'Meta Cloud API definida como canal padrão de envio'
+            ? 'WooHub API definida como canal principal de envio'
+            : 'Meta Cloud API definida como canal secundário de envio'
         );
         return;
       }
@@ -154,11 +159,11 @@ export default function ChannelsPage() {
       setActiveProvider(provider);
       toast.success(
         provider === 'wa-akg'
-          ? 'Evolution API definida como canal padrão de envio'
-          : 'Meta Cloud API definida como canal padrão de envio'
+          ? 'WooHub API definida como canal principal de envio'
+          : 'Meta Cloud API definida como canal secundário de envio'
       );
     } catch {
-      toast.error('Erro ao atualizar o provedor padrão');
+      toast.error('Erro ao atualizar o canal de envio');
     } finally {
       setSavingProvider(false);
     }
@@ -177,7 +182,7 @@ export default function ChannelsPage() {
         throw new Error('Falha ao desconectar');
       }
     } catch {
-      toast.error('Erro ao desconectar instância de mensageria');
+      toast.error('Erro ao desconectar instância WooHub');
     } finally {
       setLoading(false);
     }
@@ -188,12 +193,15 @@ export default function ChannelsPage() {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border/60 pb-5">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
               Canais de Mensageria & Chat
             </h1>
-            <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-400 font-mono text-xs">
-              Meta Oficial & Evolution API
+            <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 font-mono text-xs">
+              WooHub API (Principal)
+            </Badge>
+            <Badge variant="outline" className="border-blue-500/30 bg-blue-500/10 text-blue-400 font-mono text-xs">
+              Meta Oficial (Secundária)
             </Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -219,38 +227,29 @@ export default function ChannelsPage() {
             className="gap-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-600/20"
           >
             <Plus className="h-4 w-4" />
-            Conectar Instância Evolution API
+            Conectar Instância WooHub API
           </Button>
         </div>
       </div>
 
       {/* Default Channel Active Selector Banner */}
-      <Card className="border-primary/30 bg-gradient-to-r from-primary/5 via-card to-card">
+      <Card className="border-emerald-500/30 bg-gradient-to-r from-emerald-500/10 via-card to-card">
         <CardContent className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-primary" />
+              <Sparkles className="h-4 w-4 text-emerald-500" />
               <h3 className="font-semibold text-foreground text-sm sm:text-base">
                 Provedor de Mensagens Ativo da Conta
               </h3>
             </div>
             <p className="text-xs text-muted-foreground">
               Define qual tecnologia será usada prioritariamente para despachar mensagens manuais, disparos em massa e fluxos de automação.
+              A <strong className="text-emerald-400">WooHub API</strong> é o canal principal para conexões flexíveis via QR Code / DDD sem taxas por mensagem.
             </p>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <Button
-              type="button"
-              size="sm"
-              variant={activeProvider === 'meta' ? 'default' : 'outline'}
-              onClick={() => handleSetDefaultProvider('meta')}
-              disabled={savingProvider || !canEditSettings}
-              className="gap-2 text-xs"
-            >
-              {activeProvider === 'meta' && <Check className="h-3.5 w-3.5" />}
-              Meta Oficial (Cloud API)
-            </Button>
+            {/* Primary: WooHub API */}
             <Button
               type="button"
               size="sm"
@@ -259,19 +258,154 @@ export default function ChannelsPage() {
               disabled={savingProvider || !canEditSettings}
               className={`gap-2 text-xs ${
                 activeProvider === 'wa-akg'
-                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                  : 'border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10'
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
+                  : 'border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10'
               }`}
             >
-              {activeProvider === 'wa-akg' && <Check className="h-3.5 w-3.5" />}
-              Evolution API (Conexão API)
+              {activeProvider === 'wa-akg' ? (
+                <Check className="h-3.5 w-3.5" />
+              ) : (
+                <Star className="h-3.5 w-3.5 text-emerald-400" />
+              )}
+              WooHub API (Principal / Padrão)
+            </Button>
+
+            {/* Secondary: Meta Official */}
+            <Button
+              type="button"
+              size="sm"
+              variant={activeProvider === 'meta' ? 'default' : 'outline'}
+              onClick={() => handleSetDefaultProvider('meta')}
+              disabled={savingProvider || !canEditSettings}
+              className={`gap-2 text-xs ${
+                activeProvider === 'meta'
+                  ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-sm'
+                  : 'border-blue-500/30 text-blue-400 hover:bg-blue-500/10'
+              }`}
+            >
+              {activeProvider === 'meta' && <Check className="h-3.5 w-3.5" />}
+              Meta Oficial (Secundária)
             </Button>
           </div>
         </CardContent>
       </Card>
 
-      {/* SECTION 1: META WHATSAPP CLOUD API (API OFICIAL) */}
-      <Card className="border-border bg-card shadow-sm">
+      {/* SECTION 1: WOOHUB API (CANAL PRINCIPAL DE MENSAGERIA & CHAT) */}
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
+              <MessageSquare className="h-5 w-5 text-emerald-500" />
+              WooHub API — Instâncias de Mensageria & Chat
+              <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[10px] font-bold uppercase tracking-wider">
+                Principal / Padrão
+              </Badge>
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Conexões diretas de WhatsApp via QR Code / DDD (WooHub API) para atendimento simultâneo no Inbox, envio livre de mensagens e automações comerciais sem bloqueios de templates.
+            </p>
+          </div>
+
+          <Button
+            size="sm"
+            onClick={() => setShowWooHubModal(true)}
+            className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 self-start sm:self-auto shadow-sm"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Conectar Nova Instância WooHub
+          </Button>
+        </div>
+
+        {connectedLines.length === 0 && !wooHubStatus.phone ? (
+          <Card className="border-dashed border-2 border-emerald-500/30 bg-muted/20">
+            <CardContent className="p-8 flex flex-col items-center justify-center text-center space-y-3">
+              <div className="h-12 w-12 rounded-full bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+                <Smartphone className="h-6 w-6" />
+              </div>
+              <div className="space-y-1">
+                <h4 className="text-sm font-semibold text-foreground">
+                  Nenhuma instância WooHub conectada
+                </h4>
+                <p className="text-xs text-muted-foreground max-w-md">
+                  Conecte sua primeira instância WhatsApp via WooHub API para atendimento simultâneo no Inbox, envio de mensagens e fluxos de automação no CRM.
+                </p>
+              </div>
+              <Button
+                onClick={() => setShowWooHubModal(true)}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-2 mt-2 shadow-sm"
+              >
+                <QrCode className="h-4 w-4" />
+                Conectar Primeira Instância via QR Code / DDD
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {connectedLines.map((line) => (
+              <Card
+                key={line.id}
+                className="border-border bg-card hover:border-emerald-500/40 transition-all shadow-sm"
+              >
+                <CardHeader className="p-4 pb-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <div className="h-9 w-9 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center shrink-0">
+                        <Smartphone className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <CardTitle className="text-sm font-bold truncate">
+                          {line.name}
+                        </CardTitle>
+                        <CardDescription className="text-xs font-mono text-emerald-400">
+                          {line.phone_number_id}
+                        </CardDescription>
+                      </div>
+                    </div>
+                    <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[10px] gap-1 shrink-0">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                      Pronto
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="p-4 pt-2 space-y-3 text-xs">
+                  <div className="flex items-center justify-between text-muted-foreground text-[11px] pt-1 border-t border-border/40">
+                    <span>Tecnologia API:</span>
+                    <span className="font-semibold text-emerald-400 uppercase">WOOHUB API</span>
+                  </div>
+                  <div className="flex items-center justify-between text-muted-foreground text-[11px]">
+                    <span>Prioridade:</span>
+                    <span className="font-semibold text-foreground">
+                      Canal Principal da Conta
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-muted-foreground text-[11px]">
+                    <span>Uso Ativo:</span>
+                    <span className="font-semibold text-emerald-400">
+                      Mensageria, Inbox & Automações
+                    </span>
+                  </div>
+
+                  <div className="pt-2 flex justify-end">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleDisconnectLine(line.phone_number_id)}
+                      className="h-8 text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10 gap-1.5"
+                      title="Desconectar esta instância"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Desconectar
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* SECTION 2: META WHATSAPP CLOUD API (API OFICIAL - SECUNDÁRIA) */}
+      <Card className="border-border bg-card shadow-sm opacity-95">
         <CardHeader className="pb-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -282,11 +416,11 @@ export default function ChannelsPage() {
                 <CardTitle className="text-base font-bold flex items-center gap-2">
                   <span>Meta WhatsApp Cloud API (API Oficial)</span>
                   <Badge variant="outline" className="text-[10px] border-blue-500/30 text-blue-400 bg-blue-500/10 font-mono">
-                    WhatsApp Business Platform
+                    Secundária / Contingência
                   </Badge>
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Integração oficial da Meta com suporte a templates aprovados, alta entregabilidade e verificação corporativa.
+                  Canal secundário opcional da Meta com suporte a templates aprovados, alta entregabilidade institucional e verificação corporativa.
                 </CardDescription>
               </div>
             </div>
@@ -303,7 +437,7 @@ export default function ChannelsPage() {
               ) : (
                 <span className="flex items-center gap-1.5 text-xs font-medium text-amber-400 bg-amber-950/40 border border-amber-500/30 px-3 py-1 rounded-full">
                   <AlertCircle className="size-3.5" />
-                  <span>Configuração Pendente</span>
+                  <span>Configuração Opcional</span>
                 </span>
               )}
             </div>
@@ -358,112 +492,7 @@ export default function ChannelsPage() {
         </CardContent>
       </Card>
 
-      {/* SECTION 2: EVOLUTION API / EA (CONEXÃO DIRETA PARA MENSAGERIA & CHAT) */}
-      <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
-              <MessageSquare className="h-5 w-5 text-emerald-500" />
-              Evolution API (EA) — Instâncias de Mensageria & Chat
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Instâncias conectadas via Evolution API para envio e recebimento de mensagens e chat no CRM.
-            </p>
-          </div>
-
-          <Button
-            size="sm"
-            onClick={() => setShowWooHubModal(true)}
-            className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 self-start sm:self-auto shadow-sm"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Conectar Nova Instância API
-          </Button>
-        </div>
-
-        {connectedLines.length === 0 && !wooHubStatus.phone ? (
-          <Card className="border-dashed border-2 border-border/80 bg-muted/20">
-            <CardContent className="p-8 flex flex-col items-center justify-center text-center space-y-3">
-              <div className="h-12 w-12 rounded-full bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
-                <Smartphone className="h-6 w-6" />
-              </div>
-              <div className="space-y-1">
-                <h4 className="text-sm font-semibold text-foreground">
-                  Nenhuma instância Evolution API conectada
-                </h4>
-                <p className="text-xs text-muted-foreground max-w-md">
-                  Conecte uma instância via Evolution API para atendimento simultâneo no Inbox, envio de mensagens e automações comerciais.
-                </p>
-              </div>
-              <Button
-                onClick={() => setShowWooHubModal(true)}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-2 mt-2"
-              >
-                <QrCode className="h-4 w-4" />
-                Conectar Primeira Instância via QR Code / DDD
-              </Button>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {connectedLines.map((line) => (
-              <Card
-                key={line.id}
-                className="border-border bg-card hover:border-emerald-500/40 transition-all shadow-sm"
-              >
-                <CardHeader className="p-4 pb-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <div className="h-9 w-9 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center shrink-0">
-                        <Smartphone className="h-4 w-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <CardTitle className="text-sm font-bold truncate">
-                          {line.name}
-                        </CardTitle>
-                        <CardDescription className="text-xs font-mono text-emerald-400">
-                          {line.phone_number_id}
-                        </CardDescription>
-                      </div>
-                    </div>
-                    <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[10px] gap-1 shrink-0">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                      Pronto
-                    </Badge>
-                  </div>
-                </CardHeader>
-                <CardContent className="p-4 pt-2 space-y-3 text-xs">
-                  <div className="flex items-center justify-between text-muted-foreground text-[11px] pt-1 border-t border-border/40">
-                    <span>Tecnologia API:</span>
-                    <span className="font-semibold text-foreground uppercase">{line.provider || 'EVOLUTION API'}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-muted-foreground text-[11px]">
-                    <span>Canal de Uso:</span>
-                    <span className="font-semibold text-emerald-400">
-                      Mensageria, Inbox & Automações
-                    </span>
-                  </div>
-
-                  <div className="pt-2 flex justify-end">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleDisconnectLine(line.phone_number_id)}
-                      className="h-8 text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10 gap-1.5"
-                      title="Desconectar esta instância"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Desconectar
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Evolution API / WooHub Connect Modal (Mensageria) */}
+      {/* WooHub Connect Modal (Mensageria) */}
       <WaAkgConnectModal
         open={showWooHubModal}
         onOpenChange={setShowWooHubModal}

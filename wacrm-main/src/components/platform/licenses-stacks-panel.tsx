@@ -261,7 +261,7 @@ services:
       labels:
         - "traefik.enable=true"
         - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.wacalls.rule=Host(\`${host}\`) && PathPrefix(\`/calls\`)"
+        - "traefik.http.routers.wacalls.rule=Host(\`${host}\`) && (PathPrefix(\`/calls/ws\`) || PathPrefix(\`/wacalls\`))"
         - "traefik.http.routers.wacalls.entrypoints=websecure"
         - "traefik.http.routers.wacalls.tls=true"
         - "traefik.http.routers.wacalls.tls.certresolver=letsencrypt"

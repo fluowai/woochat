@@ -44,7 +44,7 @@ graph TD
     subgraph "Swarm Overlay Network (woo-network)"
         Traefik -->|Host: woochat.wootech.com.br| App[woocrm-app: Next.js 16 :3000]
         Traefik -->|PathPrefix: /wa-api| WAHUB[woocrm-wa-akg: WooHub Baileys :3001]
-        Traefik -->|PathPrefix: /calls| WACALLS[woocrm-wacalls: WooCalls Go WebRTC :8080]
+        Traefik -->|PathPrefix: /calls/ws| WACALLS[woocrm-wacalls: WooCalls Go WebRTC :8080]
         Traefik -->|Host: builder.woocrm.wootech.com.br| FBuilder[typebot-builder: WooFunnel Builder :3000]
         Traefik -->|Host: bot.woocrm.wootech.com.br| FViewer[typebot-viewer: WooFunnel Viewer :3000]
         Traefik -->|Host: hub.wootech.com.br| HUB[woocrm-hub: Docker Registry v2 :5000]
