@@ -1,17 +1,20 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { Loader2, AlertCircle, Bot } from 'lucide-react';
 import { BotWebChat } from '@/components/flows/bot-web-chat';
 import { Button } from '@/components/ui/button';
 
 export default function PublicBotPage() {
   const params = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [flow, setFlow] = useState<any>(null);
   const [nodes, setNodes] = useState<any[]>([]);
+
+  const viewParam = searchParams.get('view') as 'whatsapp' | 'clean' | null;
 
   const loadBot = async () => {
     if (!params.id) return;
@@ -38,13 +41,13 @@ export default function PublicBotPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
+      <div className="min-h-screen bg-[#0b141a] flex flex-col items-center justify-center p-4">
         <div className="flex flex-col items-center gap-3">
-          <div className="size-12 rounded-2xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center animate-pulse">
+          <div className="size-12 rounded-2xl bg-[#00a884]/15 text-[#00a884] border border-[#00a884]/30 flex items-center justify-center animate-pulse">
             <Bot className="size-6" />
           </div>
-          <div className="flex items-center gap-2 text-xs text-muted-foreground font-medium">
-            <Loader2 className="size-4 animate-spin text-primary" />
+          <div className="flex items-center gap-2 text-xs text-[#8696a0] font-medium">
+            <Loader2 className="size-4 animate-spin text-[#00a884]" />
             <span>Iniciando atendimento...</span>
           </div>
         </div>
@@ -54,21 +57,21 @@ export default function PublicBotPage() {
 
   if (error || !flow) {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
-        <div className="max-w-md w-full p-6 rounded-2xl border border-border bg-card text-center space-y-4 shadow-xl">
+      <div className="min-h-screen bg-[#0b141a] flex flex-col items-center justify-center p-4">
+        <div className="max-w-md w-full p-6 rounded-2xl border border-[#2a3942] bg-[#202c33] text-center space-y-4 shadow-xl">
           <div className="size-12 rounded-full bg-destructive/10 text-destructive flex items-center justify-center mx-auto">
             <AlertCircle className="size-6" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-foreground">Chat Indisponível</h2>
-            <p className="text-xs text-muted-foreground mt-1">
+            <h2 className="text-base font-bold text-[#e9edef]">Chat Indisponível</h2>
+            <p className="text-xs text-[#8696a0] mt-1">
               {error || 'Não foi possível carregar a conversa com o assistente.'}
             </p>
           </div>
           <Button
             size="sm"
             onClick={loadBot}
-            className="text-xs bg-primary hover:bg-primary/90 text-primary-foreground"
+            className="text-xs bg-[#00a884] hover:bg-[#008f72] text-white"
           >
             Tentar Novamente
           </Button>
@@ -77,13 +80,18 @@ export default function PublicBotPage() {
     );
   }
 
+  const initialMode = viewParam || flow.trigger_config?.view_mode || 'whatsapp';
+
   return (
-    <div className="min-h-screen h-screen bg-radial from-muted/30 via-background to-background flex flex-col items-center justify-center sm:p-4 md:p-6 overflow-hidden">
-      <div className="w-full h-full sm:max-w-md sm:h-[90vh] sm:rounded-2xl overflow-hidden shadow-2xl flex flex-col border border-border/80 bg-card">
+    <div className="min-h-screen h-screen bg-[#111b21] flex flex-col items-center justify-center p-0 sm:p-3 md:p-6 overflow-hidden">
+      {/* Desktop expansive container: takes full viewport on mobile, and a spacious max-w-6xl on desktop */}
+      <div className="w-full h-full sm:max-w-5xl md:max-w-6xl lg:max-w-7xl sm:h-[95vh] sm:rounded-2xl overflow-hidden shadow-2xl flex flex-col border border-[#2a3942]/60 bg-[#202c33]">
         <BotWebChat
+          flowId={flow.id}
           flowName={flow.name}
           nodes={nodes}
           entryNodeId={flow.entry_node_id}
+          initialViewMode={initialMode}
           isEmbedded={true}
         />
       </div>
