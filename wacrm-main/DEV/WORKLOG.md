@@ -2,6 +2,35 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-22 — Separação Arquitetural: Canais (Meta Oficial + Evolution API) e Ligações (Discador + Gestão de Chips WooCalls Baileys)
+
+- **Aba Conexões / Canais (`src/app/(dashboard)/channels/page.tsx`) — Foco Exclusivo em Mensageria & Chat**:
+  - Removido completamente qualquer elemento de telefonia, VoIP, WebRTC ou locação WooCalls desta tela.
+  - Foco total e simplificado em APIs de Mensageria:
+    - **Seletor de Provedor Padrão de Envio**: Alternância entre **Meta Oficial (Cloud API)** e **Evolution API (Conexão Direta)** para envios manuais, broadcasts e automações.
+    - **Card Meta WhatsApp Cloud API (API Oficial)**: Status de configuração (Configurada & Pronta vs Pendente), WABA ID, Phone Number ID e atalhos diretos para gerenciamento de credenciais em `/settings?tab=whatsapp`.
+    - **Seção Evolution API (EA) / Instâncias de Chat**: Gerenciamento de instâncias conectadas para atendimento multicanal no Inbox e disparos, com conexão via QR Code / DDD (`WaAkgConnectModal`) e opção de desconexão.
+- **Aba Ligações (`src/app/(dashboard)/calls/page.tsx`) — Central de Telefonia & Gestão de Chips Baileys**:
+  - Criação de navegação em sub-abas dedicadas:
+    - **Sub-aba 1: Discador & Chamadas**:
+      - Seletor de Caller ID (linha de saída das ligações) conectado diretamente aos chips de voz disponíveis.
+      - Alerta visual caso nenhum chip esteja conectado, com redirecionamento em 1 clique para a aba de chips.
+      - Teclado numérico virtual interativo (0-9, *, #, apagar dígito, iniciar chamada).
+      - Integração com `WaCallsManager` (VoIP WebRTC softphone).
+      - Contatos rápidos com discagem em 1 clique e histórico de chamadas recentes com botão de retorno.
+    - **Sub-aba 2: Chips & Linhas de Ligação (WooCalls Baileys)**:
+      - Card de status do motor WooCalls daemon na porta `:8080` (WebRTC + Baileys).
+      - Botão de ação principal: `+ Conectar Novo Chip para Ligação` (abre `WooCallsConnectModal` com QR Code Baileys e número direto).
+      - Grade com todos os chips de telefonia conectados, destacando o `Caller ID Principal` e as `Linhas Adicionais`.
+      - Ações por chip: "Definir como Caller ID Principal", "Usar no Discador" e "Desconectar Linha".
+      - Card educativo de boas práticas de telefonia WhatsApp (aquecimento de chip e cancelamento de eco).
+- **Backend de Telefonia & Linhas (`src/app/api/woocalls/session/route.ts`)**:
+  - `GET`: Atualizado para listar todos os chips dedicados a voz (`callingChips`) via consulta ao banco (`provider.eq.woocalls,is_voice_allocated.eq.true`), retornando o estado e linha principal alocada.
+  - `DELETE`: Suporte a parâmetros `channelId` e `phone` para desconexão individual de chips de telefonia, além do desvínculo global.
+- **Validação e Integridade**:
+  - Tipagem TypeScript: 0 erros (`tsc --noEmit`).
+  - Suíte de Testes Automatizados: 140 arquivos e 1.562 testes aprovados com 100% de sucesso.
+
 ## 2026-10-22 — Novo Layout de Login WooChat, Identidade Visual Oficial e Páginas de Erro Personalizadas
 
 - **Nova Identidade Visual Oficial WooChat em Todo o Sistema**:

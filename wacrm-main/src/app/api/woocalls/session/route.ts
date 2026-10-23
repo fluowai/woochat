@@ -105,20 +105,24 @@ export async function GET(req: NextRequest) {
     let phone: string | null = null;
     let qrCode: string | null = null;
 
-    // 1. Fetch allocated voice line from database
+    // 1. Fetch allocated voice line and all voice chips from database
     let allocatedChannel: any = null;
+    let callingChips: any[] = [];
     try {
       const { data } = await admin
         .from('whatsapp_channels')
         .select('*')
         .eq('account_id', accountId)
-        .eq('is_voice_allocated', true)
-        .maybeSingle();
-      if (data) {
-        allocatedChannel = data;
-        phone = data.phone_number_id;
-        if (data.connection_state === 'connected') {
-          status = 'connected';
+        .or('provider.eq.woocalls,is_voice_allocated.eq.true')
+        .order('created_at', { ascending: false });
+      if (data && data.length > 0) {
+        callingChips = data;
+        allocatedChannel = data.find((c: any) => c.is_voice_allocated) || data[0] || null;
+        if (allocatedChannel) {
+          phone = allocatedChannel.phone_number_id;
+          if (allocatedChannel.connection_state === 'connected') {
+            status = 'connected';
+          }
         }
       }
     } catch {}
@@ -203,6 +207,7 @@ export async function GET(req: NextRequest) {
       phone,
       qrCode,
       allocatedChannel,
+      callingChips,
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Internal error';
@@ -368,6 +373,10 @@ export async function DELETE(req: NextRequest) {
     const baseUrl = getWooCallsBaseUrl();
     const apiKey = getWooCallsApiKey();
 
+    const { searchParams } = new URL(req.url);
+    const channelId = searchParams.get('channelId') || searchParams.get('id');
+    const phoneParam = searchParams.get('phone');
+
     // 1. Notify WooCalls daemon to disconnect device / session
     try {
       await fetch(`${baseUrl}/api/session`, {
@@ -379,15 +388,37 @@ export async function DELETE(req: NextRequest) {
       }).catch(() => null);
     } catch {}
 
-    // 2. Unset allocation in database
-    await admin
-      .from('whatsapp_channels')
-      .update({
-        is_voice_allocated: false,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('account_id', accountId)
-      .eq('is_voice_allocated', true);
+    // 2. Unset allocation or disconnect specific channel in database
+    if (channelId) {
+      await admin
+        .from('whatsapp_channels')
+        .update({
+          is_voice_allocated: false,
+          connection_state: 'disconnected',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('account_id', accountId)
+        .eq('id', channelId);
+    } else if (phoneParam) {
+      await admin
+        .from('whatsapp_channels')
+        .update({
+          is_voice_allocated: false,
+          connection_state: 'disconnected',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('account_id', accountId)
+        .eq('phone_number_id', phoneParam);
+    } else {
+      await admin
+        .from('whatsapp_channels')
+        .update({
+          is_voice_allocated: false,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('account_id', accountId)
+        .eq('is_voice_allocated', true);
+    }
 
     return NextResponse.json({
       success: true,
