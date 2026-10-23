@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
-import { LogOut, Menu, PhoneCall, Settings as SettingsIcon, User } from "lucide-react";
+import { LogOut, Menu, PanelLeft, PhoneCall, Settings as SettingsIcon, User } from "lucide-react";
 import {
   Avatar,
   AvatarFallback,
@@ -36,6 +36,8 @@ const pageTitles: Record<string, string> = {
   "/calls": "calls",
   "/channels": "channels",
   "/automations": "automations",
+  "/flows": "flows",
+  "/agents": "aiAgents",
   "/settings": "settings",
 };
 
@@ -51,11 +53,19 @@ interface HeaderProps {
   /** Wired to the shell's drawer state. Used only on mobile — the
    *  hamburger button is hidden on lg+. */
   onOpenSidebar?: () => void;
+  /** Whether the desktop sidebar is currently collapsed */
+  isSidebarCollapsed?: boolean;
+  /** Callback to toggle desktop sidebar collapse */
+  onToggleSidebarCollapse?: () => void;
 }
 
 import { useTranslations } from "next-intl";
 
-export function Header({ onOpenSidebar }: HeaderProps) {
+export function Header({
+  onOpenSidebar,
+  isSidebarCollapsed = false,
+  onToggleSidebarCollapse,
+}: HeaderProps) {
   const t = useTranslations("Header");
   const pathname = usePathname();
   const { profile, signOut } = useAuth();
@@ -78,6 +88,20 @@ export function Header({ onOpenSidebar }: HeaderProps) {
         >
           <Menu className="h-5 w-5" />
         </button>
+
+        {/* Desktop accordion sidebar collapse/expand toggle */}
+        {onToggleSidebarCollapse && (
+          <button
+            type="button"
+            onClick={onToggleSidebarCollapse}
+            aria-label={isSidebarCollapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
+            title={isSidebarCollapsed ? "Expandir menu lateral (estilo sanfona)" : "Recolher menu lateral (estilo sanfona)"}
+            className="hidden h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-all hover:bg-muted hover:text-foreground active:scale-95 lg:flex"
+          >
+            <PanelLeft className={`h-4 w-4 transition-transform ${isSidebarCollapsed ? "rotate-180 text-primary" : ""}`} />
+          </button>
+        )}
+
         <h1 className="truncate text-base font-semibold text-foreground sm:text-lg">
           {t(titleKey as string)}
         </h1>

@@ -56,6 +56,8 @@
     "roleAgent": "Agente",
     "roleViewer": "Visualizador",
     "closeMenu": "Fechar menu",
+    "collapseMenu": "Recolher menu lateral",
+    "expandMenu": "Expandir menu lateral",
     "defaultUser": "Usuário",
     "defaultAvatar": "Avatar",
     "menuProfile": "Perfil",

@@ -86,7 +86,7 @@ function FlowEditorInner({ initialFlow }: { initialFlow: FlowRow }) {
 
       {/* ---- mode row: view toggle + quick share + node-type legend ---- */}
       {!isMobile && (
-        <div className="flex items-center gap-3 px-6 py-2.5">
+        <div className="flex items-center gap-3 px-4 sm:px-5 py-2">
           <div
             role="group"
             aria-label={t("editorView")}
@@ -158,7 +158,7 @@ function FlowEditorInner({ initialFlow }: { initialFlow: FlowRow }) {
       )}
 
       {/* ---- stage: the active view, owning its own overflow ---- */}
-      <div className="relative mx-6 min-h-0 flex-1 overflow-hidden rounded-2xl border border-border bg-card-2 shadow-sm">
+      <div className="relative mx-3 sm:mx-4 min-h-0 flex-1 overflow-hidden rounded-xl border border-border bg-card-2 shadow-sm">
         {effectiveView === "canvas" ? (
           <FlowCanvas />
         ) : (
@@ -169,7 +169,7 @@ function FlowEditorInner({ initialFlow }: { initialFlow: FlowRow }) {
       </div>
 
       {/* ---- validation / activate-readiness bar ---- */}
-      <div className="px-6 pb-4 pt-2.5">
+      <div className="px-3 sm:px-4 pb-3 pt-2">
         <ValidationPanel />
       </div>
 

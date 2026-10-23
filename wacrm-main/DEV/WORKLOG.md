@@ -2,6 +2,19 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-23 — Menu Lateral Estilo Sanfona (Accordion Collapsible) no Construtor de Funis
+
+- **Menu Lateral Estilo Sanfona (`src/components/layout/sidebar.tsx` & `src/app/(dashboard)/dashboard-shell.tsx`)**:
+  - **Recolhimento Automático no Construtor de Funis**: Ao entrar na rota de edição visual de qualquer funil (`/flows/[id]`), o menu lateral principal da plataforma fecha suavemente estilo sanfona (`collapsed: true`), reduzindo a largura de 240px (`w-60`) para um trilho compacto de 68px (`w-[68px]`).
+  - **Transição Suave Sanfona (CSS Accordion)**: Animação fluida via `transition-[width] duration-300 ease-in-out` mantendo a interface extremamente responsiva e expansiva para arrastar e soltar os nós e blocos no canvas sem aperto lateral.
+  - **Botão Flutuante Sanfona na Borda Direita**: Adicionado botão circular flutuante na linha divisória da sidebar desktop (`absolute -right-3 top-16`) com ícones `ChevronLeft` e `ChevronRight` permitindo que o usuário expanda ou recolha o menu a qualquer momento com um único clique.
+  - **Modo Trilho Compacto Inteligente**: Quando recolhido, a sidebar exibe o ícone oficial compacto do WooChat (`WootechLogo variant="mark"`), ícones centralizados com tooltips de navegação acessíveis (`title="..."`), badges/pontos de notificações e mensagens não lidas sobrepostos aos ícones, e avatar compacto de perfil.
+  - **Botão de Alternância no Cabeçalho Superior (`src/components/layout/header.tsx`)**: Botão `PanelLeft` no topo para alternar a sidebar sanfona diretamente do cabeçalho em desktop.
+  - **Eliminação de Margens Externas no Construtor de Funis (`dashboard-shell.tsx` & `flow-editor-shell.tsx`)**: No modo edição de funis, o contêiner `<main>` adota `p-0 overflow-hidden` e margens horizontais compactas, eliminando barras de rolagem duplicadas e permitindo que o canvas ocupe 100% da amplitude horizontal e vertical da tela.
+  - **Barra de Blocos Sanfona no Canvas (`src/components/flows/flow-sidebar.tsx`)**: Transição fluida sanfona também no painel interno "Blocos de Construção" entre `w-64` e `w-14`.
+  - **I18n Completo**: Chaves `collapseMenu` e `expandMenu` adicionadas aos arquivos `messages/pt.json`, `en.json`, `es.json` e `ko.json`.
+  - **Qualidade e Validação**: Validação completa com `npx tsc --noEmit` (0 erros de tipagem) e suite completa Vitest (140 arquivos de teste, 1.562 testes passando).
+
 ## 2026-10-23 — Funil Público em Tela Toda com Template Fidedigno ao WhatsApp Web, Seletor de Funil do Pipeline e Moeda Oficial em Reais (BRL)
 
 - **Acesso Público ao Funil em Tela Toda com Template Idêntico ao WhatsApp Web (`src/app/bot/[id]/page.tsx` & `src/components/flows/bot-web-chat.tsx`)**:

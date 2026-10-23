@@ -35,6 +35,8 @@ import {
   Workflow,
   X,
   Zap,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import type { AccountRole } from "@/lib/auth/roles";
 
@@ -99,17 +101,27 @@ interface NavItem {
   beta?: boolean;
 }
 
-
-
 interface SidebarProps {
   /** Controlled on mobile by the Header's hamburger button. Ignored on lg+. */
   open?: boolean;
   onClose?: () => void;
+  /**
+   * When true, the desktop sidebar collapses accordion-style to a compact
+   * 68px rail, maximizing screen real estate for wide views like the flow builder.
+   */
+  collapsed?: boolean;
+  /** Callback triggered when user clicks the accordion fold/expand button. */
+  onToggleCollapse?: () => void;
 }
 
 import { useTranslations } from "next-intl";
 
-export function Sidebar({ open = false, onClose }: SidebarProps) {
+export function Sidebar({
+  open = false,
+  onClose,
+  collapsed = false,
+  onToggleCollapse,
+}: SidebarProps) {
   const t = useTranslations("Sidebar");
   const pathname = usePathname();
   const {
@@ -255,16 +267,49 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
           "fixed inset-y-0 left-0 z-40 flex h-full w-64 flex-col border-r border-border bg-card",
           "transition-transform duration-200 ease-out will-change-transform",
           open ? "translate-x-0" : "-translate-x-full",
-          // Desktop: static, always visible — reset all the mobile framing.
-          "lg:static lg:z-0 lg:w-60 lg:translate-x-0 lg:transition-none",
+          // Desktop: smooth accordion collapse/expand transition ("estilo sanfona")
+          "lg:static lg:z-30 lg:translate-x-0 lg:transition-[width] lg:duration-300 lg:ease-in-out relative group/sidebar",
+          collapsed ? "lg:w-[68px]" : "lg:w-60",
         )}
         aria-label={t("primaryNav")}
       >
+        {/* Accordion floating toggle button on desktop right border */}
+        {onToggleCollapse && (
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label={collapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
+            title={collapsed ? "Expandir menu lateral (estilo sanfona)" : "Recolher menu lateral (estilo sanfona)"}
+            className="hidden lg:flex absolute -right-3 top-16 z-50 h-6 w-6 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-md transition-all duration-200 hover:bg-primary hover:text-primary-foreground hover:scale-110 active:scale-95 focus:outline-none focus:ring-2 focus:ring-primary/40"
+          >
+            {collapsed ? (
+              <ChevronRight className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronLeft className="h-3.5 w-3.5" />
+            )}
+          </button>
+        )}
+
         {/* Logo row. On mobile we put a close button here; on desktop the
             close button is hidden since the sidebar is always-visible. */}
-        <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
-          <Link href={landingRoute} className="flex items-center gap-2 hover:opacity-90 transition-opacity">
-            <WootechLogo variant="horizontal" size="sm" showTagline={false} />
+        <div
+          className={cn(
+            "flex h-14 shrink-0 items-center border-b border-border transition-all duration-300",
+            collapsed ? "justify-center px-2" : "justify-between gap-2 px-4"
+          )}
+        >
+          <Link
+            href={landingRoute}
+            className="flex items-center gap-2 hover:opacity-90 transition-opacity"
+            title={collapsed ? "WooChat" : undefined}
+          >
+            {collapsed ? (
+              <div className="size-8 flex items-center justify-center">
+                <WootechLogo variant="mark" size="sm" showTagline={false} />
+              </div>
+            ) : (
+              <WootechLogo variant="horizontal" size="sm" showTagline={false} />
+            )}
           </Link>
           <button
             type="button"
@@ -278,74 +323,110 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
 
         {/* Context Switcher for Super Admin / Mega Admin */}
         {(isSuperAdmin || isMegaAdmin) && (
-          <div className="px-3 pt-3 pb-1">
-            <div className="flex items-center justify-between rounded-lg border border-border/80 bg-muted/40 p-1 text-xs">
-              {isMegaAdmin && (
-                <div className="flex w-full items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => switchContext("platform")}
-                    className={cn(
-                      "flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 font-medium transition-all",
-                      effectiveContext === "platform"
-                        ? "bg-primary text-primary-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    <Globe className="size-3.5" />
-                    <span>{t("platformMode")}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => switchContext("company")}
-                    className={cn(
-                      "flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 font-medium transition-all",
+          <div className={cn("transition-all duration-300", collapsed ? "p-1.5" : "px-3 pt-3 pb-1")}>
+            {collapsed ? (
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={() =>
+                    switchContext(
                       effectiveContext === "company"
-                        ? "bg-primary text-primary-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    <Building2 className="size-3.5" />
-                    <span>{t("companyMode")}</span>
-                  </button>
-                </div>
-              )}
-              {!isMegaAdmin && isSuperAdmin && (
-                <div className="flex w-full items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => switchContext("reseller")}
-                    className={cn(
-                      "flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 font-medium transition-all",
-                      effectiveContext === "reseller"
-                        ? "bg-primary text-primary-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    <Building2 className="size-3.5" />
-                    <span>{t("resellerMode")}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => switchContext("company")}
-                    className={cn(
-                      "flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 font-medium transition-all",
-                      effectiveContext === "company"
-                        ? "bg-primary text-primary-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    <ShieldCheck className="size-3.5" />
-                    <span>{t("companyMode")}</span>
-                  </button>
-                </div>
-              )}
-            </div>
+                        ? isMegaAdmin
+                          ? "platform"
+                          : "reseller"
+                        : "company"
+                    )
+                  }
+                  title={
+                    effectiveContext === "company"
+                      ? t("companyMode")
+                      : isMegaAdmin
+                      ? t("platformMode")
+                      : t("resellerMode")
+                  }
+                  className="flex size-9 items-center justify-center rounded-lg border border-border/80 bg-muted/40 text-muted-foreground hover:text-foreground hover:border-primary/40 transition-all"
+                >
+                  {effectiveContext === "company" ? (
+                    <Building2 className="size-4 text-primary" />
+                  ) : (
+                    <Globe className="size-4 text-primary" />
+                  )}
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between rounded-lg border border-border/80 bg-muted/40 p-1 text-xs">
+                {isMegaAdmin && (
+                  <div className="flex w-full items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => switchContext("platform")}
+                      className={cn(
+                        "flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 font-medium transition-all",
+                        effectiveContext === "platform"
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      <Globe className="size-3.5" />
+                      <span>{t("platformMode")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => switchContext("company")}
+                      className={cn(
+                        "flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 font-medium transition-all",
+                        effectiveContext === "company"
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      <Building2 className="size-3.5" />
+                      <span>{t("companyMode")}</span>
+                    </button>
+                  </div>
+                )}
+                {!isMegaAdmin && isSuperAdmin && (
+                  <div className="flex w-full items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => switchContext("reseller")}
+                      className={cn(
+                        "flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 font-medium transition-all",
+                        effectiveContext === "reseller"
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      <Building2 className="size-3.5" />
+                      <span>{t("resellerMode")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => switchContext("company")}
+                      className={cn(
+                        "flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 font-medium transition-all",
+                        effectiveContext === "company"
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      <ShieldCheck className="size-3.5" />
+                      <span>{t("companyMode")}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
         {/* Main navigation */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4">
+        <nav
+          className={cn(
+            "flex-1 overflow-y-auto py-4 overflow-x-hidden transition-all duration-300",
+            collapsed ? "px-2" : "px-3"
+          )}
+        >
           <ul className="flex flex-col gap-1">
             {visibleNavItems.map((item) => {
               const isRootPlatform = item.href === "/platform";
@@ -367,21 +448,27 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
               const showNotificationBadge =
                 item.href === "/notifications" && unreadNotifications > 0;
 
+              const label = t(item.labelKey as string);
+
               return (
                 <li key={item.href}>
                   <Link
                     href={item.href}
+                    title={collapsed ? label : undefined}
                     className={cn(
                       // Taller on mobile so fingers can hit the row reliably (≥44px).
-                      "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors lg:py-2",
+                      "group relative flex items-center rounded-lg text-sm font-medium transition-all duration-200 lg:py-2",
+                      collapsed
+                        ? "justify-center p-2.5"
+                        : "gap-3 px-3 py-2.5",
                       isActive
-                        ? "bg-primary/10 text-primary"
+                        ? "bg-primary/10 text-primary font-semibold shadow-2xs"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground",
                     )}
                   >
-                    <item.icon className="h-4 w-4" />
-                    <span className="flex-1">{t(item.labelKey as string)}</span>
-                    {item.beta && (
+                    <item.icon className="h-4 w-4 shrink-0 transition-transform group-hover:scale-110" />
+                    {!collapsed && <span className="flex-1 truncate">{label}</span>}
+                    {!collapsed && item.beta && (
                       <span
                         aria-label={t("beta")}
                         className="rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-300"
@@ -392,7 +479,10 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                     {showUnreadDot && (
                       <span
                         aria-label={t("unreadConversations", { count: totalUnread })}
-                        className="relative flex h-2 w-2"
+                        className={cn(
+                          "flex h-2 w-2",
+                          collapsed ? "absolute top-1.5 right-1.5" : "relative"
+                        )}
                       >
                         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
                         <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
@@ -401,7 +491,12 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                     {showNotificationBadge && (
                       <span
                         aria-label={t("unreadNotifications", { count: unreadNotifications })}
-                        className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground"
+                        className={cn(
+                          "flex items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground",
+                          collapsed
+                            ? "absolute -top-1 -right-1 h-4 min-w-4 px-1 text-[9px] shadow-sm"
+                            : "h-5 min-w-5 px-1 text-[10px]"
+                        )}
                       >
                         {unreadNotifications > 9 ? "9+" : unreadNotifications}
                       </span>
@@ -414,23 +509,30 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
 
           {visibleBottomItems.length > 0 && (
             <>
-              <div className="my-4 border-t border-border" />
+              <div className="my-3 border-t border-border" />
               <ul className="flex flex-col gap-1">
                 {visibleBottomItems.map((item) => {
                   const isActive = pathname.startsWith(item.href);
+                  const label = t(item.labelKey as string);
                   return (
                     <li key={item.href}>
                       <Link
                         href={item.href}
+                        title={collapsed ? label : undefined}
                         className={cn(
-                          "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors lg:py-2",
+                          "group relative flex items-center rounded-lg text-sm font-medium transition-all duration-200 lg:py-2",
+                          collapsed
+                            ? "justify-center p-2.5"
+                            : "gap-3 px-3 py-2.5",
                           isActive
-                            ? "bg-primary/10 text-primary"
+                            ? "bg-primary/10 text-primary font-semibold shadow-2xs"
                             : "text-muted-foreground hover:bg-muted hover:text-foreground",
                         )}
                       >
-                        <item.icon className="h-4 w-4" />
-                        {t(item.labelKey as string)}
+                        <item.icon className="h-4 w-4 shrink-0 transition-transform group-hover:scale-110" />
+                        {!collapsed && (
+                          <span className="flex-1 truncate">{label}</span>
+                        )}
                       </Link>
                     </li>
                   );
@@ -441,14 +543,14 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         </nav>
 
         {/* User section */}
-        <div className="shrink-0 border-t border-border p-3">
+        <div className={cn("shrink-0 border-t border-border transition-all duration-300", collapsed ? "p-2" : "p-3")}>
           {/* Account name display — surfaced only when the account
               name differs from the user's own name (see
               `showAccountStrip`). For a default solo account the two
               match, so we hide it to avoid duplicating the user name
               below; for renamed or shared accounts it tells the user
               which account they're acting in. */}
-          {showAccountStrip && account?.name ? (
+          {!collapsed && showAccountStrip && account?.name ? (
             <div className="mb-2 flex items-center gap-2 px-3 text-xs text-muted-foreground">
               <UsersRound className="size-3.5 shrink-0" />
               {/* `title=` exposes the full name on hover when it
@@ -478,7 +580,13 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
             </div>
           ) : null}
           <DropdownMenu>
-            <DropdownMenuTrigger className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-muted/60 focus:bg-muted/60 focus:outline-none data-popup-open:bg-muted/60">
+            <DropdownMenuTrigger
+              className={cn(
+                "flex w-full items-center rounded-lg transition-colors hover:bg-muted/60 focus:bg-muted/60 focus:outline-none data-popup-open:bg-muted/60",
+                collapsed ? "justify-center p-1.5" : "gap-3 px-3 py-2 text-left"
+              )}
+              title={collapsed ? (profile?.full_name ?? t("defaultUser")) : undefined}
+            >
               <Avatar className="size-8 shrink-0">
                 {profile?.avatar_url ? (
                   <AvatarImage
@@ -492,19 +600,21 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                     "U"}
                 </AvatarFallback>
               </Avatar>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-foreground">
-                  {profile?.full_name ?? t("defaultUser")}
-                </p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {profile?.email ?? ""}
-                </p>
-              </div>
+              {!collapsed && (
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-foreground">
+                    {profile?.full_name ?? t("defaultUser")}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {profile?.email ?? ""}
+                  </p>
+                </div>
+              )}
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="end"
-              side="top"
-              sideOffset={6}
+              side={collapsed ? "right" : "top"}
+              sideOffset={8}
               className="min-w-56 bg-popover text-popover-foreground ring-border"
             >
               <DropdownMenuItem

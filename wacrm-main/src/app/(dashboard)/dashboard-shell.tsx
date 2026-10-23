@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { Sidebar } from "@/components/layout/sidebar";
@@ -10,6 +10,7 @@ import { AccountAccessAlert } from "@/components/layout/account-access-alert";
 import { PresenceHeartbeat } from "@/components/presence/presence-heartbeat";
 import { BrowserNotificationsListener } from "@/components/notifications/browser-notifications-listener";
 import { SoftphoneDrawer } from "@/components/calls/softphone-drawer";
+import { cn } from "@/lib/utils";
 
 // Auth-gated dashboard shell. Extracted from the layout so the layout
 // itself can stay a server component and export metadata (noindex) —
@@ -18,12 +19,32 @@ import { SoftphoneDrawer } from "@/components/calls/softphone-drawer";
 function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
   const t = useTranslations("DashboardShell");
 
-  // Sidebar drawer state — only used on mobile. On lg+ the sidebar is
-  // always visible and this stays at `false` (ignored by the component).
+  // Detect whether we are editing a specific funnel/flow
+  const isFlowEditor = pathname.startsWith("/flows/") && pathname !== "/flows";
+
+  // Sidebar drawer state — only used on mobile.
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
+
+  // Desktop accordion collapse state ("estilo sanfona").
+  // Automatically collapsed on the flow builder so the canvas is wide and spacious,
+  // allowing easy dragging and dropping of funnels and nodes!
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(isFlowEditor);
+
+  useEffect(() => {
+    if (isFlowEditor) {
+      setSidebarCollapsed(true);
+    } else {
+      setSidebarCollapsed(false);
+    }
+  }, [isFlowEditor]);
+
+  const toggleSidebarCollapse = useCallback(() => {
+    setSidebarCollapsed((prev) => !prev);
+  }, []);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -54,11 +75,27 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
       <BrowserNotificationsListener />
       {/* Wootech Voice WebRTC softphone drawer */}
       <SoftphoneDrawer />
-      <Sidebar open={sidebarOpen} onClose={closeSidebar} />
+      <Sidebar
+        open={sidebarOpen}
+        onClose={closeSidebar}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={toggleSidebarCollapse}
+      />
       <div className="flex flex-1 flex-col overflow-hidden">
-        <Header onOpenSidebar={() => setSidebarOpen(true)} />
-        {/* Thinner horizontal padding on mobile so cards have room to breathe. */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <Header
+          onOpenSidebar={() => setSidebarOpen(true)}
+          isSidebarCollapsed={sidebarCollapsed}
+          onToggleSidebarCollapse={toggleSidebarCollapse}
+        />
+        {/* Thinner horizontal padding on mobile; full width/height when inside the flow editor */}
+        <main
+          className={cn(
+            "flex-1",
+            isFlowEditor
+              ? "p-0 overflow-hidden flex flex-col"
+              : "overflow-y-auto p-4 sm:p-6"
+          )}
+        >
           {/* Above every page: writes are being rejected and here's why.
               Renders nothing unless the account/role failed to resolve. */}
           <AccountAccessAlert />
