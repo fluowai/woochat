@@ -2,6 +2,18 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-23 — Resolução de Autenticação WooHub API (HTTP 401 / 503 no QR Code)
+
+- **Causa Raiz Identificada**:
+  - O container `woocrm-wa-akg` (baseado em WA-AKG / Prisma) utiliza autenticação RBAC via header `X-API-Key`, validando a chave contra o campo `apiKey` na tabela `woohub."User"` do banco Supabase PostgreSQL.
+  - No `docker-compose.portainer.yml`, a variável de ambiente `- API_KEY=wootech-akg-secret-key-123` é passada para o container, porém o motor não lê chaves da variável de ambiente para validação de requisições — ele faz a consulta via Prisma diretamente na tabela `woohub."User"`.
+  - Ao inspecionar o banco de dados PostgreSQL (`schema=woohub`), constatamos que o usuário `admin@wootech.com.br` (`SUPERADMIN`) estava com `apiKey = null`. Por isso, qualquer requisição de criação de sessão ou geração de QR code enviada pelo `woocrm-app` com `X-API-Key: wootech-akg-secret-key-123` era rejeitada com `HTTP 401: {"status":false,"message":"Unauthorized","error":"Unauthorized"}`.
+- **Correção Aplicada**:
+  - Atualizado o registro do Super Admin na tabela `woohub."User"` via query atômica:
+    `UPDATE woohub."User" SET "apiKey" = 'wootech-akg-secret-key-123', "updatedAt" = NOW() WHERE email = 'admin@wootech.com.br' OR role = 'SUPERADMIN';`
+  - Criada a migração idempotente `supabase/migrations/063_woohub_apikey_seed.sql` para garantir a persistência contínua dessa chave nas migrações de banco.
+  - Resultado: As chamadas internas para `http://woocrm-wa-akg:3001/api/sessions` e `/api/sessions/[sessionId]/qr` autenticam com sucesso imediato.
+
 ## 2026-10-23 — Menu Lateral Estilo Sanfona (Accordion Collapsible) no Construtor de Funis
 
 - **Menu Lateral Estilo Sanfona (`src/components/layout/sidebar.tsx` & `src/app/(dashboard)/dashboard-shell.tsx`)**:
