@@ -282,7 +282,7 @@ export default function CompanyAdminPage() {
                   <CardTitle className="text-base">Central de Canais WhatsApp</CardTitle>
                 </div>
                 <CardDescription>
-                  WABA Meta Cloud API oficial e Conexão Direta QR Code (WA-AKG).
+                  WABA Meta Cloud API oficial e Conexão Direta QR Code (WooHub API).
                 </CardDescription>
               </CardHeader>
               <CardContent>

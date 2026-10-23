@@ -17,8 +17,8 @@ Formato: `[data] o quê · por quê · arquivos`.
       - Destaque em verde esmeralda com selo **Principal / Padrão**, com foco em envios flexíveis via QR Code / DDD sem tarifas por mensagem ou aprovação prévia de templates.
     - **Meta WhatsApp Cloud API como Canal Secundário (Contingência)**:
       - Posicionado como segunda opção opcional (`provider: 'meta'`), rotulado como **Secundária / Contingência** para templates institucionais HSM aprovados pela Meta.
-  - `src/components/settings/wa-akg-connect-modal.tsx`:
-    - Textos e títulos ajustados para refletir a conexão de instâncias via **WooHub API**, com botão de conclusão direta para atualização imediata dos canais de atendimento e mensageria.
+  - `src/components/settings/wa-akg-connect-modal.tsx` & `src/app/api/whatsapp/instances/route.ts`:
+    - Removida 100% qualquer exibição da biblioteca técnica `WA-AKG` ou URLs de host interno nos popups, telas de erro e respostas da API, padronizando a mensagem de forma amigável e 100% White Label: **WooHub API**.
 
 ## 2026-10-23 — Reengenharia dos Funis: Layout Fidedigno ao Typebot com Drag-and-Drop, Simulador Interativo e Link Público de Compartilhamento (100% White Label)
 

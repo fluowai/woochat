@@ -232,7 +232,7 @@ export default function PlatformAdminPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-foreground">{metrics.totalChannels}</div>
-            <p className="text-xs text-muted-foreground mt-1">Instâncias WA-AKG & Meta Cloud</p>
+            <p className="text-xs text-muted-foreground mt-1">Instâncias WooHub & Meta Cloud</p>
           </CardContent>
         </Card>
       </div>
@@ -281,8 +281,8 @@ export default function PlatformAdminPage() {
                 <Radio className="h-3.5 w-3.5 text-emerald-500" />
                 <span>WhatsApp Engine</span>
               </div>
-              <p className="text-sm font-bold text-foreground">WA-AKG :3001</p>
-              <p className="text-[11px] text-muted-foreground">Baileys QR Code Scannable</p>
+              <p className="text-sm font-bold text-foreground">WooHub API :3001</p>
+              <p className="text-[11px] text-muted-foreground">Conexão WhatsApp QR Code</p>
             </div>
 
             <div className="rounded-lg border border-border/60 bg-muted/30 p-3 space-y-1">
