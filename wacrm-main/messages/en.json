@@ -2169,7 +2169,7 @@
       "headerValueStored": "stored value — type a new one to replace it"
     }
   },
-  "SignupPage": {
+"SignupPage": {
     "passwordsMismatch": "Passwords do not match",
     "passwordTooShort": "Password must be at least 6 characters",
     "checkEmailTitle": "Check your email",
@@ -2190,7 +2190,8 @@
     "creating": "Creating account...",
     "submit": "Create account",
     "haveAccount": "Already have an account?",
-    "signIn": "Sign in"
+    "signIn": "Sign in",
+    "genericError": "Something went wrong. Please try again."
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "Check your email",
@@ -2201,7 +2202,8 @@
     "emailLabel": "Email",
     "emailPlaceholder": "you@example.com",
     "sending": "Sending...",
-    "sendLink": "Send reset link"
+    "sendLink": "Send reset link",
+    "genericError": "Something went wrong. Please try again."
   },
   "ResetPasswordPage": {
     "title": "Choose a new password",
@@ -2220,8 +2222,30 @@
     "requestNewLink": "Request a new link",
     "backToSignIn": "Back to sign in",
     "successTitle": "Password updated",
-    "successDesc": "You’re signed in with your new password.",
-    "continueToDashboard": "Continue to dashboard"
+    "successDesc": "You're signed in with your new password.",
+    "continueToDashboard": "Continue to dashboard",
+    "errors": {
+      "missingParams": "Missing token or email in the link.",
+      "generic": "This link could not be used to reset your password.",
+      "network": "Network error. Please try again."
+    }
+  },
+  "VerifyEmailPage": {
+    "loading": "Verifying your email...",
+    "success": {
+      "title": "Email verified!",
+      "desc": "Your email address has been confirmed. You can now sign in to your account.",
+      "cta": "Sign in"
+    },
+    "error": {
+      "title": "Verification failed",
+      "desc": "This verification link is invalid, expired, or has already been used.",
+      "cta": "Sign up again",
+      "backToLogin": "Back to sign in",
+      "missingParams": "Missing token or email in the link.",
+      "generic": "This link could not be used to verify your email.",
+      "network": "Network error. Please try again."
+    }
   },
   "JoinPage": {
     "fail": {

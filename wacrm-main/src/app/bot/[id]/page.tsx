@@ -1,12 +1,29 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Loader2, AlertCircle, Bot } from 'lucide-react';
 import { BotWebChat } from '@/components/flows/bot-web-chat';
 import { Button } from '@/components/ui/button';
 
 export default function PublicBotPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex h-screen items-center justify-center bg-background">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="h-5 w-5 animate-spin" />
+            Carregando chat...
+          </div>
+        </div>
+      }
+    >
+      <PublicBotPageInner />
+    </Suspense>
+  );
+}
+
+function PublicBotPageInner() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const [loading, setLoading] = useState(true);

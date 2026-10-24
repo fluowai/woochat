@@ -2190,7 +2190,8 @@
     "creating": "Criando conta...",
     "submit": "Criar conta",
     "haveAccount": "Já tem uma conta?",
-    "signIn": "Entrar"
+    "signIn": "Entrar",
+    "genericError": "Ocorreu um erro. Por favor, tente novamente."
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "Verifique seu e-mail",
@@ -2201,7 +2202,8 @@
     "emailLabel": "E-mail",
     "emailPlaceholder": "voce@exemplo.com",
     "sending": "Enviando...",
-    "sendLink": "Enviar link de redefinição"
+    "sendLink": "Enviar link de redefinição",
+    "genericError": "Ocorreu um erro. Por favor, tente novamente."
   },
   "ResetPasswordPage": {
     "title": "Escolha uma nova senha",
@@ -2221,7 +2223,29 @@
     "backToSignIn": "Voltar ao login",
     "successTitle": "Senha atualizada",
     "successDesc": "Você está conectado com a nova senha.",
-    "continueToDashboard": "Ir para o painel"
+    "continueToDashboard": "Ir para o painel",
+    "errors": {
+      "missingParams": "Token ou e-mail ausentes no link.",
+      "generic": "Não foi possível usar este link para redefinir sua senha.",
+      "network": "Erro de rede. Por favor, tente novamente."
+    }
+  },
+  "VerifyEmailPage": {
+    "loading": "Verificando seu e-mail...",
+    "success": {
+      "title": "E-mail verificado!",
+      "desc": "Seu endereço de e-mail foi confirmado. Agora você pode entrar na sua conta.",
+      "cta": "Entrar"
+    },
+    "error": {
+      "title": "Falha na verificação",
+      "desc": "Este link de verificação é inválido, expirou ou já foi utilizado.",
+      "cta": "Cadastrar novamente",
+      "backToLogin": "Voltar ao login",
+      "missingParams": "Token ou e-mail ausentes no link.",
+      "generic": "Não foi possível usar este link para verificar seu e-mail.",
+      "network": "Erro de rede. Por favor, tente novamente."
+    }
   },
   "JoinPage": {
     "fail": {

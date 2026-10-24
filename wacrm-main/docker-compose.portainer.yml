@@ -48,6 +48,8 @@ services:
 
       # E-mail Transacional & Marketing (Resend)
       - RESEND_API_KEY=${RESEND_API_KEY:-re_placeholder_resend_api_key}
+      - RESEND_FROM_EMAIL=${RESEND_FROM_EMAIL:-noreply@woochat.wootech.com.br}
+      - RESEND_FROM_NAME=${RESEND_FROM_NAME:-Wootech CRM}
 
       # Motores Auxiliares Conectados (WhatsApp WooHub & Ligações WooCalls)
       - WA_AKG_BASE_URL=http://woocrm-wa-akg:3001

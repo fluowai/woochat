@@ -75,8 +75,8 @@ export async function GET(request: Request) {
   }
 
   // Mark token as used
-  const { error: updateError } = await supabase
-    .from("email_verification_tokens")
+  const { error: updateError } = await (supabase
+    .from("email_verification_tokens") as any)
     .update({ used_at: new Date().toISOString() })
     .eq("id", tokenRow.id);
 
@@ -88,14 +88,34 @@ export async function GET(request: Request) {
     );
   }
 
-  // Update the user's email_verified_at in Supabase Auth
-  const { error: authError } = await supabase.auth.admin.updateUserByEmail(
-    email,
-    { email_verified_at: new Date().toISOString() },
+  // Look up the user by email in Supabase Auth
+  const { data: usersData, error: authLookupError } =
+    await supabase.auth.admin.listUsers();
+  const authUser = usersData?.users?.find(
+    (u) => u.email?.toLowerCase() === email.toLowerCase(),
+  );
+
+  if (authLookupError || !authUser) {
+    console.error(
+      "[GET /api/auth/verify-email] auth lookup error:",
+      authLookupError,
+    );
+    // Token is consumed but user doesn't exist yet — that's OK,
+    // the signup flow will handle it
+    return NextResponse.json({ success: true, email });
+  }
+
+  // Update the user's email_confirm in Supabase Auth
+  const { error: authError } = await supabase.auth.admin.updateUserById(
+    authUser.id,
+    { email_confirm: true },
   );
 
   if (authError) {
-    console.error("[GET /api/auth/verify-email] auth update error:", authError);
+    console.error(
+      "[GET /api/auth/verify-email] auth update error:",
+      authError,
+    );
     // Don't fail — the token is already consumed; user can re-signup
   }
 

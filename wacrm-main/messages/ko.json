@@ -2190,7 +2190,8 @@
     "creating": "계정 만드는 중...",
     "submit": "계정 만들기",
     "haveAccount": "이미 계정이 있으신가요?",
-    "signIn": "로그인"
+    "signIn": "로그인",
+    "genericError": "문제가 발생했습니다. 다시 시도해 주세요."
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "이메일을 확인하세요",
@@ -2201,7 +2202,8 @@
     "emailLabel": "이메일",
     "emailPlaceholder": "you@example.com",
     "sending": "전송 중...",
-    "sendLink": "재설정 링크 보내기"
+    "sendLink": "재설정 링크 보내기",
+    "genericError": "문제가 발생했습니다. 다시 시도해 주세요."
   },
   "ResetPasswordPage": {
     "title": "새 비밀번호 설정",
@@ -2221,7 +2223,29 @@
     "backToSignIn": "로그인으로 돌아가기",
     "successTitle": "비밀번호가 변경되었습니다",
     "successDesc": "새 비밀번호로 로그인되었습니다.",
-    "continueToDashboard": "대시보드로 이동"
+    "continueToDashboard": "대시보드로 이동",
+    "errors": {
+      "missingParams": "링크에 토큰 또는 이메일이 누락되었습니다.",
+      "generic": "이 링크를 사용하여 비밀번호를 재설정할 수 없습니다.",
+      "network": "네트워크 오류입니다. 다시 시도해 주세요."
+    }
+  },
+  "VerifyEmailPage": {
+    "loading": "이메일을 확인하는 중...",
+    "success": {
+      "title": "이메일이 확인되었습니다!",
+      "desc": "이메일 주소가 인증되었습니다. 이제 계정에 로그인할 수 있습니다.",
+      "cta": "로그인"
+    },
+    "error": {
+      "title": "인증 실패",
+      "desc": "이 인증 링크는 유효하지 않거나 만료되었거나 이미 사용되었습니다.",
+      "cta": "다시 가입하기",
+      "backToLogin": "로그인으로 돌아가기",
+      "missingParams": "링크에 토큰 또는 이메일이 누락되었습니다.",
+      "generic": "이 링크를 사용하여 이메일을 확인할 수 없습니다.",
+      "network": "네트워크 오류입니다. 다시 시도해 주세요."
+    }
   },
   "JoinPage": {
     "fail": {

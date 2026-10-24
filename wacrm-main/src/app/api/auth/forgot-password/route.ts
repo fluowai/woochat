@@ -82,7 +82,7 @@ export async function POST(request: Request) {
         email: normalizedEmail,
         token_hash: tokenHash,
         expires_at: expiresAt.toISOString(),
-      });
+      } as never);
 
     if (insertError) {
       console.error("[POST /api/auth/forgot-password] insert error:", insertError);

@@ -2190,7 +2190,8 @@
     "creating": "Creando cuenta...",
     "submit": "Crear cuenta",
     "haveAccount": "¿Ya tienes una cuenta?",
-    "signIn": "Iniciar sesión"
+    "signIn": "Iniciar sesión",
+    "genericError": "Algo salió mal. Por favor, inténtalo de nuevo."
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "Revisa tu correo",
@@ -2201,7 +2202,8 @@
     "emailLabel": "Correo electrónico",
     "emailPlaceholder": "you@example.com",
     "sending": "Enviando...",
-    "sendLink": "Enviar enlace de restablecimiento"
+    "sendLink": "Enviar enlace de restablecimiento",
+    "genericError": "Algo salió mal. Por favor, inténtalo de nuevo."
   },
   "ResetPasswordPage": {
     "title": "Elige una nueva contraseña",
@@ -2221,7 +2223,29 @@
     "backToSignIn": "Volver a iniciar sesión",
     "successTitle": "Contraseña actualizada",
     "successDesc": "Has iniciado sesión con tu nueva contraseña.",
-    "continueToDashboard": "Ir al panel"
+    "continueToDashboard": "Ir al panel",
+    "errors": {
+      "missingParams": "Falta el token o el correo electrónico en el enlace.",
+      "generic": "No se pudo usar este enlace para restablecer tu contraseña.",
+      "network": "Error de red. Por favor, inténtalo de nuevo."
+    }
+  },
+  "VerifyEmailPage": {
+    "loading": "Verificando tu correo electrónico...",
+    "success": {
+      "title": "¡Correo electrónico verificado!",
+      "desc": "Tu dirección de correo electrónico ha sido confirmada. Ahora puedes iniciar sesión en tu cuenta.",
+      "cta": "Iniciar sesión"
+    },
+    "error": {
+      "title": "Error de verificación",
+      "desc": "Este enlace de verificación es inválido, ha expirado o ya ha sido utilizado.",
+      "cta": "Registrarse de nuevo",
+      "backToLogin": "Volver a iniciar sesión",
+      "missingParams": "Falta el token o el correo electrónico en el enlace.",
+      "generic": "No se pudo usar este enlace para verificar tu correo electrónico.",
+      "network": "Error de red. Por favor, inténtalo de nuevo."
+    }
   },
   "JoinPage": {
     "fail": {

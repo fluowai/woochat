@@ -176,6 +176,10 @@ export const RATE_LIMITS = {
    *  capping a stampede; excess inbounds simply don't get an auto-reply
    *  (they still land in the inbox for a human). */
   aiAutoReplyAccount: { limit: 30, windowMs: 60_000 },
+  /** Email verification / password reset requests, per email address.
+   *  3 requests per 15 minutes prevents abuse while allowing legitimate
+   *  users to retry a few times. */
+  emailVerify: { limit: 3, windowMs: 15 * 60_000 },
 } as const;
 
 /** Test-only helper. Clears the in-memory state so unit tests don't

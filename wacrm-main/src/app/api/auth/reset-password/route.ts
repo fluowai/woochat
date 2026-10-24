@@ -58,14 +58,14 @@ export async function POST(request: Request) {
       );
     }
 
-    const tokenHash = createHash("sha256").update(token).digest("hex");
+    const tokenHash = createHash("sha256").update(String(token)).digest("hex");
     const supabase = getSupabaseAdmin();
 
-    const { data: row, error: lookupError } = await supabase
-      .from("password_reset_tokens")
+    const { data: row, error: lookupError } = await (supabase
+      .from("password_reset_tokens") as any)
       .select("id, user_id, email, expires_at, used_at")
       .eq("token_hash", tokenHash)
-      .eq("email", email.toLowerCase())
+      .eq("email", String(email).toLowerCase())
       .maybeSingle();
 
     if (lookupError) {
@@ -100,8 +100,8 @@ export async function POST(request: Request) {
     }
 
     // Mark token as used
-    const { error: updateError } = await supabase
-      .from("password_reset_tokens")
+    const { error: updateError } = await (supabase
+      .from("password_reset_tokens") as any)
       .update({ used_at: new Date().toISOString() })
       .eq("id", tokenRow.id);
 

@@ -2,6 +2,25 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-23 — Correção do Build Docker/Next.js e Paridade de Internacionalização (CI GitHub Actions)
+
+- **Problema**: O pipeline de build do Docker (`npm run build`) no GitHub Actions falhou com `exit code: 1` após o push do commit `ec262a9`.
+- **Causas Raiz**:
+  1. *Next.js CSR Prerendering Bailout*: As páginas `/(auth)/reset-password/page.tsx` e `/(auth)/verify-email/page.tsx` utilizavam o hook `useSearchParams()` diretamente sem encapsulamento em `<Suspense>`, violando a exigência de prerenderização estática do Next.js App Router durante `next build`.
+  2. *Tipagem de Rotas de Auth*:
+     - `src/app/api/auth/reset-password/route.ts`: tipagem de hash com `String(token)` e cast no Supabase client.
+     - `src/app/api/auth/verify-email/route.ts`: `AdminUserAttributes` do Supabase requer `email_confirm: true` (e não `email_verified_at`) e busca de usuário via `listUsers()`.
+  3. *Paridade de Chaves i18n*: Novas chaves introduzidas em `messages/en.json` (`ForgotPasswordPage.genericError`, `SignupPage.genericError`, `ResetPasswordPage.errors`, `VerifyEmailPage`) estavam ausentes nos arquivos de tradução `pt.json`, `es.json` e `ko.json`, quebrando o teste de integridade `messages.test.ts`.
+- **Correções Aplicadas**:
+  - `src/app/(auth)/reset-password/page.tsx`: Encapsulado em `<Suspense fallback={...}>` com subcomponente `ResetPasswordPageInner`.
+  - `src/app/(auth)/verify-email/page.tsx`: Encapsulado em `<Suspense fallback={...}>` com subcomponente `VerifyEmailPageInner` e chaves corrigidas para `t("error.*")`.
+  - `src/app/bot/[id]/page.tsx`: Encapsulado em `<Suspense>` para garantir segurança em parâmetros de busca dinâmicos.
+  - `src/app/api/auth/reset-password/route.ts` & `src/app/api/auth/verify-email/route.ts`: Ajustadas assinaturas, casts e atributos do Supabase GoTrue admin.
+  - `messages/pt.json`, `messages/es.json`, `messages/ko.json`: Sincronizadas todas as chaves de internacionalização faltantes.
+- **Validação**:
+  - `npx vitest run`: Todos os 143 arquivos de testes passaram (1.570 testes, 100% de sucesso).
+  - `npm run build`: Build do Next.js concluído com sucesso com 98/98 páginas estáticas geradas sem erros (código de saída 0).
+
 ## 2026-10-23 — Cards Profissionais de Instâncias WhatsApp e Visualização de Mensagens Importadas na Aba Canais
 
 - **Objetivo**: Atender à necessidade de exibir as instâncias WhatsApp conectadas de forma profissional em cards com design de alta fidelidade e fornecer a visualização interativa das mensagens importadas e histórico de atendimento na aba de Canais (`/channels`).

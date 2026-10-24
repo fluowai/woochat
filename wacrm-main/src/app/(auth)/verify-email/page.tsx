@@ -6,7 +6,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -24,6 +24,23 @@ import { WooChatLogo } from "@/components/brand/wootech-logo";
 type Status = "loading" | "success" | "error";
 
 export default function VerifyEmailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-background px-4">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Carregando...
+          </div>
+        </div>
+      }
+    >
+      <VerifyEmailPageInner />
+    </Suspense>
+  );
+}
+
+function VerifyEmailPageInner() {
   const t = useTranslations("VerifyEmailPage");
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -36,7 +53,7 @@ export default function VerifyEmailPage() {
 
     if (!token || !email) {
       setStatus("error");
-      setErrorMessage(t("errors.missingParams"));
+      setErrorMessage(t("error.missingParams"));
       return;
     }
 
@@ -55,11 +72,11 @@ export default function VerifyEmailPage() {
         } else {
           const data = await response.json();
           setStatus("error");
-          setErrorMessage(data.error || t("errors.generic"));
+          setErrorMessage(data.error || t("error.generic"));
         }
       } catch {
         setStatus("error");
-        setErrorMessage(t("errors.network"));
+        setErrorMessage(t("error.network"));
       }
     };
 

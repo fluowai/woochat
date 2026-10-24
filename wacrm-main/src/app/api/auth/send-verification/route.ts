@@ -88,7 +88,7 @@ export async function POST(request: Request) {
         token_hash: tokenHash,
         full_name: fullName ?? null,
         expires_at: expiresAt.toISOString(),
-      });
+      } as never);
 
     if (insertError) {
       console.error("[POST /api/auth/send-verification] insert error:", insertError);
