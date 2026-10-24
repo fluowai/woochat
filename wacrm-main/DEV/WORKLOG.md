@@ -2,6 +2,30 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-24 — Separação Completa de Abas em Canais: Não Oficial (WooHub API) vs Oficial (Meta Cloud API)
+
+- **Solicitação**: Separar totalmente a interface de Canais (`/channels`) em abas dedicadas e isoladas, eliminando a sobreposição anterior onde instâncias não oficiais e credenciais da Meta apareciam misturadas verticalmente na mesma tela.
+- **Implementação**:
+  - `src/app/(dashboard)/channels/page.tsx`:
+    - Adicionado container de navegação de abas através de `Tabs`, `TabsList`, `TabsTrigger` e `TabsContent` (`@/components/ui/tabs`), permitindo alternar de forma limpa entre `unoffical` (Não Oficial) e `official` (Oficial).
+    - **Aba Não Oficial (WooHub API / QR Code)**:
+      - Exclusiva para instâncias multi-device via Baileys/QR Code.
+      - Banner de status de provedor de envio específico da WooHub com atalho para torná-la canal principal.
+      - 4 KPIs exclusivos da infraestrutura WooHub: Instâncias Conectadas, Mensagens Importadas, Conversas Ativas no Inbox e Status do Motor Baileys.
+      - Barra de busca/filtro e botão "+ Conectar Nova Instância" contextual.
+      - Grid de `InstanceCard` e modal de mensagens importadas (`InstanceMessagesModal`).
+      - Empty state dedicado com ação de escanear QR Code.
+    - **Aba Oficial (Meta WhatsApp Cloud API / WABA)**:
+      - Exclusiva para integração institucional oficial da Meta.
+      - Banner de status de provedor de envio específico da Meta com atalho para ativá-la como canal principal.
+      - 4 KPIs exclusivos da Meta: Status da Integração (Conectada & Pronta vs Não Vinculada), Phone Number ID, WABA ID e Versão da Graph API (v21.0).
+      - Card técnico com credenciais e destaques institucionais (Templates HSM, Risco Zero de Banimento, Alta Entregabilidade).
+      - Ações contextuais: Configurar Credenciais Meta (`/settings?tab=whatsapp`), Templates & Disparos (`/broadcasts`) e Documentação Oficial.
+- **Validação**:
+  - `npx tsc --noEmit`: Aprovado com 0 erros.
+  - `npx vitest run src/components/channels/`: 100% dos testes aprovados.
+  - `npm run build`: Compilação e pré-renderização estática de `○ /channels` aprovadas com código de saída 0.
+
 ## 2026-10-23 — Correção do Build Docker/Next.js e Paridade de Internacionalização (CI GitHub Actions)
 
 - **Problema**: O pipeline de build do Docker (`npm run build`) no GitHub Actions falhou com `exit code: 1` após o push do commit `ec262a9`.

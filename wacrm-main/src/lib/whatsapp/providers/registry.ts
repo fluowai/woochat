@@ -72,6 +72,7 @@ const REGISTRY: Record<ProviderId, WhatsAppProvider> = {
   meta: metaProvider,
   'wa-akg': waAkgProvider,
   woohub: waAkgProvider,
+  woocalls: waAkgProvider,
   wuzapi: wuzapiProvider,
 };
 

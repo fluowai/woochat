@@ -276,17 +276,16 @@ export async function POST(req: NextRequest) {
           .maybeSingle();
 
         if (existing) {
-          const { data: updated } = await admin
-            .from('whatsapp_channels')
-            .update({
-              provider: 'woocalls',
-              connection_state: 'connected',
-              is_voice_allocated: true,
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', existing.id)
-            .select()
-            .single();
+const { data: updated } = await admin
+          .from('whatsapp_channels')
+          .update({
+            connection_state: 'connected',
+            is_voice_allocated: true,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', existing.id)
+          .select()
+          .single();
 
           return NextResponse.json({
             success: true,
@@ -294,19 +293,19 @@ export async function POST(req: NextRequest) {
             channel: updated,
           });
         } else {
-          const { data: inserted } = await admin
-            .from('whatsapp_channels')
-            .insert({
-              account_id: accountId,
-              provider: 'woocalls',
-              name: body.name || `WooCalls Voz (${formattedPhone})`,
-              phone_number_id: formattedPhone,
-              connection_state: 'connected',
-              is_voice_allocated: true,
-              updated_at: new Date().toISOString(),
-            })
-            .select()
-            .single();
+const { data: inserted } = await admin
+          .from('whatsapp_channels')
+          .insert({
+            account_id: accountId,
+            provider: 'woohub',
+            name: body.name || `WooCalls Voz (${formattedPhone})`,
+            phone_number_id: formattedPhone,
+            connection_state: 'connected',
+            is_voice_allocated: true,
+            updated_at: new Date().toISOString(),
+          })
+          .select()
+          .single();
 
           return NextResponse.json({
             success: true,

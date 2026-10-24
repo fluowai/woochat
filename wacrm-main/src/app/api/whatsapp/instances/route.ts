@@ -114,7 +114,7 @@ export async function GET(req: NextRequest) {
         .from('whatsapp_channels')
         .select('*')
         .eq('account_id', accountId)
-        .in('provider', ['wa-akg', 'woohub', 'wuzapi'])
+        .in('provider', ['wa-akg', 'woohub', 'wuzapi', 'woocalls'])
         .order('created_at', { ascending: false });
       if (data) dbChannels = data;
     } catch {}
@@ -332,7 +332,7 @@ export async function POST(req: NextRequest) {
           .from('whatsapp_channels')
           .select('*')
           .eq('account_id', accountId)
-          .in('provider', ['wa-akg', 'woohub', 'wuzapi'])
+          .in('provider', ['wa-akg', 'woohub', 'wuzapi', 'woocalls'])
           .order('created_at', { ascending: false });
         if (data) updatedChannels = data;
       } catch {}
@@ -537,9 +537,9 @@ export async function DELETE(req: NextRequest) {
         await admin.from('whatsapp_channels').delete().eq('phone_number_id', phone);
       } else {
         await admin
-          .from('whatsapp_channels')
-          .delete()
-          .in('provider', ['wa-akg', 'woohub']);
+.from('whatsapp_channels')
+            .delete()
+            .in('provider', ['wa-akg', 'woohub', 'woocalls']);
       }
     } catch {}
 
