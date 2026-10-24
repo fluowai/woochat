@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
+import { syncWoohubToCrm } from '@/lib/whatsapp/sync-woohub';
 import QRCode from 'qrcode';
 
 function getBaseUrl(): string {
@@ -71,7 +72,7 @@ async function resolveAccountId(userId: string): Promise<string> {
     const { data } = await admin
       .from('profiles')
       .select('account_id')
-      .eq('id', userId)
+      .or(`id.eq.${userId},user_id.eq.${userId}`)
       .maybeSingle();
     return data?.account_id || fallbackId;
   } catch {
@@ -118,6 +119,19 @@ export async function GET(req: NextRequest) {
         .order('created_at', { ascending: false });
       if (data) dbChannels = data;
     } catch {}
+
+    if (dbChannels.length === 0) {
+      await syncWoohubToCrm({ accountId, userId: user.id }).catch(() => null);
+      try {
+        const { data } = await admin
+          .from('whatsapp_channels')
+          .select('*')
+          .eq('account_id', accountId)
+          .in('provider', ['wa-akg', 'woohub', 'wuzapi', 'woocalls'])
+          .order('created_at', { ascending: false });
+        if (data && data.length > 0) dbChannels = data;
+      } catch {}
+    }
 
     const connectedChannel = dbChannels.find((c) => c.connection_state === 'connected');
     let status = connectedChannel ? 'connected' : 'disconnected';

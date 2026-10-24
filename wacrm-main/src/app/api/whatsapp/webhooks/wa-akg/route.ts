@@ -66,26 +66,64 @@ async function processAkgWebhook(payload: any) {
 
   if (msgList.length === 0) return;
 
-  // Resolve default account if not scoped by session
-  const { data: defaultAccount } = await db
-    .from('accounts')
-    .select('id')
-    .limit(1)
-    .single();
+  // Resolve account: first check connected whatsapp_channels / config
+  let accountId = payload.accountId;
+  let configOwnerUserId = '';
 
-  const accountId = payload.accountId || defaultAccount?.id;
+  if (!accountId) {
+    const { data: channel } = await db
+      .from('whatsapp_channels')
+      .select('account_id, user_id')
+      .in('provider', ['woohub', 'wa-akg'])
+      .eq('connection_state', 'connected')
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (channel?.account_id) {
+      accountId = channel.account_id;
+      configOwnerUserId = channel.user_id || '';
+    }
+  }
+
+  if (!accountId) {
+    const { data: waConfig } = await db
+      .from('whatsapp_config')
+      .select('account_id, user_id')
+      .eq('status', 'connected')
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (waConfig?.account_id) {
+      accountId = waConfig.account_id;
+      configOwnerUserId = waConfig.user_id || '';
+    }
+  }
+
+  if (!accountId) {
+    const { data: defaultAccount } = await db
+      .from('accounts')
+      .select('id')
+      .limit(1)
+      .single();
+    accountId = defaultAccount?.id;
+  }
+
+  if (!configOwnerUserId && accountId) {
+    const { data: prof } = await db
+      .from('profiles')
+      .select('user_id')
+      .eq('account_id', accountId)
+      .limit(1)
+      .maybeSingle();
+    configOwnerUserId = prof?.user_id || '629b94f7-5e2b-470f-b995-ad5f293af073';
+  }
+
   if (!accountId) {
     console.warn('[wa-akg webhook] No account resolved for inbound message');
     return;
   }
-
-  const { data: waConfig } = await db
-    .from('whatsapp_config')
-    .select('user_id')
-    .eq('account_id', accountId)
-    .maybeSingle();
-
-  const configOwnerUserId = waConfig?.user_id || '';
 
   for (const m of msgList) {
     const key = m.key || {};
@@ -145,17 +183,17 @@ async function processAkgWebhook(payload: any) {
     let contactId: string | null = null;
     const { data: existingContact } = await db
       .from('contacts')
-      .select('id, full_name')
+      .select('id, name')
       .eq('account_id', accountId)
       .eq('phone', phone)
       .maybeSingle();
 
     if (existingContact) {
       contactId = existingContact.id;
-      if (!existingContact.full_name && pushName) {
+      if (!existingContact.name && pushName) {
         await db
           .from('contacts')
-          .update({ full_name: pushName })
+          .update({ name: pushName })
           .eq('id', contactId);
       }
     } else {
@@ -163,8 +201,9 @@ async function processAkgWebhook(payload: any) {
         .from('contacts')
         .insert({
           account_id: accountId,
+          user_id: configOwnerUserId || '629b94f7-5e2b-470f-b995-ad5f293af073',
           phone,
-          full_name: pushName || phone,
+          name: pushName || phone,
         })
         .select('id')
         .single();
@@ -195,6 +234,7 @@ async function processAkgWebhook(payload: any) {
         .from('conversations')
         .insert({
           account_id: accountId,
+          user_id: configOwnerUserId || '629b94f7-5e2b-470f-b995-ad5f293af073',
           contact_id: contactId,
           status: 'open',
           unread_count: fromMe ? 0 : 1,
@@ -214,17 +254,15 @@ async function processAkgWebhook(payload: any) {
     const { data: insertedMsg, error: msgError } = await db
       .from('messages')
       .insert({
-        account_id: accountId,
         conversation_id: conversationId,
-        contact_id: contactId,
         message_id: messageId,
-        sender_type: fromMe ? 'agent' : 'contact',
-        direction: fromMe ? 'outbound' : 'inbound',
-        message_type: mediaType,
+        sender_type: fromMe ? 'agent' : 'customer',
+        content_type: mediaType,
         content_text: contentText || (mediaType !== 'text' ? `[${mediaType}]` : ''),
         media_url: mediaUrl,
         status: 'delivered',
         created_at: new Date().toISOString(),
+        ai_generated: false,
       })
       .select('id')
       .single();

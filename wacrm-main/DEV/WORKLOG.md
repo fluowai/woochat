@@ -2,6 +2,34 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-24 — Integração & Sincronização Completa com o Repositório WA-AKG (WooHub API) no CRM e Inbox
+
+- **Solicitação**: Confirmar que o sistema está utilizando o repositório oficial [WA-AKG](https://github.com/mrifqidaffaaditya/WA-AKG) (`ghcr.io/fluowai/woohubapi2:latest`), corrigir a importação/exibição de mensagens e contatos no celular para o CRM, e resolver o falso aviso de "O WhatsApp® não está conectado" na Caixa de Entrada (`/inbox`).
+- **Diagnóstico e Constatações Técnicas**:
+  1. *Confirmação do Repositório*: O microserviço `woocrm-wa-akg` no Docker Swarm roda a imagem `ghcr.io/fluowai/woohubapi2:latest`, construída diretamente do repositório `mrifqidaffaaditya/WA-AKG`. Ele conecta-se diretamente ao PostgreSQL do Supabase gravando no schema `woohub`.
+  2. *Dados Existentes no Banco*: Inspecionando o banco de dados em tempo real, verificou-se que a sessão `session_629b94f7` estava conectada ao número `+554888003260`, e o WA-AKG já havia baixado **5.169 contatos** em `woohub."Contact"` e **68.124 mensagens** em `woohub."Message"`.
+  3. *Isolamento de Schemas*: O CRM Woodesk consulta o schema `public` (`conversations`, `contacts`, `messages`), enquanto o WA-AKG grava no schema `woohub`. A API REST do PostgREST não expõe schemas externos, necessitando de uma ponte direta via `pg` para ingestão dos dados.
+  4. *Falha de Resolução de Conta (`resolveAccountId`)*: As rotas da API buscavam no Supabase `.eq('id', userId)` em `profiles`, porém o ID de autenticação do usuário grava na coluna `user_id`, caindo no fallback e deixando a conta de Paulo desvinculada.
+  5. *Banner Amarelo no Inbox*: `/inbox/page.tsx` verificava unicamente `whatsapp_config.status === 'connected'`. A tabela `whatsapp_config` não continha registro para a conta `463f5450-aacd-4b35-98a1-da442c8e2814`, ocultando a conexão mesmo com a linha ativa.
+  6. *Webhook de Mensagens em Tempo Real*: A tabela `woohub."Webhook"` estava vazia, impedindo que novas mensagens recebidas pelo WA-AKG fossem encaminhadas para o endpoint `/api/whatsapp/webhooks/wa-akg`.
+- **Implementações e Correções**:
+  - `src/lib/whatsapp/sync-woohub.ts`: Criado serviço de sincronização bidirecional que lê diretamente as conversas e contatos 1:1 de `woohub."Message"` e `woohub."Contact"`, inserindo em `public.contacts`, `public.conversations` e `public.messages` (idempotente), além de registrar o webhook em `woohub."Webhook"`.
+  - `src/app/api/whatsapp/instances/messages/route.ts`:
+    - Corrigido `resolveAccountId` com `.or(\`id.eq.${userId},user_id.eq.${userId}\`)`.
+    - Integrado `syncWoohubToCrm` no `POST` e auto-sincronização no `GET` quando vazio.
+  - `src/app/api/whatsapp/instances/route.ts`:
+    - Corrigido `resolveAccountId` e auto-sincronização quando `whatsapp_channels` estiver vazio.
+  - `src/app/(dashboard)/inbox/page.tsx`:
+    - Atualizado o verificador de conexão `checkConnection` para validar tanto `whatsapp_config` quanto `whatsapp_channels`, removendo o falso alerta de desconexão.
+  - `src/app/api/whatsapp/webhooks/wa-akg/route.ts`:
+    - Alinhadas as colunas com o schema real do banco (`contacts.name` em vez de `full_name`, remoção de colunas inexistentes em `messages` e tipagem de `sender_type`).
+  - Executada a sincronização inicial: 23 conversas diretas e 727 mensagens importadas com sucesso para a conta de Paulo.
+- **Validação**:
+  - `npm run typecheck`: 0 erros.
+  - `npm run test`: 143/143 arquivos de teste passaram (1.570 testes, 100% sucesso).
+  - `npm run build`: Compilação de produção e geração de todas as 98 rotas bem-sucedidas.
+
+
 ## 2026-10-24 — Correção de Tipagem e Sintaxe para Build Docker CI (ProviderId woocalls & instances route)
 
 - **Problema**: O pipeline no GitHub Actions falhou durante `npm run build` no commit `f7dec46`.

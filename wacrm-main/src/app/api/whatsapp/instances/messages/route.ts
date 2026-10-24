@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
+import { syncWoohubToCrm } from '@/lib/whatsapp/sync-woohub';
 
 function getBaseUrl(): string {
   const url = process.env.WA_AKG_BASE_URL || 'http://localhost:3001';
@@ -49,7 +50,7 @@ async function resolveAccountId(userId: string): Promise<string> {
     const { data } = await admin
       .from('profiles')
       .select('account_id')
-      .eq('id', userId)
+      .or(`id.eq.${userId},user_id.eq.${userId}`)
       .maybeSingle();
     return data?.account_id || fallbackId;
   } catch {
@@ -85,11 +86,21 @@ export async function GET(req: NextRequest) {
     const offset = Math.max(parseInt(searchParams.get('offset') || '0', 10), 0);
 
     // 1. Get all conversation IDs for this account
-    const { data: accountConvs } = await admin
+    let { data: accountConvs } = await admin
       .from('conversations')
       .select('id')
       .eq('account_id', accountId);
-    const convIds = (accountConvs || []).map((c: any) => c.id);
+    let convIds = (accountConvs || []).map((c: any) => c.id);
+
+    // If no conversations found, auto-sync from woohub schema
+    if (convIds.length === 0) {
+      await syncWoohubToCrm({ accountId, userId: user.id }).catch(() => null);
+      const { data: refetchedConvs } = await admin
+        .from('conversations')
+        .select('id')
+        .eq('account_id', accountId);
+      convIds = (refetchedConvs || []).map((c: any) => c.id);
+    }
 
     // 2. Fetch messages for those conversations
     let query = admin
@@ -225,16 +236,30 @@ export async function POST(req: NextRequest) {
     const action = body.action || 'sync';
     const sample = Boolean(body.sample || body.seedIfEmpty);
 
-    let importedCount = 0;
-
-    // 1. Try synchronizing from WooHub (Baileys) daemon if online
+    const sessionId = body.sessionId || `session_${user.id.slice(0, 8)}`;
     const baseUrl = getBaseUrl();
     const apiKey = getApiKey();
-    const sessionId = body.sessionId || `session_${user.id.slice(0, 8)}`;
+    let importedCount = 0;
+
+    // 1. Synchronize directly from WA-AKG's woohub PostgreSQL schema (real WhatsApp imported messages)
+    try {
+      const syncResult = await syncWoohubToCrm({
+        accountId,
+        userId: user.id,
+        sessionId,
+      });
+      if (syncResult.success) {
+        importedCount += syncResult.importedMessages;
+      }
+    } catch (dbSyncErr) {
+      console.warn('[instances/messages] Direct DB sync warning:', dbSyncErr);
+    }
+
+    // 2. Fallback: try synchronizing from WooHub (Baileys) daemon REST API if online
 
     try {
-      // Check session chats
-      const chatsRes = await fetch(`${baseUrl}/api/chats/${sessionId}`, {
+      // Check session chats (endpoint in WA-AKG is /api/chat/${sessionId})
+      const chatsRes = await fetch(`${baseUrl}/api/chat/${sessionId}`, {
         headers: { 'X-API-Key': apiKey },
         signal: AbortSignal.timeout(5000),
       }).catch(() => null);

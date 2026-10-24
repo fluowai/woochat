@@ -192,7 +192,7 @@ function InboxPageInner() {
       const { data: profile } = await supabase
         .from("profiles")
         .select("account_id")
-        .eq("user_id", user.id)
+        .or(`id.eq.${user.id},user_id.eq.${user.id}`)
         .maybeSingle();
       const accountId = profile?.account_id as string | undefined;
       if (!accountId) {
@@ -200,13 +200,27 @@ function InboxPageInner() {
         return;
       }
 
-      const { data } = await supabase
-        .from("whatsapp_config")
-        .select("status")
-        .eq("account_id", accountId)
-        .maybeSingle();
+      // Check both whatsapp_config AND whatsapp_channels
+      const [configRes, channelRes] = await Promise.all([
+        supabase
+          .from("whatsapp_config")
+          .select("status")
+          .eq("account_id", accountId)
+          .maybeSingle(),
+        supabase
+          .from("whatsapp_channels")
+          .select("connection_state")
+          .eq("account_id", accountId)
+          .eq("connection_state", "connected")
+          .limit(1)
+          .maybeSingle(),
+      ]);
 
-      setWhatsappConnected(data?.status === "connected");
+      const isConnected =
+        configRes.data?.status === "connected" ||
+        channelRes.data?.connection_state === "connected";
+
+      setWhatsappConnected(isConnected);
     };
 
     checkConnection();
