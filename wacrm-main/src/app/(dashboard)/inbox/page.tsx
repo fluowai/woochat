@@ -51,6 +51,7 @@ function InboxPageInner() {
   const [whatsappConnected, setWhatsappConnected] = useState<boolean | null>(
     null
   );
+  const [isOfficialMeta, setIsOfficialMeta] = useState<boolean>(false);
   /**
    * Bumped whenever we want children (ConversationList, MessageThread)
    * to refetch from the DB — used as a safety net against missed
@@ -204,12 +205,12 @@ function InboxPageInner() {
       const [configRes, channelRes] = await Promise.all([
         supabase
           .from("whatsapp_config")
-          .select("status")
+          .select("status, provider")
           .eq("account_id", accountId)
           .maybeSingle(),
         supabase
           .from("whatsapp_channels")
-          .select("connection_state")
+          .select("connection_state, provider")
           .eq("account_id", accountId)
           .eq("connection_state", "connected")
           .limit(1)
@@ -221,6 +222,18 @@ function InboxPageInner() {
         channelRes.data?.connection_state === "connected";
 
       setWhatsappConnected(isConnected);
+
+      // Meta 24-hour service window ONLY applies if actively using official Meta WhatsApp Cloud API (WABA).
+      // Unofficial APIs (WA-AKG, WooHub, Baileys, etc.) have no 24-hour window restriction!
+      const activeProvider = channelRes.data?.provider || configRes.data?.provider;
+      const isOfficial =
+        activeProvider === "meta" &&
+        channelRes.data?.provider !== "woohub" &&
+        channelRes.data?.provider !== "wa-akg" &&
+        configRes.data?.provider !== "wa-akg" &&
+        configRes.data?.provider !== "woohub";
+
+      setIsOfficialMeta(isOfficial);
     };
 
     checkConnection();
@@ -637,6 +650,7 @@ function InboxPageInner() {
             onRefresh={handleManualRefresh}
             contactPanelOpen={contactPanelOpen}
             onToggleContactPanel={handleToggleContactPanel}
+            isOfficialMeta={isOfficialMeta}
           />
         </div>
 

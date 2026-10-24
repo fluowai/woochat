@@ -87,6 +87,8 @@ export function buildReplyPreview(message: Message, t: ReturnType<typeof useTran
       return t("audio");
     case "document":
       return t("document");
+    case "sticker":
+      return t("sticker");
     case "location":
       return t("location");
     case "template":

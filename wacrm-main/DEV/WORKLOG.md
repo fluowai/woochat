@@ -2,6 +2,51 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-24 — Desativação da Trava de Janela de 24h para API Não Oficial, Armazenamento MinIO S3 Dedicado (woochat) e Suporte Completo a Figurinhas (Stickers)
+
+- **Solicitação**:
+  1. Corrigir a falsa restrição de janela de 24 horas no chat (`/inbox`), onde o sistema exibia o badge "Expirada", banner amarelo e bloqueava a digitação com placeholder "Sessão expirada - use um modelo", dado que o canal utiliza motor não oficial (WA-AKG / Baileys) sem restrições de janela da Meta.
+  2. Implementar pipeline de ingestão e armazenamento de mídias (imagens, áudios, vídeos, documentos/PDFs e figurinhas/stickers) diretamente no MinIO S3 dedicado no bucket `woochat` (`https://storage.wootech.com.br`) com as credenciais fornecidas.
+  3. Corrigir a renderização de figurinhas (stickers), que estavam caindo no fallback genérico de texto.
+
+- **Diagnóstico e Constatações Técnicas**:
+  1. *Janela de 24 Horas*: O cálculo de tempo de sessão em `src/components/inbox/message-thread.tsx` avaliava `differenceInHours >= 24` incondicionalmente, forçando `sessionInfo.expired = true` e desabilitando o `<MessageComposer>` para qualquer contato sem mensagem de cliente recente, mesmo operando em canais não oficiais.
+  2. *Armazenamento de Mídia*: As mensagens recebidas pelo WA-AKG gravavam caminhos relativos internos (ex: `/api/media/session_629b94f7-....webp`). Como esses arquivos estavam apenas no container do WA-AKG na porta 3001, a UI do CRM não conseguia carregá-los diretamente no navegador.
+  3. *Bucket MinIO `woochat`*: O bucket foi configurado com política de leitura pública anônima (`s3:GetObject` em `arn:aws:s3:::woochat/*`) no endpoint S3 `https://storage.wootech.com.br`.
+  4. *Schema do Banco (`public.messages`)*: A constraint `messages_content_type_check` continha apenas `['text', 'image', 'document', 'audio', 'video', 'location', 'template', 'interactive']`, faltando `'sticker'`. Além disso, `MessageContent` em `message-bubble.tsx` não possuía `case "sticker":`.
+
+- **Implementações e Correções**:
+  - `src/app/(dashboard)/inbox/page.tsx`:
+    - Adicionado estado `isOfficialMeta` que inspeciona o provedor ativo (`channelRes.data?.provider` e `configRes.data?.provider`). Somente é considerado oficial se for estritamente `'meta'` (não sendo `woohub` nem `wa-akg`).
+    - Propagado `isOfficialMeta` para `<MessageThread />`.
+  - `src/components/inbox/message-thread.tsx`:
+    - Adicionada prop `isOfficialMeta?: boolean` (default: `false`).
+    - `sessionInfo` agora retorna `{ expired: false, remaining: "" }` imediatamente quando `!isOfficialMeta`, mantendo o composer sempre liberado para digitação e envio imediato.
+    - O badge de timer de sessão no cabeçalho só é renderizado quando `isOfficialMeta && sessionInfo.remaining`.
+  - `src/lib/storage/minio-media-sync.ts`:
+    - Criado serviço utilitário `syncMediaToMinio` que faz download de mídias do container WA-AKG (via rota interna `http://woocrm-wa-akg:3001` ou externa `http://core.wootech.com.br:3001`) com autenticação via `X-API-Key`, infere o MIME type correto e faz upload para o MinIO S3 bucket `woochat` em `media/<filename>`, retornando a URL pública permanente `https://storage.wootech.com.br/woochat/media/<filename>`.
+  - `src/lib/whatsapp/sync-woohub.ts`:
+    - Adicionado suporte a `typeStr === 'sticker'` mapeando para `contentType = 'sticker'`.
+    - Integrado `syncMediaToMinio` na sincronização de mensagens, salvando URLs públicas permanentes no MinIO e atualizando mensagens existentes.
+  - `src/app/api/whatsapp/webhooks/wa-akg/route.ts`:
+    - Adicionado suporte a `msg.stickerMessage` e integração com `syncMediaToMinio` para novas mensagens recebidas em tempo real.
+  - `src/components/inbox/message-bubble.tsx` & `src/components/inbox/reply-quote.tsx`:
+    - Implementado `case "sticker":` em `MessageContent` com imagem WebP otimizada, hover animado e suporte a lightbox/preview.
+    - Ajustado o container do balão para figurinhas (fundo transparente sem bordas pesadas, idêntico ao WhatsApp Web nativo).
+  - Internacionalização (`messages/{en,pt,es,ko}.json`):
+    - Adicionadas traduções para `sticker` em `bubble` e `replyQuote` em todos os 4 idiomas suportados.
+  - Banco de Dados PostgreSQL:
+    - Atualizada a constraint `messages_content_type_check` para aceitar `'sticker'`.
+    - Executado script de backfill (`scripts/backfill_minio_media.mjs`) migrando todas as 15 mídias locais existentes em `public.messages` para URLs públicas no MinIO.
+  - Configuração Docker Swarm & Ambientes (`docker-compose.portainer.yml`, `docker-compose.portainer.keys.yml`, `.env.local`, `.env.production`):
+    - Injetadas variáveis `STORAGE_PROVIDER=minio`, `MINIO_ENDPOINT=https://storage.wootech.com.br`, `MINIO_BUCKET=woochat`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_REGION=us-east-1` e `MINIO_PUBLIC_BASE_URL=https://storage.wootech.com.br`.
+
+- **Validação**:
+  - `npx tsc --noEmit`: 100% aprovado com 0 erros.
+  - `npm run test`: 143/143 arquivos de testes passaram (1.570 testes aprovados, 100% de sucesso).
+  - `npm run build`: Compilação de produção e geração de todas as 98 rotas estáticas e dinâmicas bem-sucedidas com código de saída 0.
+  - Teste de upload e leitura pública no MinIO: HTTP 200 OK verificado com arquivo de teste e figurinhas reais do WhatsApp.
+
 ## 2026-10-24 — Integração & Sincronização Completa com o Repositório WA-AKG (WooHub API) no CRM e Inbox
 
 - **Solicitação**: Confirmar que o sistema está utilizando o repositório oficial [WA-AKG](https://github.com/mrifqidaffaaditya/WA-AKG) (`ghcr.io/fluowai/woohubapi2:latest`), corrigir a importação/exibição de mensagens e contatos no celular para o CRM, e resolver o falso aviso de "O WhatsApp® não está conectado" na Caixa de Entrada (`/inbox`).

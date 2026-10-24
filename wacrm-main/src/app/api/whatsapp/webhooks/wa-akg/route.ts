@@ -4,6 +4,7 @@ import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply';
 import { reopenClosedConversation } from '@/lib/conversations/reopen';
 import { transcribeAudio } from '@/lib/voice/voicebox-client';
+import { syncMediaToMinio } from '@/lib/storage/minio-media-sync';
 
 // Lazy-initialized admin client
 let _adminClient: any = null;
@@ -162,6 +163,17 @@ async function processAkgWebhook(payload: any) {
     } else if (msg.documentMessage) {
       mediaType = 'document';
       mediaUrl = msg.documentMessage.url || null;
+    } else if (msg.stickerMessage) {
+      mediaType = 'sticker';
+      mediaUrl = msg.stickerMessage.url || null;
+    }
+
+    if (mediaUrl) {
+      try {
+        mediaUrl = await syncMediaToMinio(mediaUrl);
+      } catch (err) {
+        console.warn('[wa-akg webhook] Failed to sync media to MinIO:', err);
+      }
     }
 
     const rawPhone = remoteJid.split('@')[0];

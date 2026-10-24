@@ -172,6 +172,23 @@ function MessageContent({
       }
       return <MediaDocumentBubble message={message} t={t} />;
 
+    case "sticker":
+      return (
+        <div className="flex items-center justify-center p-1">
+          {message.media_url ? (
+            <img
+              src={message.media_url}
+              alt={t("sticker") || "Figurinha"}
+              className="h-32 w-32 object-contain transition-transform duration-200 hover:scale-110 drop-shadow-md select-none cursor-pointer"
+              loading="lazy"
+              onClick={openMedia}
+            />
+          ) : (
+            <MediaUnavailable label={t("sticker") || "Figurinha"} t={t} />
+          )}
+        </div>
+      );
+
     case "template":
       // Templates are almost always outbound, where the bubble fill IS
       // `primary` — so the old `bg-primary/20 text-primary` chip was
@@ -268,6 +285,7 @@ export function MessageBubble({
   const t = useTranslations("Inbox.bubble");
 
   const isAgent = message.sender_type === "agent" || message.sender_type === "bot";
+  const isSticker = message.content_type === "sticker";
   const time = format(new Date(message.created_at), "HH:mm");
   const failure = isAgent ? failureReason(message) : null;
 
@@ -283,9 +301,11 @@ export function MessageBubble({
       <div
         className={cn(
           "relative rounded-2xl px-3 py-2",
-          isAgent
-            ? "rounded-br-md bg-primary text-primary-foreground"
-            : "rounded-bl-md bg-muted text-foreground",
+          isSticker
+            ? "bg-transparent px-1 py-1 shadow-none"
+            : isAgent
+              ? "rounded-br-md bg-primary text-primary-foreground"
+              : "rounded-bl-md bg-muted text-foreground",
         )}
       >
         {reply && (
@@ -327,7 +347,11 @@ export function MessageBubble({
               // timestamp must read against that (not the neutral
               // foreground) — otherwise it goes low-contrast in light
               // mode. Inbound bubbles use the muted surface.
-              isAgent ? "text-primary-foreground/70" : "text-muted-foreground",
+              isSticker
+                ? "text-muted-foreground"
+                : isAgent
+                  ? "text-primary-foreground/70"
+                  : "text-muted-foreground",
             )}
           >
             {time}

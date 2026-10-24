@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { syncMediaToMinio } from '@/lib/storage/minio-media-sync';
 
 interface SyncResult {
   success: boolean;
@@ -270,11 +271,22 @@ export async function syncWoohubToCrm(params: {
             ? 'video'
             : typeStr === 'document'
             ? 'document'
+            : typeStr === 'sticker'
+            ? 'sticker'
             : 'text';
         const senderType = m.fromMe ? 'agent' : 'customer';
 
+        let mediaUrl = m.mediaUrl || null;
+        if (mediaUrl) {
+          try {
+            mediaUrl = await syncMediaToMinio(mediaUrl);
+          } catch (e) {
+            console.warn('[syncWoohubToCrm] syncMediaToMinio error:', e);
+          }
+        }
+
         const existingM = await client.query(
-          'SELECT id FROM public.messages WHERE message_id = $1 LIMIT 1',
+          'SELECT id, media_url, content_type FROM public.messages WHERE message_id = $1 LIMIT 1',
           [msgIdKey]
         );
 
@@ -292,12 +304,20 @@ export async function syncWoohubToCrm(params: {
               senderType,
               contentType,
               m.content || (contentType !== 'text' ? `[${m.type}]` : ''),
-              m.mediaUrl || null,
+              mediaUrl,
               msgIdKey,
               m.timestamp || new Date(),
             ]
           );
           importedMessages++;
+        } else if (mediaUrl && (existingM.rows[0].media_url !== mediaUrl || existingM.rows[0].content_type !== contentType)) {
+          // Update existing row if stored with relative path or obsolete content_type
+          await client.query(
+            `UPDATE public.messages
+             SET media_url = $1, content_type = $2
+             WHERE id = $3`,
+            [mediaUrl, contentType, existingM.rows[0].id]
+          ).catch(() => {});
         }
       }
     }

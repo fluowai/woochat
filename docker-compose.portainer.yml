@@ -58,6 +58,15 @@ services:
       - WACALLS_HTTP_URL=http://woocrm-wacalls:8080
       - NEXT_PUBLIC_WACALLS_WS_URL=wss://woochat.wootech.com.br/calls/ws
 
+      # Armazenamento MinIO S3 Dedicado (WooChat)
+      - STORAGE_PROVIDER=minio
+      - MINIO_ENDPOINT=https://storage.wootech.com.br
+      - MINIO_BUCKET=woochat
+      - MINIO_ACCESS_KEY=VLL4JDNIPJKPPF30PXA4
+      - MINIO_SECRET_KEY=M7si1sb+Yb9w+g+mVCvNtX+IrTI3EsV+9YPyvfmL
+      - MINIO_REGION=us-east-1
+      - MINIO_PUBLIC_BASE_URL=https://storage.wootech.com.br
+
       # Integração de Funis (WooFunnel / Typebot)
       - TYPEBOT_BUILDER_URL=https://builder.woocrm.wootech.com.br
       - TYPEBOT_VIEWER_URL=https://bot.woocrm.wootech.com.br
