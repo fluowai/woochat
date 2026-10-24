@@ -2,6 +2,21 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-24 — Correção de Tipagem e Sintaxe para Build Docker CI (ProviderId woocalls & instances route)
+
+- **Problema**: O pipeline no GitHub Actions falhou durante `npm run build` no commit `f7dec46`.
+- **Causas Raiz Identificadas**:
+  1. *TS2353 em `src/lib/whatsapp/providers/registry.ts`*: No commit anterior `f7dec46`, o provedor `'woocalls'` foi adicionado ao mapa `REGISTRY`, porém o tipo `ProviderId` e o array `PROVIDER_IDS` em `src/lib/whatsapp/providers/types.ts` não haviam sido atualizados/comitados, causando erro de compilação restrita no TypeScript durante o build do Docker.
+  2. *Erro de sintaxe e PromiseLike em `src/app/api/whatsapp/instances/route.ts`*: Um fecha-chaves prematuro e chamada a `.catch()` em um builder do Supabase (que é `PromiseLike`, sem método `.catch`) quebravam a análise léxica do TypeScript.
+- **Correções Aplicadas**:
+  - `src/lib/whatsapp/providers/types.ts`: Adicionado `'woocalls'` ao `ProviderId` e `PROVIDER_IDS`.
+  - `src/lib/whatsapp/providers/registry.test.ts`: Adicionado teste unitário cobrindo `isProviderId('woocalls') === true`.
+  - `src/app/api/whatsapp/instances/route.ts`: Ajustada a estrutura de blocos do método GET e substituído `.catch()` por `.then(onfulfilled, onrejected)`.
+- **Validação**:
+  - `npx tsc --noEmit`: 100% aprovado com 0 erros.
+  - `npx vitest run`: Todos os 143 arquivos de testes passaram (1.570 testes).
+  - `npm run build`: Compilação de produção e pré-renderização estática de 98 rotas bem-sucedidas com código de saída 0.
+
 ## 2026-10-24 — Separação Completa de Abas em Canais: Não Oficial (WooHub API) vs Oficial (Meta Cloud API)
 
 - **Solicitação**: Separar totalmente a interface de Canais (`/channels`) em abas dedicadas e isoladas, eliminando a sobreposição anterior onde instâncias não oficiais e credenciais da Meta apareciam misturadas verticalmente na mesma tela.

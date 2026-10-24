@@ -146,7 +146,7 @@ export async function GET(req: NextRequest) {
             phone = detectedPhone.startsWith('+') ? detectedPhone : `+${detectedPhone}`;
             // Sync to whatsapp_channels if not already connected
             try {
-              await admin.from('whatsapp_channels').upsert(
+              const { error: upsertErr } = await admin.from('whatsapp_channels').upsert(
                 {
                   account_id: accountId,
                   provider: 'woohub',
@@ -157,7 +157,10 @@ export async function GET(req: NextRequest) {
                 },
                 { onConflict: 'phone_number_id' }
               );
-            } catch {}
+              if (upsertErr) console.warn('[WA instances] Upsert error:', upsertErr.message);
+            } catch (e) {
+              console.warn('[WA instances] Upsert exception:', e);
+            }
           }
         } else if (sStatus === 'STOPPED') {
           // If stopped, trigger start in the background to bring Baileys alive
@@ -189,14 +192,49 @@ export async function GET(req: NextRequest) {
       engineOnline = false;
     }
 
-    // Never return mock QR unless explicitly enabled in environment
-    if (!qrCode && status !== 'connected') {
-      if (process.env.ENABLE_MOCK_QR === 'true') {
-        qrCode = generateMockQrDataUrl(sessionId);
-        status = 'scan_qr';
-      } else if (!engineOnline) {
-        status = 'offline';
-      }
+    // If no channels found in DB but engine is connected, create a fallback channel
+    if (dbChannels.length === 0 && status === 'connected' && phone) {
+      const fallbackChannel = {
+        id: `engine_${phone.replace(/\D/g, '')}`,
+        account_id: accountId,
+        provider: 'woohub',
+        name: `WhatsApp (${phone})`,
+        phone_number_id: phone,
+        connection_state: 'connected',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      dbChannels.push(fallbackChannel);
+      
+      // Try to persist to DB in background
+      admin
+        .from('whatsapp_channels')
+        .upsert(
+          {
+            account_id: accountId,
+            provider: 'woohub',
+            name: `WhatsApp (${phone})`,
+            phone_number_id: phone,
+            connection_state: 'connected',
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'phone_number_id' }
+        )
+        .then(
+          ({ error }) => {
+            if (error) console.warn('[WA instances] Fallback persist error:', error.message);
+          },
+          (err: unknown) => {
+            console.warn('[WA instances] Fallback persist exception:', err);
+          }
+        );
+    }
+
+    if (process.env.ENABLE_MOCK_QR === 'true') {
+      qrCode = generateMockQrDataUrl(sessionId);
+      status = 'scan_qr';
+    } else if (!engineOnline) {
+      status = 'offline';
     }
 
     // Query message metrics for this account's instances
@@ -207,25 +245,37 @@ export async function GET(req: NextRequest) {
     let latestMessage: { content_text?: string; created_at?: string } | null = null;
 
     try {
-      const [
-        totalRes,
-        inboundRes,
-        outboundRes,
-        convRes,
-        latestRes,
-      ] = await Promise.all([
-        admin.from('messages').select('*', { count: 'exact', head: true }).eq('account_id', accountId),
-        admin.from('messages').select('*', { count: 'exact', head: true }).eq('account_id', accountId).eq('direction', 'inbound'),
-        admin.from('messages').select('*', { count: 'exact', head: true }).eq('account_id', accountId).eq('direction', 'outbound'),
-        admin.from('conversations').select('*', { count: 'exact', head: true }).eq('account_id', accountId),
-        admin.from('messages').select('content_text, created_at').eq('account_id', accountId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
-      ]);
+      // Get conversation IDs for this account first
+      const { data: acctConvs } = await admin
+        .from('conversations')
+        .select('id')
+        .eq('account_id', accountId);
+      const acctConvIds = (acctConvs || []).map((c: any) => c.id);
 
-      totalMessages = totalRes.count || 0;
-      inboundCount = inboundRes.count || 0;
-      outboundCount = outboundRes.count || 0;
-      convCount = convRes.count || 0;
-      latestMessage = latestRes.data || null;
+      if (acctConvIds.length > 0) {
+        const [
+          totalRes,
+          inboundRes,
+          outboundRes,
+          convRes,
+          latestRes,
+        ] = await Promise.all([
+          admin.from('messages').select('*', { count: 'exact', head: true }).in('conversation_id', acctConvIds),
+          admin.from('messages').select('*', { count: 'exact', head: true }).in('conversation_id', acctConvIds).eq('sender_type', 'customer'),
+          admin.from('messages').select('*', { count: 'exact', head: true }).in('conversation_id', acctConvIds).in('sender_type', ['agent', 'bot']),
+          admin.from('conversations').select('*', { count: 'exact', head: true }).eq('account_id', accountId),
+          admin.from('messages').select('content_text, created_at').in('conversation_id', acctConvIds).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+        ]);
+
+        totalMessages = totalRes.count || 0;
+        inboundCount = inboundRes.count || 0;
+        outboundCount = outboundRes.count || 0;
+        convCount = convRes.count || 0;
+        latestMessage = latestRes.data || null;
+      } else {
+        const { count } = await admin.from('conversations').select('*', { count: 'exact', head: true }).eq('account_id', accountId);
+        convCount = count || 0;
+      }
     } catch {}
 
     const enrichedChannels = dbChannels.map((c) => ({
@@ -293,17 +343,19 @@ export async function POST(req: NextRequest) {
           .maybeSingle();
 
         if (existingChannel) {
-          await admin
+          const { error: updateErr } = await admin
             .from('whatsapp_channels')
             .update({
+              account_id: accountId,
               provider: 'woohub',
               name: channelName,
               connection_state: 'connected',
               updated_at: new Date().toISOString(),
             })
             .eq('id', existingChannel.id);
+          if (updateErr) console.warn('[WA instances] Channel update error:', updateErr.message);
         } else {
-          await admin.from('whatsapp_channels').insert({
+          const { error: insertErr } = await admin.from('whatsapp_channels').insert({
             account_id: accountId,
             provider: 'woohub',
             name: channelName,
@@ -311,6 +363,7 @@ export async function POST(req: NextRequest) {
             connection_state: 'connected',
             updated_at: new Date().toISOString(),
           });
+          if (insertErr) console.warn('[WA instances] Channel insert error:', insertErr.message);
         }
 
         // Update active provider in whatsapp_config to wa-akg/woohub
@@ -451,7 +504,7 @@ export async function POST(req: NextRequest) {
       // Sync to database
       if (connectedPhone) {
         try {
-          await admin.from('whatsapp_channels').upsert(
+          const { error: upsertErr } = await admin.from('whatsapp_channels').upsert(
             {
               account_id: accountId,
               provider: 'woohub',
@@ -462,7 +515,10 @@ export async function POST(req: NextRequest) {
             },
             { onConflict: 'phone_number_id' }
           );
-        } catch {}
+          if (upsertErr) console.warn('[WA instances] QR upsert error:', upsertErr.message);
+        } catch (e) {
+          console.warn('[WA instances] QR upsert exception:', e);
+        }
       }
 
       return NextResponse.json({

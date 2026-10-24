@@ -58,6 +58,7 @@ describe('provider registry', () => {
     expect(isProviderId('wa-akg')).toBe(true);
     expect(isProviderId('woohub')).toBe(true);
     expect(isProviderId('wuzapi')).toBe(true);
+    expect(isProviderId('woocalls')).toBe(true);
     expect(isProviderId('evolution')).toBe(false);
     expect(isProviderId('twilio')).toBe(false);
     expect(isProviderId(undefined)).toBe(false);

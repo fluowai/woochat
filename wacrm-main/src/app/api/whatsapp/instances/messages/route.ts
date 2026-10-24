@@ -84,7 +84,14 @@ export async function GET(req: NextRequest) {
     const limit = Math.min(Math.max(parseInt(searchParams.get('limit') || '50', 10), 1), 200);
     const offset = Math.max(parseInt(searchParams.get('offset') || '0', 10), 0);
 
-    // 1. Fetch messages with contact and conversation metadata
+    // 1. Get all conversation IDs for this account
+    const { data: accountConvs } = await admin
+      .from('conversations')
+      .select('id')
+      .eq('account_id', accountId);
+    const convIds = (accountConvs || []).map((c: any) => c.id);
+
+    // 2. Fetch messages for those conversations
     let query = admin
       .from('messages')
       .select(
@@ -92,35 +99,41 @@ export async function GET(req: NextRequest) {
         id,
         message_id,
         conversation_id,
-        contact_id,
-        direction,
         sender_type,
-        message_type,
+        content_type,
         content_text,
         media_url,
         status,
         created_at,
-        contacts (
-          id,
-          full_name,
-          phone
-        ),
         conversations (
           id,
           status,
-          unread_count
+          unread_count,
+          contacts (
+            id,
+            full_name,
+            phone
+          )
         )
       `
       )
-      .eq('account_id', accountId)
       .order('created_at', { ascending: false });
 
-    if (direction === 'inbound' || direction === 'outbound') {
-      query = query.eq('direction', direction);
+    if (convIds.length > 0) {
+      query = query.in('conversation_id', convIds);
+    } else {
+      query = query.eq('conversation_id', '00000000-0000-0000-0000-000000000000');
+    }
+
+    if (direction === 'inbound') {
+      query = query.eq('sender_type', 'customer');
+    } else if (direction === 'outbound') {
+      query = query.in('sender_type', ['agent', 'bot']);
     }
 
     if (messageType !== 'all') {
-      query = query.eq('message_type', messageType);
+      const ct = messageType === 'audio' ? 'audio' : messageType === 'media' ? 'image' : messageType;
+      query = query.eq('content_type', ct);
     }
 
     if (search) {
@@ -136,37 +149,47 @@ export async function GET(req: NextRequest) {
     }
 
     // 2. Fetch global counts for this account
-    const [totalRes, inboundRes, outboundRes, convRes] = await Promise.all([
-      admin.from('messages').select('*', { count: 'exact', head: true }).eq('account_id', accountId),
-      admin.from('messages').select('*', { count: 'exact', head: true }).eq('account_id', accountId).eq('direction', 'inbound'),
-      admin.from('messages').select('*', { count: 'exact', head: true }).eq('account_id', accountId).eq('direction', 'outbound'),
-      admin.from('conversations').select('*', { count: 'exact', head: true }).eq('account_id', accountId),
-    ]);
+    const { data: convsForCount } = await admin
+      .from('conversations')
+      .select('id')
+      .eq('account_id', accountId);
+    const convIdsForCount = (convsForCount || []).map((c: any) => c.id);
 
-    const totalCount = totalRes.count || 0;
-    const inboundCount = inboundRes.count || 0;
-    const outboundCount = outboundRes.count || 0;
-    const conversationsCount = convRes.count || 0;
+    let totalCount = 0;
+    let inboundCount = 0;
+    let outboundCount = 0;
+    let conversationsCount = convIdsForCount.length;
+
+    if (convIdsForCount.length > 0) {
+      const [totalRes, inboundRes, outboundRes] = await Promise.all([
+        admin.from('messages').select('*', { count: 'exact', head: true }).in('conversation_id', convIdsForCount),
+        admin.from('messages').select('*', { count: 'exact', head: true }).in('conversation_id', convIdsForCount).eq('sender_type', 'customer'),
+        admin.from('messages').select('*', { count: 'exact', head: true }).in('conversation_id', convIdsForCount).in('sender_type', ['agent', 'bot']),
+      ]);
+      totalCount = totalRes.count || 0;
+      inboundCount = inboundRes.count || 0;
+      outboundCount = outboundRes.count || 0;
+    }
 
     const formattedMessages = (rawMessages || []).map((m: any) => {
-      const contact = Array.isArray(m.contacts) ? m.contacts[0] : m.contacts;
-      const conversation = Array.isArray(m.conversations) ? m.conversations[0] : m.conversations;
+      const conv = Array.isArray(m.conversations) ? m.conversations[0] : m.conversations;
+      const contact = conv ? (Array.isArray(conv.contacts) ? conv.contacts[0] : conv.contacts) : null;
 
       return {
         id: m.id,
         messageId: m.message_id,
         conversationId: m.conversation_id,
-        contactId: m.contact_id,
+        contactId: contact?.id || null,
         contactName: contact?.full_name || 'Contato WhatsApp',
         contactPhone: contact?.phone || 'Número não informado',
-        direction: m.direction || (m.sender_type === 'customer' ? 'inbound' : 'outbound'),
+        direction: m.sender_type === 'customer' ? 'inbound' : 'outbound',
         senderType: m.sender_type,
-        messageType: m.message_type || 'text',
+        messageType: m.content_type || 'text',
         contentText: m.content_text || '',
         mediaUrl: m.media_url,
         status: m.status || 'delivered',
         createdAt: m.created_at,
-        conversationStatus: conversation?.status || 'open',
+        conversationStatus: conv?.status || 'open',
       };
     });
 
