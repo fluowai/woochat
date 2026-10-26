@@ -548,6 +548,23 @@ export async function sendMessageToConversation(
     })
     .eq('id', conversationId);
 
+  // Broadcast realtime update to open inboxes
+  try {
+    const realtimeChannel = db.channel('inbox-realtime');
+    await realtimeChannel.send({
+      type: 'broadcast',
+      event: 'inbox_update',
+      payload: {
+        type: 'message',
+        conversation_id: conversationId,
+        message: messageRecord,
+        account_id: accountId,
+      },
+    });
+  } catch {
+    // best-effort
+  }
+
   // Stop waiting timer and record first response time if applicable
   try {
     await supabaseAdmin().rpc('record_conversation_agent_response', {

@@ -79,6 +79,26 @@ export function useRealtime({
             });
           }
         )
+        .on(
+          "broadcast",
+          { event: "inbox_update" },
+          (payload) => {
+            const data = payload.payload;
+            if (data?.type === "message" && data.message) {
+              onMessageRef.current?.({
+                eventType: "INSERT",
+                new: data.message as Message,
+                old: {},
+              });
+            } else if (data?.type === "conversation" && data.conversation) {
+              onConversationRef.current?.({
+                eventType: "UPDATE",
+                new: data.conversation as Conversation,
+                old: {},
+              });
+            }
+          }
+        )
         .subscribe((status, err) => {
           if (isCancelled) return;
 

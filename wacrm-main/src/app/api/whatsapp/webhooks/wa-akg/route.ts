@@ -362,6 +362,34 @@ async function processAkgWebhook(payload: any) {
           .eq('id', conversationId);
       });
 
+      // 4.1 Dispatch Realtime WebSocket Broadcast immediately to open inboxes
+      try {
+        const realtimeChannel = db.channel('inbox-realtime');
+        await realtimeChannel.send({
+          type: 'broadcast',
+          event: 'inbox_update',
+          payload: {
+            type: 'message',
+            conversation_id: conversationId,
+            message: {
+              id: insertedMsg?.id || `msg_${messageId}`,
+              conversation_id: conversationId,
+              message_id: messageId,
+              sender_type: fromMe ? 'agent' : 'customer',
+              content_type: mediaType,
+              content_text: contentText || (mediaType !== 'text' ? `[${mediaType}]` : ''),
+              media_url: mediaUrl,
+              status: 'delivered',
+              created_at: new Date().toISOString(),
+              ai_generated: false,
+            },
+            account_id: accountId,
+          },
+        });
+      } catch (bcErr) {
+        // best-effort
+      }
+
       // 5. Trigger Hermes AI Auto-Reply if inbound (only when text or transcribed audio present)
       if (conversationId && contactId && configOwnerUserId && contentText.trim()) {
         try {
