@@ -2,6 +2,33 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-26 — Sincronização em Tempo Real (WebSocket + REPLICA IDENTITY FULL + Heartbeat Auto-Sync) e Abertura do Layout da Caixa de Entrada
+
+- **Solicitação**:
+  - Tratar a sincronização em tempo real que não estava atualizando de forma automática (necessidade de WebSockets e garantia de push sem necessidade de F5).
+  - Melhorar o layout da caixa de entrada que estava apertado (abas truncadas como "C..." e "Gr...", largura da lista de conversas muito estreita, e painel lateral ocupando espaço sem botão de destaque).
+
+- **Diagnóstico e Correções Técnicas**:
+  1. *Falta de REPLICA IDENTITY FULL no PostgreSQL / Supabase Realtime*:
+     - O Supabase Realtime utiliza decodificação lógica de WAL para avaliar as políticas RLS (`conversations_select` e `messages_select`).
+     - As tabelas `conversations` e `messages` estavam com `REPLICA IDENTITY DEFAULT`. Com isso, em eventos de `UPDATE` (como `last_message_text`, `last_message_at` e `unread_count`), o WAL não continha as colunas necessárias (`account_id`, `conversation_id`), fazendo com que o Supabase Realtime descartasse silenciosamente os eventos e impedisse a entrega aos clientes via WebSocket.
+     - **Correção**: Executado `ALTER TABLE public.conversations REPLICA IDENTITY FULL;`, `ALTER TABLE public.messages REPLICA IDENTITY FULL;`, `ALTER TABLE public.contacts REPLICA IDENTITY FULL;` e criada a migração `supabase/migrations/065_realtime_replica_identity.sql`.
+  2. *Resiliência e Auto-Reconexão no Cliente WebSocket (`use-realtime.ts`)*:
+     - Adicionado tratamento para reconexão automática com backoff em caso de `CHANNEL_ERROR` ou `TIMED_OUT`, evitando que o canal WebSocket fique permanentemente morto em quedas transitórias de rede.
+  3. *Motor Híbrido de Sincronização Ativa (WebSocket + Heartbeat Auto-Sync em `inbox/page.tsx`)*:
+     - Implementado heartbeat inteligente: enquanto o usuário estiver com a aba visível, um polling leve (3.5s para a conversa aberta e 5s para a lista geral) verifica alterações incrementais.
+     - Isso garante que a caixa de entrada NUNCA fique travada, mesmo se o navegador suspender WebSockets em segundo plano ou em oscilações móveis.
+  4. *Expansão do Layout da Caixa de Entrada (`conversation-list.tsx` e `message-thread.tsx`)*:
+     - Largura da lista de conversas aumentada de `lg:w-80` (320px) para `lg:w-[380px] xl:w-[420px] 2xl:w-[440px] shrink-0`.
+     - As abas "Conversas", "Grupos" e "Todas" agora possuem espaço amplo, eliminando completamente a truncagem visual ("C..." e "Gr...").
+     - Adicionado indicador visual de tempo real no cabeçalho do chat (`🟢 Tempo Real`).
+     - Botão de alternância da barra lateral de detalhes do contato aprimorado com rótulo "Detalhes" / "Ocultar", permitindo que o atendente expanda o chat para largura máxima com 1 clique.
+
+- **Validações Executadas**:
+  - `npm run typecheck`: **0 erros TypeScript**.
+  - `npm test (instances/messages)`: 4/4 testes passando.
+  - Banco de Dados: `REPLICA IDENTITY FULL` ativo em todas as tabelas e registrado na migração 065.
+
 ## 2026-10-25 — Separação de Grupos de Mensagens Diretas (1:1), Resolução de Grupos por Nome Real e Segmentação no Inbox
 
 - **Solicitação**:

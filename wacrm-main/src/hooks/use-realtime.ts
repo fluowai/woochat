@@ -26,6 +26,7 @@ export function useRealtime({
 }: UseRealtimeOptions) {
   const channelRef = useRef<RealtimeChannel | null>(null);
   const [isConnected, setIsConnected] = useState(false);
+  const retryTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Store latest callbacks in refs to avoid re-subscribing when the
   // parent re-renders with fresh closures. Assigned inside an effect
@@ -42,41 +43,76 @@ export function useRealtime({
   useEffect(() => {
     if (!enabled) return;
 
-    const supabase = createClient();
+    let isCancelled = false;
 
-    const channel = supabase
-      .channel(channelName)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "messages" },
-        (payload) => {
-          onMessageRef.current?.({
-            eventType: payload.eventType as RealtimeEvent<Message>["eventType"],
-            new: payload.new as Message,
-            old: payload.old as Partial<Message>,
-          });
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "conversations" },
-        (payload) => {
-          onConversationRef.current?.({
-            eventType: payload.eventType as RealtimeEvent<Conversation>["eventType"],
-            new: payload.new as Conversation,
-            old: payload.old as Partial<Conversation>,
-          });
-        }
-      )
-      .subscribe((status) => {
-        setIsConnected(status === "SUBSCRIBED");
-      });
+    const setupChannel = () => {
+      if (isCancelled) return;
 
-    channelRef.current = channel;
+      const supabase = createClient();
+
+      if (channelRef.current) {
+        supabase.removeChannel(channelRef.current);
+        channelRef.current = null;
+      }
+
+      const channel = supabase
+        .channel(channelName)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "messages" },
+          (payload) => {
+            onMessageRef.current?.({
+              eventType: payload.eventType as RealtimeEvent<Message>["eventType"],
+              new: payload.new as Message,
+              old: payload.old as Partial<Message>,
+            });
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "conversations" },
+          (payload) => {
+            onConversationRef.current?.({
+              eventType: payload.eventType as RealtimeEvent<Conversation>["eventType"],
+              new: payload.new as Conversation,
+              old: payload.old as Partial<Conversation>,
+            });
+          }
+        )
+        .subscribe((status, err) => {
+          if (isCancelled) return;
+
+          const subscribed = status === "SUBSCRIBED";
+          setIsConnected(subscribed);
+
+          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+            console.warn(`[useRealtime] Channel ${channelName} ${status}:`, err);
+            // Auto-retry connection after 3s backoff
+            if (!retryTimeoutRef.current) {
+              retryTimeoutRef.current = setTimeout(() => {
+                retryTimeoutRef.current = null;
+                if (!isCancelled) setupChannel();
+              }, 3000);
+            }
+          }
+        });
+
+      channelRef.current = channel;
+    };
+
+    setupChannel();
 
     return () => {
-      supabase.removeChannel(channel);
-      channelRef.current = null;
+      isCancelled = true;
+      if (retryTimeoutRef.current) {
+        clearTimeout(retryTimeoutRef.current);
+        retryTimeoutRef.current = null;
+      }
+      if (channelRef.current) {
+        const supabase = createClient();
+        supabase.removeChannel(channelRef.current);
+        channelRef.current = null;
+      }
       setIsConnected(false);
     };
   }, [channelName, enabled]);

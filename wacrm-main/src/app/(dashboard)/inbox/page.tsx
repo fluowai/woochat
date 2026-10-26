@@ -427,6 +427,63 @@ function InboxPageInner() {
     setResyncToken((n) => n + 1);
   }, []);
 
+  /**
+   * Active conversation smart auto-sync interval (heartbeat).
+   * Ensures 100% real-time synchronization even if WebSockets are temporarily
+   * degraded or throttled by browser power management.
+   */
+  useEffect(() => {
+    if (!activeConversation?.id) return;
+    const convId = activeConversation.id;
+
+    const interval = setInterval(async () => {
+      if (document.visibilityState !== "visible") return;
+
+      try {
+        const supabase = createClient();
+        const { data, error } = await supabase
+          .from("messages")
+          .select("*")
+          .eq("conversation_id", convId)
+          .order("created_at", { ascending: true });
+
+        if (!error && data && data.length > 0) {
+          setMessages((prev) => {
+            const persistedOnly = prev.filter((m) => !m.id.startsWith("temp-"));
+            if (data.length === persistedOnly.length) {
+              const anyStatusChanged = data.some((fresh, idx) => {
+                const old = persistedOnly[idx];
+                return old && old.status !== fresh.status;
+              });
+              if (!anyStatusChanged) return prev;
+            }
+
+            const tempMsgs = prev.filter((m) => m.id.startsWith("temp-"));
+            return [...data, ...tempMsgs];
+          });
+        }
+      } catch {
+        // best-effort
+      }
+    }, 3500);
+
+    return () => clearInterval(interval);
+  }, [activeConversation?.id]);
+
+  /**
+   * Periodic auto-sync for conversation list (every 5s when tab is active).
+   * Ensures new WhatsApp messages from any contact immediately surface at the top.
+   */
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        setResyncToken((n) => n + 1);
+      }
+    }, 5000);
+
+    return () => clearInterval(interval);
+  }, []);
+
   const handleConversationsLoaded = useCallback(
     (loaded: Conversation[]) => {
       setConversations(loaded);
@@ -651,6 +708,7 @@ function InboxPageInner() {
             contactPanelOpen={contactPanelOpen}
             onToggleContactPanel={handleToggleContactPanel}
             isOfficialMeta={isOfficialMeta}
+            isRealtimeConnected={isConnected}
           />
         </div>
 

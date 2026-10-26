@@ -247,10 +247,9 @@ export function ConversationList({
   const activeFilter = FILTER_OPTIONS.find((o) => o.value === filter);
 
   return (
-    // w-full on mobile so the list occupies the whole viewport when it's
-    // the single pane showing; fixed 320px on desktop where it shares the
-    // row with the thread + contact sidebar.
-    <div className="flex h-full w-full flex-col border-r border-border bg-card lg:w-80">
+    // Responsive width: 380px on desktop (lg), 420px on xl, 440px on 2xl
+    // Gives plenty of room for tabs, badges, and message snippets without feeling cramped.
+    <div className="flex h-full w-full flex-col border-r border-border bg-card lg:w-[380px] xl:w-[420px] 2xl:w-[440px] shrink-0">
       {/* Search + Filter */}
       <div className="space-y-2 border-b border-border p-3">
         {/* Segmented Chat Type Switcher */}
@@ -258,8 +257,9 @@ export function ConversationList({
           <button
             type="button"
             onClick={() => setChatTab("direct")}
+            title={`${t("tabDirect")} (${directCount})`}
             className={cn(
-              "flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-all",
+              "flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-all min-w-0",
               chatTab === "direct"
                 ? "bg-card text-foreground shadow-sm font-semibold"
                 : "text-muted-foreground hover:text-foreground"
@@ -268,7 +268,7 @@ export function ConversationList({
             <MessageSquare className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">{t("tabDirect")}</span>
             {directCount > 0 && (
-              <span className="rounded-full bg-muted-foreground/15 px-1.5 py-0.2 text-[10px] font-semibold shrink-0">
+              <span className="rounded-full bg-muted-foreground/15 px-1.5 py-0.5 text-[10px] font-semibold shrink-0">
                 {directCount}
               </span>
             )}
@@ -276,8 +276,9 @@ export function ConversationList({
           <button
             type="button"
             onClick={() => setChatTab("groups")}
+            title={`${t("tabGroups")} (${groupsCount})`}
             className={cn(
-              "flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-all",
+              "flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-all min-w-0",
               chatTab === "groups"
                 ? "bg-card text-emerald-600 dark:text-emerald-400 shadow-sm font-semibold"
                 : "text-muted-foreground hover:text-foreground"
@@ -286,7 +287,7 @@ export function ConversationList({
             <Users className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">{t("tabGroups")}</span>
             {groupsCount > 0 && (
-              <span className="rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 px-1.5 py-0.2 text-[10px] font-semibold shrink-0">
+              <span className="rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 px-1.5 py-0.5 text-[10px] font-semibold shrink-0">
                 {groupsCount}
               </span>
             )}
@@ -294,15 +295,16 @@ export function ConversationList({
           <button
             type="button"
             onClick={() => setChatTab("all")}
+            title={`${t("tabAll")} (${conversations.length})`}
             className={cn(
-              "flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-all",
+              "flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-all min-w-0",
               chatTab === "all"
                 ? "bg-card text-foreground shadow-sm font-semibold"
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
             <span className="truncate">{t("tabAll")}</span>
-            <span className="rounded-full bg-muted-foreground/15 px-1.5 py-0.2 text-[10px] font-semibold shrink-0">
+            <span className="rounded-full bg-muted-foreground/15 px-1.5 py-0.5 text-[10px] font-semibold shrink-0">
               {conversations.length}
             </span>
           </button>

@@ -112,6 +112,8 @@ interface MessageThreadProps {
   onToggleContactPanel?: () => void;
   /** Whether the active channel is official Meta WABA. Defaults to false (unofficial WA-AKG/WooHub has no 24h window). */
   isOfficialMeta?: boolean;
+  /** Whether Supabase Realtime WebSocket is connected */
+  isRealtimeConnected?: boolean;
 }
 
 function formatDateSeparator(dateStr: string, t: ReturnType<typeof useTranslations>): string {
@@ -171,6 +173,7 @@ export function MessageThread({
   contactPanelOpen,
   onToggleContactPanel,
   isOfficialMeta = false,
+  isRealtimeConnected = false,
 }: MessageThreadProps) {
   const t = useTranslations("Inbox.messageThread");
   const tTimer = useTranslations("Inbox.sessionTimer");
@@ -966,6 +969,26 @@ export function MessageThread({
         </div>
 
         <div className="flex items-center gap-2">
+          {/* Live Realtime Indicator */}
+          <div
+            className="hidden sm:inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-[10px] font-medium border bg-muted/40 transition-colors"
+            title={
+              isRealtimeConnected
+                ? "Sincronização em tempo real ativa (WebSocket conectado)"
+                : "Sincronizando via intervalo de segurança"
+            }
+          >
+            <span
+              className={cn(
+                "h-2 w-2 rounded-full",
+                isRealtimeConnected ? "bg-emerald-500 animate-pulse" : "bg-amber-400"
+              )}
+            />
+            <span className="text-muted-foreground text-[10px]">
+              {isRealtimeConnected ? "Tempo Real" : "Sincronizando"}
+            </span>
+          </div>
+
           {/* Wootech Voice WebRTC Softphone Trigger */}
           <Button
             type="button"
@@ -986,11 +1009,7 @@ export function MessageThread({
             <span className="hidden sm:inline">Ligar WhatsApp</span>
           </Button>
 
-          {/* Contact-panel toggle — desktop only. The contact sidebar
-              eats a chunk of horizontal width that crowds the thread on
-              smaller laptops; this lets agents reclaim it when they just
-              want to read and reply. Hidden on mobile, where the sidebar
-              never renders as a permanent panel anyway. Issue #258. */}
+          {/* Contact-panel toggle — desktop only */}
           {onToggleContactPanel && (
             <button
               type="button"
@@ -998,17 +1017,25 @@ export function MessageThread({
               aria-label={
                 contactPanelOpen ? t("hideContactPanel") : t("showContactPanel")
               }
-              title={contactPanelOpen ? t("hideContact") : t("showContact")}
+              title={contactPanelOpen ? "Ocultar detalhes do contato" : "Exibir detalhes do contato"}
               aria-pressed={contactPanelOpen}
               className={cn(
-                "hidden h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground lg:inline-flex",
-                contactPanelOpen ? "text-primary" : "text-muted-foreground",
+                "hidden h-8 px-2 items-center gap-1.5 text-xs rounded-md border transition-colors lg:inline-flex",
+                contactPanelOpen
+                  ? "bg-muted text-foreground border-border hover:bg-muted/80"
+                  : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20",
               )}
             >
               {contactPanelOpen ? (
-                <PanelRightClose className="h-4 w-4" />
+                <>
+                  <PanelRightClose className="h-3.5 w-3.5" />
+                  <span className="hidden xl:inline text-[11px]">Ocultar</span>
+                </>
               ) : (
-                <PanelRightOpen className="h-4 w-4" />
+                <>
+                  <PanelRightOpen className="h-3.5 w-3.5" />
+                  <span className="hidden xl:inline text-[11px]">Detalhes</span>
+                </>
               )}
             </button>
           )}
