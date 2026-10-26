@@ -1,11 +1,4 @@
-// ============================================================
-// WA-AKG (Baileys Multi-Device WhatsApp Gateway) Adapter
-//
-// Connects WACRM to the headless WA-AKG instance running locally
-// or in Docker. Implements WhatsAppProvider for transparent
-// dispatch from send-message.ts and inbox actions.
-// ============================================================
-
+import { createClient as createAdminClient } from '@supabase/supabase-js';
 import type {
   NormalizedProviderError,
   ProviderCapabilities,
@@ -30,6 +23,13 @@ const WA_AKG_CAPABILITIES: ProviderCapabilities = {
   requiresApprovedTemplates: false,
 };
 
+function getAdminClient() {
+  return createAdminClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
+}
+
 function getBaseUrl(): string {
   const url = process.env.WA_AKG_BASE_URL || 'http://localhost:3001';
   return url.replace(/\/+$/, '');
@@ -39,13 +39,26 @@ function getApiKey(): string {
   return process.env.WA_AKG_API_KEY || '';
 }
 
-function cleanPhone(phone: string): string {
-  let cleaned = phone.replace(/\D/g, '');
-  // Format for WhatsApp JID if not present
-  if (!cleaned.includes('@s.whatsapp.net')) {
-    cleaned = `${cleaned}@s.whatsapp.net`;
+async function cleanPhone(phone: string): Promise<string> {
+  if (!phone) return '';
+  if (phone.includes('@s.whatsapp.net') || phone.includes('@g.us') || phone.includes('@lid')) {
+    return phone;
   }
-  return cleaned;
+
+  // 1. Resolve canonical WhatsApp JID (handles Brazilian 9th digit differences)
+  try {
+    const admin = getAdminClient();
+    const { data } = await admin.rpc('fn_resolve_whatsapp_jid', { p_phone: phone });
+    if (data && typeof data === 'string' && data.includes('@')) {
+      return data;
+    }
+  } catch {}
+
+  let cleaned = phone.replace(/\D/g, '');
+  if ((cleaned.length === 10 || cleaned.length === 11) && !cleaned.startsWith('55')) {
+    cleaned = `55${cleaned}`;
+  }
+  return `${cleaned}@s.whatsapp.net`;
 }
 
 function resolveSessionId(args: { phoneNumberId?: string; accessToken?: string }): string {
@@ -74,7 +87,7 @@ export const waAkgProvider: WhatsAppProvider = {
   async sendText(args): Promise<MetaSendResult> {
     const baseUrl = getBaseUrl();
     const apiKey = getApiKey();
-    const recipient = cleanPhone(args.to);
+    const recipient = await cleanPhone(args.to);
     const sessionId = resolveSessionId(args);
 
     const url = `${baseUrl}/api/messages/${sessionId}/${encodeURIComponent(recipient)}/send`;
@@ -108,7 +121,7 @@ export const waAkgProvider: WhatsAppProvider = {
   async sendMedia(args): Promise<MetaSendResult> {
     const baseUrl = getBaseUrl();
     const apiKey = getApiKey();
-    const recipient = cleanPhone(args.to);
+    const recipient = await cleanPhone(args.to);
     const sessionId = resolveSessionId(args);
 
     const url = `${baseUrl}/api/messages/${sessionId}/${encodeURIComponent(recipient)}/send`;
@@ -206,7 +219,7 @@ export const waAkgProvider: WhatsAppProvider = {
   async sendReaction(args): Promise<void> {
     const baseUrl = getBaseUrl();
     const apiKey = getApiKey();
-    const recipient = cleanPhone(args.to);
+    const recipient = await cleanPhone(args.to);
     const sessionId = resolveSessionId(args);
 
     await fetch(
@@ -230,7 +243,7 @@ export const waAkgProvider: WhatsAppProvider = {
     const baseUrl = getBaseUrl();
     const apiKey = getApiKey();
     const sessionId = resolveSessionId(args);
-    const recipient = (args as { to?: string }).to ? cleanPhone((args as { to?: string }).to!) : null;
+    const recipient = (args as { to?: string }).to ? await cleanPhone((args as { to?: string }).to!) : null;
 
     if (recipient) {
       await fetch(

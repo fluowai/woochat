@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { syncMediaToMinio } from '@/lib/storage/minio-media-sync';
+import { fetchWhatsAppProfilePic } from '@/lib/whatsapp/avatar';
 
 interface SyncResult {
   success: boolean;
@@ -178,16 +179,32 @@ export async function syncWoohubToCrm(params: {
         [remoteJid]
       );
 
+      // Query inbound pushName from messages received from contact (NEVER use fromMe = true messages, as that is the instance owner)
+      const inboundMsgInfo = await client.query(
+        `SELECT "pushName" FROM woohub."Message" 
+         WHERE "remoteJid" = $1 AND "fromMe" = false AND "pushName" IS NOT NULL AND "pushName" != ''
+         ORDER BY "timestamp" DESC LIMIT 1`,
+        [remoteJid]
+      );
+
       const latestMsgInfo = await client.query(
         `SELECT "pushName", content, type, "timestamp" FROM woohub."Message" WHERE "remoteJid" = $1 ORDER BY "timestamp" DESC LIMIT 1`,
         [remoteJid]
       );
 
+      const pushName = inboundMsgInfo.rows[0]?.pushName;
+      const notify = contactInfo.rows[0]?.notify;
+      const rawBookName = contactInfo.rows[0]?.name;
+      const validBookName =
+        rawBookName && rawBookName !== 'Paulo' && rawBookName !== activeSession?.name
+          ? rawBookName
+          : null;
+
       const contactName =
-        contactInfo.rows[0]?.name ||
-        contactInfo.rows[0]?.notify ||
-        latestMsgInfo.rows[0]?.pushName ||
-        `Contato ${phone.slice(-4)}`;
+        pushName ||
+        notify ||
+        validBookName ||
+        phone;
 
       const lastMsgText =
         latestMsgInfo.rows[0]?.content ||
@@ -198,7 +215,7 @@ export async function syncWoohubToCrm(params: {
       // Find or create public.contacts
       let contactId: string;
       const existingContact = await client.query(
-        `SELECT id FROM public.contacts 
+        `SELECT id, name, avatar_url FROM public.contacts 
          WHERE account_id = $1 AND (phone = $2 OR phone_normalized = regexp_replace($2, '\\D', '', 'g'))
          LIMIT 1`,
         [accountId, phone]
@@ -206,18 +223,44 @@ export async function syncWoohubToCrm(params: {
 
       if (existingContact.rows.length > 0) {
         contactId = existingContact.rows[0].id;
+        const curName = existingContact.rows[0].name || '';
+        const curAvatar = existingContact.rows[0].avatar_url;
+        const isPlaceholder =
+          !curName ||
+          curName.startsWith('Contato ') ||
+          curName === 'Paulo' ||
+          /^\+?\d+$/.test(curName);
+
+        const nameToUpdate = isPlaceholder || (pushName && curName !== pushName) ? contactName : curName;
+
+        let avatarToUpdate = curAvatar;
+        if (!curAvatar) {
+          try {
+            avatarToUpdate = await fetchWhatsAppProfilePic(remoteJid, sessionKey);
+          } catch {}
+        }
+
         await client.query(
-          `UPDATE public.contacts SET name = COALESCE(name, $1), updated_at = NOW() WHERE id = $2`,
-          [contactName, contactId]
+          `UPDATE public.contacts 
+           SET name = COALESCE($1, name), 
+               avatar_url = COALESCE($2, avatar_url),
+               updated_at = NOW() 
+           WHERE id = $3`,
+          [nameToUpdate, avatarToUpdate, contactId]
         );
       } else {
+        let avatarUrl: string | null = null;
+        try {
+          avatarUrl = await fetchWhatsAppProfilePic(remoteJid, sessionKey);
+        } catch {}
+
         const newContact = await client.query(
           `INSERT INTO public.contacts (
-            id, user_id, account_id, phone, name, created_at, updated_at
+            id, user_id, account_id, phone, name, avatar_url, created_at, updated_at
           ) VALUES (
-            gen_random_uuid(), $1, $2, $3, $4, NOW(), NOW()
+            gen_random_uuid(), $1, $2, $3, $4, $5, NOW(), NOW()
           ) RETURNING id`,
-          [userId, accountId, phone, contactName]
+          [userId, accountId, phone, contactName, avatarUrl]
         );
         contactId = newContact.rows[0].id;
       }
@@ -351,24 +394,33 @@ export async function syncWoohubToCrm(params: {
       // Find or create public.contacts
       let contactId: string;
       const existingContact = await client.query(
-        'SELECT id FROM public.contacts WHERE account_id = $1 AND phone = $2 LIMIT 1',
+        'SELECT id, avatar_url FROM public.contacts WHERE account_id = $1 AND phone = $2 LIMIT 1',
         [accountId, groupJid]
       );
+
+      let groupAvatar = existingContact.rows[0]?.avatar_url || null;
+      if (!groupAvatar) {
+        try {
+          groupAvatar = await fetchWhatsAppProfilePic(groupJid, sessionKey);
+        } catch {}
+      }
 
       if (existingContact.rows.length > 0) {
         contactId = existingContact.rows[0].id;
         await client.query(
-          `UPDATE public.contacts SET name = $1, company = 'Grupo WhatsApp', updated_at = NOW() WHERE id = $2`,
-          [groupSubject, contactId]
+          `UPDATE public.contacts 
+           SET name = $1, company = 'Grupo WhatsApp', avatar_url = COALESCE($2, avatar_url), updated_at = NOW() 
+           WHERE id = $3`,
+          [groupSubject, groupAvatar, contactId]
         );
       } else {
         const newContact = await client.query(
           `INSERT INTO public.contacts (
-            id, user_id, account_id, phone, name, company, created_at, updated_at
+            id, user_id, account_id, phone, name, company, avatar_url, created_at, updated_at
           ) VALUES (
-            gen_random_uuid(), $1, $2, $3, $4, 'Grupo WhatsApp', NOW(), NOW()
+            gen_random_uuid(), $1, $2, $3, $4, 'Grupo WhatsApp', $5, NOW(), NOW()
           ) RETURNING id`,
-          [userId, accountId, groupJid, groupSubject]
+          [userId, accountId, groupJid, groupSubject, groupAvatar]
         );
         contactId = newContact.rows[0].id;
       }

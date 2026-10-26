@@ -2,7 +2,39 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
-## 2026-10-26 — Sincronização em Tempo Real (WebSocket + REPLICA IDENTITY FULL + Heartbeat Auto-Sync) e Abertura do Layout da Caixa de Entrada
+## 2026-10-26 — Resolução Automática do 9º Dígito Brasileiro no WhatsApp, Trigger PostgreSQL de Tempo Real e Unificação de Contatos
+
+- **Solicitação**:
+  - Mensagem enviada para o número `48991138937` não chegou no WhatsApp do destinatário.
+  - Painel de mensagens não estava atualizando em tempo real com as respostas recebidas.
+
+- **Causa Raiz Identificada**:
+  1. *Divergência de Roteamento do 9º Dígito no WhatsApp (Brasil / DDD 48)*:
+     - No Brasil (especialmente fora de SP/RJ, DDDs 31 a 99), contas antigas do WhatsApp criadas antes da portabilidade do 9º dígito foram registradas e mantidas nos servidores da Meta com JID de 8 dígitos após o DDD (ex.: `554891138937@s.whatsapp.net`).
+     - Ao digitar ou salvar o contato com 9 dígitos (`48991138937` ou `5548991138937`), o envio era direcionado ao JID `5548991138937@s.whatsapp.net`, que o servidor aceitava sem erro, mas o aparelho físico do usuário nunca recebia.
+     - Quando o contato respondeu do seu aparelho real, o webhook recebeu a mensagem de `554891138937@s.whatsapp.net`. Como a busca de contato era estrita (`eq('phone', phone)`), o CRM criou um segundo contato duplicado ("C") com uma segunda conversa, deixando a conversa onde o usuário estava olhando sem nenhuma atualização.
+  2. *Falha na Atualização da Conversa no Webhook e Falta de Trigger de Banco*:
+     - O webhook `wa-akg/route.ts` tentava atualizar a coluna inexistente `last_message_preview` (o nome correto no schema é `last_message_text`) e chamava uma RPC inexistente no DB. Isso gerava erro e abortava o update de `last_message_at` e `unread_count` na tabela `conversations`.
+     - Sem o update em `conversations`, o Supabase Realtime nunca disparava o evento `UPDATE` para os clientes conectados via WebSocket.
+
+- **Solução Implementada**:
+  1. *Função PostgreSQL Canônica de Resolução de JID (`fn_resolve_whatsapp_jid`)*:
+     - Criada a migração `supabase/migrations/067_resolve_whatsapp_jid.sql`.
+     - A função inspeciona contatos e mensagens recebidas no schema `woohub` e resolve automaticamente variações com e sem 9º dígito (`5548991138937`, `48991138937`, `+55 (48) 99113-8937` -> `554891138937@s.whatsapp.net`).
+  2. *Resolução Transparente no Provedor (`src/lib/whatsapp/providers/wa-akg-provider.ts`)*:
+     - Função `cleanPhone` agora consulta `fn_resolve_whatsapp_jid`. Qualquer mensagem enviada para o número com 9 dígitos é automaticamente despachada para o JID ativo correspondente.
+  3. *Busca Abrangente de Contatos no Webhook (`src/app/api/whatsapp/webhooks/wa-akg/route.ts`)*:
+     - Webhook gera candidatos com e sem o 9º dígito (`in('phone', phoneCandidates)`), garantindo que mensagens recebidas de `554891138937` encontrem contatos cadastrados como `5548991138937` e vice-versa, impedindo criação de contatos duplicados.
+  4. *Trigger PostgreSQL Automático de Sincronização (`066_trigger_sync_conversation_on_message.sql`)*:
+     - Trigger `trg_messages_update_conversation` na tabela `messages`. Qualquer mensagem inserida atualiza atomicamente `last_message_text`, `last_message_at`, `updated_at`, `unread_count` e `waiting_since`, disparando o Supabase Realtime de forma 100% garantida.
+  5. *Unificação e Limpeza de Conversas Duplicadas*:
+     - Mensagens migradas da conversa fantasma para a conversa real de Paulo Argolo.
+     - Contato atualizado com o nome oficial "Paulo Argolo" e telefone ativo.
+
+- **Validação**:
+  - `npm run typecheck`: **0 erros**.
+  - Validação visual em navegador via `browser_subagent`: Conversa "Paulo Argolo" no topo da lista com a mensagem "Recebido", histórico sincronizado e duplo checkmark de entrega.
+
 
 - **Solicitação**:
   - Tratar a sincronização em tempo real que não estava atualizando de forma automática (necessidade de WebSockets e garantia de push sem necessidade de F5).

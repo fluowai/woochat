@@ -5,6 +5,7 @@ import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply';
 import { reopenClosedConversation } from '@/lib/conversations/reopen';
 import { transcribeAudio } from '@/lib/voice/voicebox-client';
 import { syncMediaToMinio } from '@/lib/storage/minio-media-sync';
+import { fetchWhatsAppProfilePic } from '@/lib/whatsapp/avatar';
 
 // Lazy-initialized admin client
 let _adminClient: any = null;
@@ -212,7 +213,13 @@ async function processAkgWebhook(payload: any) {
     } else {
       const rawPhone = remoteJid.split('@')[0];
       phone = normalizePhone(rawPhone);
-      contactName = m.pushName || m.sender?.name || m.verifiedBizName || phone;
+      // For inbound messages (!fromMe), m.pushName is the sender's real WhatsApp display name.
+      // For outbound messages (fromMe), m.pushName is the instance owner, NOT the contact!
+      if (!fromMe) {
+        contactName = m.pushName || m.sender?.name || m.verifiedBizName || phone;
+      } else {
+        contactName = phone;
+      }
     }
 
     const participant = key.participant || m.participant || m.senderJid || '';
@@ -235,27 +242,70 @@ async function processAkgWebhook(payload: any) {
 
     // 1. Find or create contact
     let contactId: string | null = null;
+    const digitsOnly = phone.replace(/\D/g, '');
+    const phoneCandidates = [phone, `+${digitsOnly}`, digitsOnly];
+    if (digitsOnly.startsWith('55')) {
+      const ddd = digitsOnly.slice(2, 4);
+      if (digitsOnly.length === 13 && digitsOnly[4] === '9') {
+        const without9 = `55${ddd}${digitsOnly.slice(5)}`;
+        phoneCandidates.push(without9, `+${without9}`);
+      } else if (digitsOnly.length === 12) {
+        const with9 = `55${ddd}9${digitsOnly.slice(4)}`;
+        phoneCandidates.push(with9, `+${with9}`);
+      }
+    }
+
     const { data: existingContact } = await db
       .from('contacts')
-      .select('id, name')
+      .select('id, name, avatar_url, phone')
       .eq('account_id', accountId)
-      .eq('phone', phone)
+      .in('phone', phoneCandidates)
+      .order('updated_at', { ascending: false })
+      .limit(1)
       .maybeSingle();
+
+    const sessionKey = payload.sessionId || payload.session || payload.data?.sessionId || 'session_629b94f7';
 
     if (existingContact) {
       contactId = existingContact.id;
+      const updates: Record<string, unknown> = {};
+
       if (isGroup && contactName && existingContact.name !== contactName) {
+        updates.name = contactName;
+        updates.company = 'Grupo WhatsApp';
+      } else if (!fromMe && m.pushName) {
+        const curName = existingContact.name || '';
+        const isPlaceholder =
+          !curName ||
+          curName.startsWith('Contato ') ||
+          curName === 'Paulo' ||
+          /^\+?\d+$/.test(curName);
+
+        if (isPlaceholder || (m.pushName && curName !== m.pushName && !isGroup)) {
+          updates.name = m.pushName;
+        }
+      }
+
+      // Check and fetch avatar if missing
+      if (!existingContact.avatar_url) {
+        const pic = await fetchWhatsAppProfilePic(remoteJid, sessionKey);
+        if (pic) {
+          updates.avatar_url = pic;
+        }
+      }
+
+      if (Object.keys(updates).length > 0) {
         await db
           .from('contacts')
-          .update({ name: contactName, company: 'Grupo WhatsApp' })
-          .eq('id', contactId);
-      } else if (!existingContact.name && contactName) {
-        await db
-          .from('contacts')
-          .update({ name: contactName })
+          .update(updates)
           .eq('id', contactId);
       }
     } else {
+      let avatarUrl: string | null = null;
+      try {
+        avatarUrl = await fetchWhatsAppProfilePic(remoteJid, sessionKey);
+      } catch {}
+
       const { data: newContact, error: contactError } = await db
         .from('contacts')
         .insert({
@@ -263,6 +313,7 @@ async function processAkgWebhook(payload: any) {
           user_id: configOwnerUserId || '629b94f7-5e2b-470f-b995-ad5f293af073',
           phone,
           name: contactName,
+          avatar_url: avatarUrl,
           company: isGroup ? 'Grupo WhatsApp' : null,
         })
         .select('id')
@@ -350,17 +401,36 @@ async function processAkgWebhook(payload: any) {
     }
 
     // 4. Update conversation's last message time & unread count
+    const previewText = contentText || (mediaType !== 'text' ? `[${mediaType}]` : '');
     if (!fromMe) {
-      await db.rpc('increment_conversation_unread', { conv_id: conversationId }).catch(async () => {
-        // Fallback manual update
+      const { error: bumpErr } = await db.rpc('bump_conversation_on_inbound', {
+        p_conversation_id: conversationId,
+        p_last_message_text: previewText,
+      });
+
+      if (bumpErr) {
+        console.warn('[wa-akg webhook] bump_conversation_on_inbound error, updating directly:', bumpErr);
         await db
           .from('conversations')
           .update({
             last_message_at: new Date().toISOString(),
-            last_message_preview: contentText.slice(0, 100),
+            last_message_text: previewText,
+            waiting_since: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
           })
           .eq('id', conversationId);
-      });
+      }
+    } else {
+      // Outbound message from user/sync: update last message without incrementing unread
+      await db
+        .from('conversations')
+        .update({
+          last_message_at: new Date().toISOString(),
+          last_message_text: previewText,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', conversationId);
+    }
 
       // 4.1 Dispatch Realtime WebSocket Broadcast immediately to open inboxes
       try {
@@ -391,7 +461,7 @@ async function processAkgWebhook(payload: any) {
       }
 
       // 5. Trigger Hermes AI Auto-Reply if inbound (only when text or transcribed audio present)
-      if (conversationId && contactId && configOwnerUserId && contentText.trim()) {
+      if (!fromMe && conversationId && contactId && configOwnerUserId && contentText.trim()) {
         try {
           await dispatchInboundToAiReply({
             accountId,
@@ -404,6 +474,5 @@ async function processAkgWebhook(payload: any) {
           console.warn('[wa-akg webhook] AI auto-reply dispatch error:', aiErr);
         }
       }
-    }
   }
 }

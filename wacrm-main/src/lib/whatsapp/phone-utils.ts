@@ -107,7 +107,17 @@ export function phoneVariants(sanitized: string): string[] {
   // 1. Original
   push(sanitized)
 
-  // 2. Insert a 0 after each plausible country-code length
+  // 2. Brazilian 9th digit variant
+  if (sanitized.startsWith('55')) {
+    const ddd = sanitized.slice(2, 4);
+    if (sanitized.length === 13 && sanitized[4] === '9') {
+      push(`55${ddd}${sanitized.slice(5)}`);
+    } else if (sanitized.length === 12) {
+      push(`55${ddd}9${sanitized.slice(4)}`);
+    }
+  }
+
+  // 3. Insert a 0 after each plausible country-code length
   for (const ccLen of [1, 2, 3]) {
     if (sanitized.length <= ccLen) continue
     const cc = sanitized.slice(0, ccLen)
@@ -117,7 +127,7 @@ export function phoneVariants(sanitized: string): string[] {
     }
   }
 
-  // 3. Remove a leading 0 after each plausible country-code length
+  // 4. Remove a leading 0 after each plausible country-code length
   for (const ccLen of [1, 2, 3]) {
     if (sanitized.length <= ccLen + 1) continue
     const cc = sanitized.slice(0, ccLen)

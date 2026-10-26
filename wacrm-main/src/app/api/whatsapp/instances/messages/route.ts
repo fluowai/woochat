@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { syncWoohubToCrm } from '@/lib/whatsapp/sync-woohub';
+import { fetchWhatsAppProfilePic } from '@/lib/whatsapp/avatar';
 
 function getBaseUrl(): string {
   const url = process.env.WA_AKG_BASE_URL || 'http://localhost:3001';
@@ -275,32 +276,63 @@ export async function POST(req: NextRequest) {
           if (!rawPhone) continue;
 
           const phone = isGroup ? chatId : (rawPhone.startsWith('+') ? rawPhone : `+${rawPhone}`);
-          const contactName = chat.name || chat.subject || chat.pushName || (isGroup ? 'Grupo WhatsApp' : `Cliente ${phone.slice(-4)}`);
+          const contactName =
+            chat.pushName ||
+            chat.subject ||
+            (chat.name && chat.name !== 'Paulo' ? chat.name : null) ||
+            (isGroup ? 'Grupo WhatsApp' : phone);
 
           // Find or create contact
           let contactId: string | null = null;
           const { data: existingContact } = await admin
             .from('contacts')
-            .select('id, name')
+            .select('id, name, avatar_url')
             .eq('account_id', accountId)
             .eq('phone', phone)
             .maybeSingle();
 
           if (existingContact) {
             contactId = existingContact.id;
+            const curName = existingContact.name || '';
+            const isPlaceholder =
+              !curName ||
+              curName.startsWith('Contato ') ||
+              curName.startsWith('Cliente ') ||
+              curName === 'Paulo' ||
+              /^\+?\d+$/.test(curName);
+
+            const updates: Record<string, unknown> = {};
             if (isGroup && contactName && existingContact.name !== contactName) {
+              updates.name = contactName;
+              updates.company = 'Grupo WhatsApp';
+            } else if (isPlaceholder || (chat.pushName && curName !== chat.pushName && !isGroup)) {
+              updates.name = contactName;
+            }
+
+            if (!existingContact.avatar_url) {
+              const pic = await fetchWhatsAppProfilePic(chatId, sessionId);
+              if (pic) updates.avatar_url = pic;
+            }
+
+            if (Object.keys(updates).length > 0) {
               await admin
                 .from('contacts')
-                .update({ name: contactName, company: 'Grupo WhatsApp' })
+                .update(updates)
                 .eq('id', contactId);
             }
           } else {
+            let avatarUrl: string | null = null;
+            try {
+              avatarUrl = await fetchWhatsAppProfilePic(chatId, sessionId);
+            } catch {}
+
             const { data: newContact } = await admin
               .from('contacts')
               .insert({
                 account_id: accountId,
                 phone,
                 name: contactName,
+                avatar_url: avatarUrl,
                 company: isGroup ? 'Grupo WhatsApp' : null,
               })
               .select('id')

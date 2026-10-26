@@ -6396,6 +6396,23 @@ CREATE POLICY brand_settings_admin ON brand_settings
 
 
 -- ------------------------------------------------------------
+-- MIGRATION: 051_default_currency_brl.sql
+-- ------------------------------------------------------------
+-- ============================================================
+-- 051_default_currency_brl
+--
+-- Atualiza a moeda padrão da plataforma e do pipeline para Real (BRL / R$).
+-- ============================================================
+
+ALTER TABLE accounts
+  ALTER COLUMN default_currency SET DEFAULT 'BRL';
+
+UPDATE accounts
+  SET default_currency = 'BRL'
+  WHERE default_currency = 'USD' OR default_currency IS NULL;
+
+
+-- ------------------------------------------------------------
 -- MIGRATION: 051_stack_licenses.sql
 -- ------------------------------------------------------------
 -- ============================================================
@@ -7350,6 +7367,175 @@ REVOKE ALL ON FUNCTION public.record_conversation_agent_response(UUID) FROM PUBL
 REVOKE ALL ON FUNCTION public.record_conversation_agent_response(UUID) FROM anon;
 GRANT EXECUTE ON FUNCTION public.record_conversation_agent_response(UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.record_conversation_agent_response(UUID) TO service_role;
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 063_woohub_apikey_seed.sql
+-- ------------------------------------------------------------
+-- ==============================================================================
+-- 063_woohub_apikey_seed.sql
+-- Garante que o usuário Super Admin no schema isolado woohub possua a apiKey
+-- 'wootech-akg-secret-key-123' para autenticação mútua com o container woocrm-app.
+-- ==============================================================================
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.tables 
+    WHERE table_schema = 'woohub' AND table_name = 'User'
+  ) THEN
+    UPDATE woohub."User"
+    SET "apiKey" = 'wootech-akg-secret-key-123',
+        "updatedAt" = NOW()
+    WHERE "apiKey" IS NULL AND (email = 'admin@wootech.com.br' OR role = 'SUPERADMIN');
+  END IF;
+END $$;
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 064_email_verification_tokens.sql
+-- ------------------------------------------------------------
+-- ==============================================================================
+-- 064_email_verification_tokens.sql
+-- Tabela para tokens de verificação de e-mail personalizados via Resend.
+-- Substitui os e-mails padrão do Supabase por e-mails transacionais
+-- personalizados enviados pelo Resend.
+-- ==============================================================================
+
+CREATE TABLE IF NOT EXISTS email_verification_tokens (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  email TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  full_name TEXT,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_email_verification_tokens_email
+  ON email_verification_tokens(email);
+
+CREATE INDEX IF NOT EXISTS idx_email_verification_tokens_expires
+  ON email_verification_tokens(expires_at)
+  WHERE used_at IS NULL;
+
+ALTER TABLE email_verification_tokens ENABLE ROW LEVEL SECURITY;
+
+-- Apenas service_role pode acessar esta tabela
+CREATE POLICY email_verification_tokens_service_only
+  ON email_verification_tokens FOR ALL
+  USING (false)
+  WITH CHECK (false);
+
+-- Tabela para tokens de recuperação de senha
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  email TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user
+  ON password_reset_tokens(user_id);
+
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_expires
+  ON password_reset_tokens(expires_at)
+  WHERE used_at IS NULL;
+
+ALTER TABLE password_reset_tokens ENABLE ROW LEVEL SECURITY;
+
+-- Apenas service_role pode acessar esta tabela
+CREATE POLICY password_reset_tokens_service_only
+  ON password_reset_tokens FOR ALL
+  USING (false)
+  WITH CHECK (false);
+
+-- ------------------------------------------------------------
+-- MIGRATION: 065_realtime_replica_identity.sql
+-- ------------------------------------------------------------
+-- ============================================================
+-- 065_realtime_replica_identity.sql
+-- Enables REPLICA IDENTITY FULL for tables with Row Level Security (RLS)
+-- published to supabase_realtime.
+--
+-- Postgres WAL decoders (pgoutput/wal2json) used by Supabase Realtime
+-- require REPLICA IDENTITY FULL to evaluate RLS policies on UPDATE/DELETE
+-- and include full row data in change payloads.
+-- ============================================================
+
+ALTER TABLE IF EXISTS public.conversations REPLICA IDENTITY FULL;
+ALTER TABLE IF EXISTS public.messages REPLICA IDENTITY FULL;
+ALTER TABLE IF EXISTS public.contacts REPLICA IDENTITY FULL;
+ALTER TABLE IF EXISTS public.message_reactions REPLICA IDENTITY FULL;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables 
+    WHERE pubname = 'supabase_realtime' AND tablename = 'contacts'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.contacts;
+  END IF;
+END $$;
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 066_trigger_sync_conversation_on_message.sql
+-- ------------------------------------------------------------
+-- ============================================================
+-- 066_trigger_sync_conversation_on_message.sql
+-- Automatically updates conversation state (last_message_text,
+-- last_message_at, updated_at, unread_count, waiting_since)
+-- whenever ANY message is inserted into public.messages.
+--
+-- This guarantees 100% reliable real-time updates via Supabase
+-- Realtime postgres_changes even if webhook or API callers
+-- do not manually update the conversations table.
+-- ============================================================
+
+CREATE OR REPLACE FUNCTION public.fn_sync_conversation_on_message()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  v_preview text;
+BEGIN
+  v_preview := COALESCE(
+    NULLIF(TRIM(NEW.content_text), ''),
+    CASE 
+      WHEN NEW.content_type IS NOT NULL AND NEW.content_type != 'text' THEN '[' || NEW.content_type || ']'
+      ELSE 'Mensagem'
+    END
+  );
+
+  UPDATE public.conversations
+  SET 
+    last_message_text = v_preview,
+    last_message_at = COALESCE(NEW.created_at, NOW()),
+    updated_at = NOW(),
+    unread_count = CASE 
+      WHEN NEW.sender_type = 'customer' THEN COALESCE(unread_count, 0) + 1
+      ELSE unread_count
+    END,
+    waiting_since = CASE
+      WHEN NEW.sender_type = 'customer' THEN COALESCE(waiting_since, NOW())
+      ELSE waiting_since
+    END
+  WHERE id = NEW.conversation_id;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_messages_update_conversation ON public.messages;
+CREATE TRIGGER trg_messages_update_conversation
+AFTER INSERT ON public.messages
+FOR EACH ROW
+EXECUTE FUNCTION public.fn_sync_conversation_on_message();
 
 
 -- ------------------------------------------------------------
