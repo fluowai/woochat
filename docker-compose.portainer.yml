@@ -109,7 +109,7 @@ services:
       - PORT=3001
       - HOSTNAME=0.0.0.0
       - API_KEY=wootech-akg-secret-key-123
-      - WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/wa-akg
+      - WEBHOOK_URL=https://woochat.wootech.com.br/api/whatsapp/webhooks/wa-akg
       - ADMIN_EMAIL=admin@wootech.com.br
       - ADMIN_PASSWORD=admin-wootech-pass-2026
       - BAILEYS_LOG_LEVEL=error

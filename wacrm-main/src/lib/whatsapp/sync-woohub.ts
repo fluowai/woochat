@@ -73,8 +73,8 @@ export async function syncWoohubToCrm(params: {
 
     // 3. Upsert whatsapp_config for this account
     const existingCfg = await client.query(
-      'SELECT id FROM public.whatsapp_config WHERE account_id = $1 LIMIT 1',
-      [accountId]
+      'SELECT id FROM public.whatsapp_config WHERE account_id = $1 OR phone_number_id = $2 LIMIT 1',
+      [accountId, detectedPhone]
     );
 
     if (existingCfg.rows.length === 0) {
@@ -89,9 +89,9 @@ export async function syncWoohubToCrm(params: {
     } else {
       await client.query(
         `UPDATE public.whatsapp_config
-        SET provider = 'wa-akg', status = 'connected', phone_number_id = $1, access_token = $2, updated_at = NOW()
-        WHERE account_id = $3`,
-        [detectedPhone, `wa-akg-${sessionKey}`, accountId]
+        SET provider = 'wa-akg', status = 'connected', phone_number_id = $1, access_token = $2, account_id = $3, updated_at = NOW()
+        WHERE id = $4`,
+        [detectedPhone, `wa-akg-${sessionKey}`, accountId, existingCfg.rows[0].id]
       );
     }
 
@@ -121,7 +121,8 @@ export async function syncWoohubToCrm(params: {
 
     // 5. Register Webhook in woohub."Webhook" if sessionDbId exists
     if (sessionDbId) {
-      const webhookUrl = 'http://woocrm-app:3000/api/whatsapp/webhooks/wa-akg';
+      const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://woochat.wootech.com.br').replace(/\/+$/, '');
+      const webhookUrl = `${siteUrl}/api/whatsapp/webhooks/wa-akg`;
       const existingWh = await client.query(
         'SELECT id FROM woohub."Webhook" WHERE "sessionId" = $1 LIMIT 1',
         [sessionDbId]
@@ -197,7 +198,9 @@ export async function syncWoohubToCrm(params: {
       // Find or create public.contacts
       let contactId: string;
       const existingContact = await client.query(
-        'SELECT id FROM public.contacts WHERE account_id = $1 AND phone = $2 LIMIT 1',
+        `SELECT id FROM public.contacts 
+         WHERE account_id = $1 AND (phone = $2 OR phone_normalized = regexp_replace($2, '\\D', '', 'g'))
+         LIMIT 1`,
         [accountId, phone]
       );
 
@@ -318,6 +321,154 @@ export async function syncWoohubToCrm(params: {
              WHERE id = $3`,
             [mediaUrl, contentType, existingM.rows[0].id]
           ).catch(() => {});
+        }
+      }
+    }
+
+    // 7. Query and sync groups from woohub."Group"
+    const groupsQuery = await client.query(`
+      SELECT jid, subject, description, "createdAt", "updatedAt"
+      FROM woohub."Group"
+      ORDER BY "createdAt" DESC
+    `);
+
+    for (const group of groupsQuery.rows) {
+      const groupJid = group.jid;
+      if (!groupJid) continue;
+      const groupSubject = group.subject || 'Grupo WhatsApp';
+
+      const latestMsgInfo = await client.query(
+        `SELECT "pushName", content, type, "timestamp" FROM woohub."Message" WHERE "remoteJid" = $1 ORDER BY "timestamp" DESC LIMIT 1`,
+        [groupJid]
+      );
+
+      const lastMsgText =
+        latestMsgInfo.rows[0]?.content ||
+        (latestMsgInfo.rows[0]?.type ? `[${latestMsgInfo.rows[0]?.type}]` : 'Grupo criado');
+
+      const lastMsgAt = latestMsgInfo.rows[0]?.timestamp || group.updatedAt || group.createdAt || new Date();
+
+      // Find or create public.contacts
+      let contactId: string;
+      const existingContact = await client.query(
+        'SELECT id FROM public.contacts WHERE account_id = $1 AND phone = $2 LIMIT 1',
+        [accountId, groupJid]
+      );
+
+      if (existingContact.rows.length > 0) {
+        contactId = existingContact.rows[0].id;
+        await client.query(
+          `UPDATE public.contacts SET name = $1, company = 'Grupo WhatsApp', updated_at = NOW() WHERE id = $2`,
+          [groupSubject, contactId]
+        );
+      } else {
+        const newContact = await client.query(
+          `INSERT INTO public.contacts (
+            id, user_id, account_id, phone, name, company, created_at, updated_at
+          ) VALUES (
+            gen_random_uuid(), $1, $2, $3, $4, 'Grupo WhatsApp', NOW(), NOW()
+          ) RETURNING id`,
+          [userId, accountId, groupJid, groupSubject]
+        );
+        contactId = newContact.rows[0].id;
+      }
+
+      // Find or create public.conversations
+      let convId: string;
+      const existingConv = await client.query(
+        'SELECT id FROM public.conversations WHERE account_id = $1 AND contact_id = $2 LIMIT 1',
+        [accountId, contactId]
+      );
+
+      if (existingConv.rows.length > 0) {
+        convId = existingConv.rows[0].id;
+        await client.query(
+          `UPDATE public.conversations 
+          SET last_message_text = $1, last_message_at = $2, updated_at = NOW()
+          WHERE id = $3`,
+          [lastMsgText, lastMsgAt, convId]
+        );
+      } else {
+        const newConv = await client.query(
+          `INSERT INTO public.conversations (
+            id, user_id, account_id, contact_id, status, last_message_text, last_message_at,
+            unread_count, ai_autoreply_disabled, ai_reply_count, created_at, updated_at
+          ) VALUES (
+            gen_random_uuid(), $1, $2, $3, 'open', $4, $5,
+            0, true, 0, $5, NOW()
+          ) RETURNING id`,
+          [userId, accountId, contactId, lastMsgText, lastMsgAt]
+        );
+        convId = newConv.rows[0].id;
+        importedConversations++;
+      }
+
+      // Import recent messages for this group (last 30)
+      const threadMsgs = await client.query(
+        `SELECT id, "keyId", "fromMe", "pushName", type, content, "mediaUrl", "timestamp"
+        FROM woohub."Message"
+        WHERE "remoteJid" = $1
+        ORDER BY "timestamp" ASC
+        LIMIT 30`,
+        [groupJid]
+      );
+
+      for (const m of threadMsgs.rows) {
+        const msgIdKey = m.keyId || m.id;
+        const typeStr = (m.type || 'TEXT').toLowerCase();
+        const contentType =
+          typeStr === 'image'
+            ? 'image'
+            : typeStr === 'audio'
+            ? 'audio'
+            : typeStr === 'video'
+            ? 'video'
+            : typeStr === 'document'
+            ? 'document'
+            : typeStr === 'sticker'
+            ? 'sticker'
+            : 'text';
+        const senderType = m.fromMe ? 'agent' : 'customer';
+
+        let mediaUrl = m.mediaUrl || null;
+        if (mediaUrl) {
+          try {
+            mediaUrl = await syncMediaToMinio(mediaUrl);
+          } catch (e) {
+            console.warn('[syncWoohubToCrm] syncMediaToMinio error:', e);
+          }
+        }
+
+        const existingM = await client.query(
+          'SELECT id, media_url, content_type FROM public.messages WHERE message_id = $1 LIMIT 1',
+          [msgIdKey]
+        );
+
+        const rawContent = m.content || (contentType !== 'text' ? `[${m.type}]` : '');
+        const contentWithAuthor = !m.fromMe && m.pushName && rawContent && !rawContent.startsWith(`[${m.pushName}]`)
+          ? `[${m.pushName}]: ${rawContent}`
+          : rawContent;
+
+        if (existingM.rows.length === 0) {
+          await client.query(
+            `INSERT INTO public.messages (
+              id, conversation_id, sender_type, content_type, content_text,
+              media_url, message_id, status, created_at, ai_generated
+            ) VALUES (
+              gen_random_uuid(), $1, $2, $3, $4,
+              $5, $6, 'delivered', $7, false
+            )`,
+            [
+              convId,
+              senderType,
+              contentType,
+              contentWithAuthor,
+              mediaUrl,
+              msgIdKey,
+              m.timestamp || new Date(),
+            ]
+          );
+          importedMessages++;
         }
       }
     }

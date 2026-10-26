@@ -268,31 +268,40 @@ export async function POST(req: NextRequest) {
         const chatsData = await chatsRes.json().catch(() => []);
         const chats = Array.isArray(chatsData?.data) ? chatsData.data : Array.isArray(chatsData) ? chatsData : [];
 
-        for (const chat of chats.slice(0, 30)) {
-          const rawPhone = (chat.id || chat.jid || '').split('@')[0];
-          if (!rawPhone || chat.id?.includes('@g.us')) continue;
+        for (const chat of chats.slice(0, 50)) {
+          const chatId = chat.id || chat.jid || '';
+          const isGroup = chatId.includes('@g.us');
+          const rawPhone = chatId.split('@')[0];
+          if (!rawPhone) continue;
 
-          const phone = rawPhone.startsWith('+') ? rawPhone : `+${rawPhone}`;
-          const contactName = chat.name || chat.pushName || `Cliente ${phone.slice(-4)}`;
+          const phone = isGroup ? chatId : (rawPhone.startsWith('+') ? rawPhone : `+${rawPhone}`);
+          const contactName = chat.name || chat.subject || chat.pushName || (isGroup ? 'Grupo WhatsApp' : `Cliente ${phone.slice(-4)}`);
 
           // Find or create contact
           let contactId: string | null = null;
           const { data: existingContact } = await admin
             .from('contacts')
-            .select('id')
+            .select('id, name')
             .eq('account_id', accountId)
             .eq('phone', phone)
             .maybeSingle();
 
           if (existingContact) {
             contactId = existingContact.id;
+            if (isGroup && contactName && existingContact.name !== contactName) {
+              await admin
+                .from('contacts')
+                .update({ name: contactName, company: 'Grupo WhatsApp' })
+                .eq('id', contactId);
+            }
           } else {
             const { data: newContact } = await admin
               .from('contacts')
               .insert({
                 account_id: accountId,
                 phone,
-                full_name: contactName,
+                name: contactName,
+                company: isGroup ? 'Grupo WhatsApp' : null,
               })
               .select('id')
               .single();
@@ -321,6 +330,7 @@ export async function POST(req: NextRequest) {
                 status: 'open',
                 unread_count: 0,
                 last_message_at: new Date().toISOString(),
+                ai_autoreply_disabled: isGroup ? true : false,
               })
               .select('id')
               .single();

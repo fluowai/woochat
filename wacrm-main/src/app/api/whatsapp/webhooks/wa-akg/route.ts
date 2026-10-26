@@ -128,18 +128,25 @@ async function processAkgWebhook(payload: any) {
 
   for (const m of msgList) {
     const key = m.key || {};
-    const remoteJid = key.remoteJid || m.from || '';
-    if (!remoteJid || remoteJid.includes('@g.us')) {
-      // Ignore group messages for now if CRM is strictly 1:1 commercial
+    const remoteJid = key.remoteJid || m.from || m.remoteJid || '';
+    if (
+      !remoteJid ||
+      remoteJid.includes('@newsletter') ||
+      remoteJid.includes('@broadcast')
+    ) {
+      // Ignore newsletter and broadcast status messages
       continue;
     }
 
+    const isGroup = remoteJid.includes('@g.us');
     const messageId = key.id || m.id || `akg_${Date.now()}`;
-    const fromMe = Boolean(key.fromMe || m.fromMe);
+    const fromMe = Boolean(key.fromMe ?? m.fromMe);
 
-    // Extract text or media
+    // Extract text or media (supporting both normalized WA-AKG and raw Baileys proto)
     const msg = m.message || m;
     let contentText =
+      m.content ||
+      msg.content ||
       msg.conversation ||
       msg.extendedTextMessage?.text ||
       msg.text ||
@@ -151,24 +158,30 @@ async function processAkgWebhook(payload: any) {
     let mediaUrl: string | null = null;
     let mediaType: string = 'text';
 
-    if (msg.imageMessage) {
+    const normalizedType = (m.type || '').toUpperCase();
+    if (normalizedType === 'IMAGE' || msg.imageMessage) {
       mediaType = 'image';
-      mediaUrl = msg.imageMessage.url || null;
-    } else if (msg.audioMessage) {
+      mediaUrl = m.fileUrl || msg.imageMessage?.url || null;
+    } else if (normalizedType === 'AUDIO' || msg.audioMessage) {
       mediaType = 'audio';
-      mediaUrl = msg.audioMessage.url || null;
-    } else if (msg.videoMessage) {
+      mediaUrl = m.fileUrl || msg.audioMessage?.url || null;
+    } else if (normalizedType === 'VIDEO' || msg.videoMessage) {
       mediaType = 'video';
-      mediaUrl = msg.videoMessage.url || null;
-    } else if (msg.documentMessage) {
+      mediaUrl = m.fileUrl || msg.videoMessage?.url || null;
+    } else if (normalizedType === 'DOCUMENT' || msg.documentMessage) {
       mediaType = 'document';
-      mediaUrl = msg.documentMessage.url || null;
-    } else if (msg.stickerMessage) {
+      mediaUrl = m.fileUrl || msg.documentMessage?.url || null;
+    } else if (normalizedType === 'STICKER' || msg.stickerMessage) {
       mediaType = 'sticker';
-      mediaUrl = msg.stickerMessage.url || null;
+      mediaUrl = m.fileUrl || msg.stickerMessage?.url || null;
     }
 
     if (mediaUrl) {
+      // If relative URL from WA-AKG (e.g. /api/media/...), qualify with WA_AKG_BASE_URL
+      if (mediaUrl.startsWith('/')) {
+        const akgBase = (process.env.WA_AKG_BASE_URL || 'http://localhost:3001').replace(/\/+$/, '');
+        mediaUrl = `${akgBase}${mediaUrl}`;
+      }
       try {
         mediaUrl = await syncMediaToMinio(mediaUrl);
       } catch (err) {
@@ -176,9 +189,38 @@ async function processAkgWebhook(payload: any) {
       }
     }
 
-    const rawPhone = remoteJid.split('@')[0];
-    const phone = normalizePhone(rawPhone);
-    const pushName = m.pushName || m.verifiedBizName || phone;
+    let phone: string;
+    let contactName: string;
+
+    if (isGroup) {
+      phone = remoteJid;
+      let groupSubject = m.groupSubject || m.subject || key.groupName;
+      if (!groupSubject) {
+        try {
+          const { Client } = require('pg');
+          const dbUrl = (process.env.DATABASE_URL || '').replace(':6543/', ':5432/');
+          const pgClient = new Client({ connectionString: dbUrl, ssl: { rejectUnauthorized: false } });
+          await pgClient.connect();
+          const gRes = await pgClient.query('SELECT subject FROM woohub."Group" WHERE jid = $1 LIMIT 1', [remoteJid]);
+          await pgClient.end().catch(() => {});
+          if (gRes.rows[0]?.subject) {
+            groupSubject = gRes.rows[0].subject;
+          }
+        } catch {}
+      }
+      contactName = groupSubject || 'Grupo WhatsApp';
+    } else {
+      const rawPhone = remoteJid.split('@')[0];
+      phone = normalizePhone(rawPhone);
+      contactName = m.pushName || m.sender?.name || m.verifiedBizName || phone;
+    }
+
+    const participant = key.participant || m.participant || m.senderJid || '';
+    const authorName = m.pushName || (participant ? participant.split('@')[0] : '');
+
+    if (isGroup && !fromMe && authorName && contentText && !contentText.startsWith(`[${authorName}]`)) {
+      contentText = `[${authorName}]: ${contentText}`;
+    }
 
     // Check idempotent replay
     const { data: existingMsg } = await db
@@ -202,10 +244,15 @@ async function processAkgWebhook(payload: any) {
 
     if (existingContact) {
       contactId = existingContact.id;
-      if (!existingContact.name && pushName) {
+      if (isGroup && contactName && existingContact.name !== contactName) {
         await db
           .from('contacts')
-          .update({ name: pushName })
+          .update({ name: contactName, company: 'Grupo WhatsApp' })
+          .eq('id', contactId);
+      } else if (!existingContact.name && contactName) {
+        await db
+          .from('contacts')
+          .update({ name: contactName })
           .eq('id', contactId);
       }
     } else {
@@ -215,7 +262,8 @@ async function processAkgWebhook(payload: any) {
           account_id: accountId,
           user_id: configOwnerUserId || '629b94f7-5e2b-470f-b995-ad5f293af073',
           phone,
-          name: pushName || phone,
+          name: contactName,
+          company: isGroup ? 'Grupo WhatsApp' : null,
         })
         .select('id')
         .single();
@@ -251,6 +299,7 @@ async function processAkgWebhook(payload: any) {
           status: 'open',
           unread_count: fromMe ? 0 : 1,
           last_message_at: new Date().toISOString(),
+          ai_autoreply_disabled: isGroup ? true : false,
         })
         .select('id')
         .single();

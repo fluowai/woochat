@@ -1,24 +1,21 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   adminFrom: vi.fn(),
-  fetch: vi.fn(),
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
-  createClient: async () => ({
-    auth: {
-      getUser: mocks.getUser,
-    },
-  }),
+  createClient: vi.fn(() => ({
+    auth: { getUser: mocks.getUser },
+  })),
 }));
 
 vi.mock('@supabase/supabase-js', () => ({
-  createClient: () => ({
+  createClient: vi.fn(() => ({
     from: mocks.adminFrom,
-  }),
+  })),
 }));
 
 import { GET, POST } from './route';
@@ -47,7 +44,6 @@ describe('/api/whatsapp/instances/messages', () => {
         },
       });
 
-      // Admin table queries
       mocks.adminFrom.mockImplementation((table: string) => {
         if (table === 'profiles') {
           return {
@@ -61,6 +57,24 @@ describe('/api/whatsapp/instances/messages', () => {
           };
         }
 
+        if (table === 'conversations') {
+          return {
+            select: (fields?: string) => {
+              if (fields === 'id') {
+                return {
+                  eq: () => ({
+                    data: [{ id: 'conv-1' }],
+                    error: null,
+                  }),
+                };
+              }
+              return {
+                eq: () => ({ count: 5 }),
+              };
+            },
+          };
+        }
+
         if (table === 'messages') {
           return {
             select: (_fields: string, opts?: { count?: string; head?: boolean }) => {
@@ -68,59 +82,67 @@ describe('/api/whatsapp/instances/messages', () => {
                 const countObj = {
                   count: 12,
                   eq: (_col2: string, val2: string) => {
-                    if (val2 === 'inbound') return { count: 8 };
-                    if (val2 === 'outbound') return { count: 4 };
+                    if (val2 === 'customer') return { count: 8 };
                     return { count: 12 };
+                  },
+                  in: (_col: string, _vals: string[]) => {
+                    const inObj = {
+                      count: 4,
+                      eq: (_col2: string, val2: string) => {
+                        if (val2 === 'customer') return { count: 8 };
+                        return { count: 4 };
+                      },
+                      in: (_col3: string, _vals3: string[]) => ({ count: 4 }),
+                    };
+                    return inObj;
                   },
                 };
                 return {
-                  eq: () => countObj,
+                  in: () => countObj,
                 };
               }
 
               // Messages list query
+              const rangeFn = async () => ({
+                data: [
+                  {
+                    id: 'msg-1',
+                    message_id: 'wamid-1',
+                    conversation_id: 'conv-1',
+                    sender_type: 'customer',
+                    content_type: 'text',
+                    content_text: 'Olá, gostaria de saber mais.',
+                    status: 'delivered',
+                    created_at: '2026-10-23T18:00:00Z',
+                    conversations: {
+                      id: 'conv-1',
+                      status: 'open',
+                      unread_count: 1,
+                      contacts: {
+                        id: 'contact-1',
+                        full_name: 'Mariana Silva',
+                        phone: '+5511999999999',
+                      },
+                    },
+                  },
+                ],
+                error: null,
+              });
               return {
-                eq: () => ({
-                  order: () => ({
-                    range: async () => ({
-                      data: [
-                        {
-                          id: 'msg-1',
-                          message_id: 'wamid-1',
-                          conversation_id: 'conv-1',
-                          contact_id: 'contact-1',
-                          direction: 'inbound',
-                          sender_type: 'customer',
-                          message_type: 'text',
-                          content_text: 'Olá, gostaria de saber mais.',
-                          status: 'delivered',
-                          created_at: '2026-10-23T18:00:00Z',
-                          contacts: {
-                            id: 'contact-1',
-                            full_name: 'Mariana Silva',
-                            phone: '+5511999999999',
-                          },
-                          conversations: {
-                            id: 'conv-1',
-                            status: 'open',
-                            unread_count: 1,
-                          },
-                        },
-                      ],
-                      error: null,
-                    }),
+                order: () => ({
+                  in: () => ({
+                    range: rangeFn,
                   }),
+                  range: rangeFn,
+                }),
+                in: () => ({
+                  order: () => ({
+                    range: rangeFn,
+                  }),
+                  range: rangeFn,
                 }),
               };
             },
-          };
-        }
-
-        if (table === 'conversations') {
-          return {
-            select: () => ({
-              eq: () => ({ count: 5 }),
-            }),
           };
         }
 
@@ -159,7 +181,6 @@ describe('/api/whatsapp/instances/messages', () => {
         body: JSON.stringify({ action: 'sync' }),
       });
       const res = await POST(req);
-
       expect(res.status).toBe(401);
     });
 

@@ -157,6 +157,7 @@ export function contactHandle(contact: {
   wa_username?: string | null
   wa_user_id?: string | null
 }): string {
+  if (contact.phone?.includes('@g.us')) return 'Grupo WhatsApp'
   if (contact.phone?.trim()) return contact.phone
   if (contact.wa_username?.trim()) return `@${contact.wa_username.trim()}`
   return contact.wa_user_id?.trim() ?? ''
@@ -187,7 +188,11 @@ export function resolveContactSendTarget(contact: {
   phone?: string | null
   wa_user_id?: string | null
 } | null | undefined): WaSendTarget | null {
-  const sanitized = sanitizePhoneForMeta(contact?.phone ?? '')
+  const phone = contact?.phone?.trim() ?? ''
+  if (phone.includes('@g.us')) {
+    return { target: phone, isPhone: false }
+  }
+  const sanitized = sanitizePhoneForMeta(phone)
   if (isValidE164(sanitized)) return { target: sanitized, isPhone: true }
 
   const waUserId = contact?.wa_user_id?.trim()

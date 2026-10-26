@@ -28,6 +28,7 @@ import {
   PanelRightOpen,
   PanelRightClose,
   PhoneCall,
+  Users,
 } from "lucide-react";
 import { format, isToday, isYesterday, differenceInHours } from "date-fns";
 import { useTranslations } from "next-intl";
@@ -892,7 +893,8 @@ export function MessageThread({
     );
   }
 
-  const displayName = contact.name || contactHandle(contact);
+  const isGroup = Boolean(contact.phone?.includes("@g.us") || contact.company === "Grupo WhatsApp");
+  const displayName = contact.name || (isGroup ? "Grupo WhatsApp" : contactHandle(contact));
   const messageGroups = groupMessagesByDate(messages);
   const currentStatus = STATUS_OPTIONS.find(
     (s) => s.value === conversation.status
@@ -929,13 +931,23 @@ export function MessageThread({
               <ArrowLeft className="h-5 w-5" />
             </button>
           )}
-          <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium text-foreground">
-            {displayName.charAt(0).toUpperCase()}
+          <div className={cn(
+            "flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-sm font-medium",
+            isGroup ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20" : "bg-muted text-foreground"
+          )}>
+            {isGroup ? <Users className="h-4 w-4" /> : displayName.charAt(0).toUpperCase()}
           </div>
           <div className="min-w-0">
-            <h2 className="truncate text-sm font-semibold text-foreground">{displayName}</h2>
+            <div className="flex items-center gap-1.5">
+              <h2 className="truncate text-sm font-semibold text-foreground">{displayName}</h2>
+              {isGroup && (
+                <span className="shrink-0 rounded bg-emerald-500/10 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                  Grupo
+                </span>
+              )}
+            </div>
             <p className="truncate text-xs text-muted-foreground">
-              {contactHandle(contact)}
+              {isGroup ? "Grupo WhatsApp" : contactHandle(contact)}
             </p>
           </div>
           {/* Session timer badge — only shown for official Meta API when remaining exists */}

@@ -2,6 +2,85 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-25 — Separação de Grupos de Mensagens Diretas (1:1), Resolução de Grupos por Nome Real e Segmentação no Inbox
+
+- **Solicitação**:
+  - Usuário confirmou o recebimento da mensagem no número `5548991138937` ("Chegou").
+  - Separar os grupos de mensagens de conversas normais (diretas 1:1) para que grupos de grande volume não poluam o fluxo de atendimento comercial.
+  - Identificar todos os grupos pelos seus nomes reais (`subject` vindo da tabela `woohub."Group"` ou metadados da sessão WhatsApp) em vez do JID bruto `@g.us`.
+
+- **Arquitetura e Implementação**:
+  1. *Segmentação Visual no Inbox (`src/components/inbox/conversation-list.tsx`)*:
+     - Adicionado Seletor Segmentado de Abas no topo da listagem de conversas:
+       - **Conversas (1:1)**: Exibe apenas clientes individuais (`!phone.includes('@g.us')`), mantendo foco total no atendimento 1 a 1, com badge de contagem.
+       - **Grupos**: Exibe exclusivamente grupos do WhatsApp (`phone.includes('@g.us')`), com destaque visual em esmeralda e badge de contagem.
+       - **Todas**: Visão consolidada para conferência geral.
+     - Componente `ConversationItem`:
+       - Grupos recebem avatar estilizado com ícone `Users` e gradiente esmeralda.
+       - Exibição do nome real do grupo (ex: *NEXT LEVEL FLORIPA ⚡️*, *MEGA Community*, *Familia ARGOLO 👪*).
+       - Badge identificadora "Grupo" no card da conversa.
+  2. *Identidade de Grupos no Chat e Contatos*:
+     - `src/components/inbox/message-thread.tsx`: Cabeçalho da conversa atualizado com ícone de grupo, título real, subtítulo "Grupo WhatsApp" (em vez do ID cru `@g.us`) e badge "Grupo".
+     - `src/components/inbox/contact-sidebar.tsx`: Painel lateral do contato refatorado para exibir avatar e identificadores de grupo.
+     - `src/lib/whatsapp/wa-identity.ts`:
+       - `resolveContactSendTarget`: Tratamento seguro para `@g.us` preservando o JID sem passar pelo sanitizador numérico de telefone.
+       - `contactHandle`: Retorna `'Grupo WhatsApp'` para conversas `@g.us` em vez de exibir o JID cru.
+  3. *Importação e Sincronização de Grupos com Nomes Reais*:
+     - `src/lib/whatsapp/sync-woohub.ts`:
+       - Sincronização automática a partir de `woohub."Group"` para `public.contacts` e `public.conversations`.
+       - Preenchimento do `name` com o `subject` real do grupo e `company = 'Grupo WhatsApp'`.
+       - Formatação do remetente das mensagens do grupo como `[NomeDoParticipante]: texto`, garantindo que o operador saiba quem enviou cada mensagem dentro do grupo.
+       - Trava de segurança: grupos criados com `ai_autoreply_disabled = true` por padrão para impedir que a IA Hermes responda indevidamente em grupos públicos ou privados.
+     - `src/app/api/whatsapp/webhooks/wa-akg/route.ts`:
+       - Ajustado para aceitar mensagens de grupos `@g.us` (filtrando apenas broadcasts e newsletters).
+       - Resolução do nome do grupo dinamicamente via payload ou consulta na tabela `woohub."Group"`.
+       - Prefixo do remetente pushName em mensagens recebidas no grupo.
+     - `src/app/api/whatsapp/instances/messages/route.ts`:
+       - Correção na query de inserção em `contacts` (`name` em vez de `full_name`).
+       - Sincronização de grupos com `name = subject` e `company = 'Grupo WhatsApp'`.
+  4. *Internacionalização (i18n)*:
+     - Adicionadas chaves `tabDirect`, `tabGroups`, `tabAll`, `groupBadge`, `whatsappGroup` nos dicionários `messages/pt.json`, `messages/en.json`, `messages/es.json` e `messages/ko.json`.
+
+- **Validação e Qualidade**:
+  - `npm run typecheck`: **0 erros TypeScript**.
+  - `src/app/api/whatsapp/instances/messages/route.test.ts`: 4/4 testes passando.
+  - Testes do WhatsApp (`src/lib/whatsapp/*`): 28 arquivos, 405/405 testes passando (100%).
+  - Banco de Dados: Grupos importados com seus nomes reais e operando perfeitamente segregados dos atendimentos 1:1.
+
+## 2026-10-25 — Auditoria Completa de Produção, Homologação do Motor WA-AKG e Correção Crítica de Webhooks SSRF
+
+- **Solicitação**:
+  - Análise completa de prontidão para produção do sistema.
+  - Verificação do funcionamento da criação de instâncias.
+  - Verificação da instância conectada (`session_629b94f7`, +55 48 8800-3260).
+  - Envio e validação de mensagens para o número `5548991138937`.
+  - Validação de envio, recebimento, reações, presenças e webhooks da API de WhatsApp.
+
+- **Diagnóstico e Correções Técnicas**:
+  1. *Bloqueio de Webhooks por Proteção SSRF*:
+     - No banco de dados (`woohub."Webhook"`), a URL do webhook estava registrada como `http://woocrm-app:3000/api/whatsapp/webhooks/wa-akg`.
+     - O motor WA-AKG possui proteção anti-SSRF rigorosa que rejeita requisições HTTP internas: `"SSRF Blocked: Protocol 'http:' is not allowed. Only HTTPS is supported."`.
+     - Todos os webhooks recebidos pelo WhatsApp falhavam com erro 500 no gateway antes de atingir a aplicação.
+     - **Correção**: A URL do webhook foi atualizada tanto no banco de dados quanto em `src/lib/whatsapp/sync-woohub.ts` e nas stacks `docker-compose.portainer.yml` para a URL pública canônica segura `https://woochat.wootech.com.br/api/whatsapp/webhooks/wa-akg`. O gateway passou a entregar webhooks com sucesso imediato (HTTP 200, ~23ms).
+  2. *Extração e Normalização de Mensagens Inbound (`wa-akg/route.ts`)*:
+     - O WA-AKG envia payloads com dados normalizados (`content`, `type`, `fileUrl`, `pushName`), enquanto o webhook aguardava a estrutura proto nativa do Baileys (`msg.conversation`). Mensagens de texto recebidas ficavam com `content_text: ''`.
+     - **Correção**: `src/app/api/whatsapp/webhooks/wa-akg/route.ts` atualizado para ler `m.content || msg.content || msg.conversation || ...`, mapear tipos `TEXT`, `IMAGE`, `AUDIO`, `VIDEO`, `DOCUMENT`, `STICKER`, qualificar caminhos de mídia relativos (`/api/media/...`) e filtrar mensagens de broadcast/newsletter (`@newsletter`, `@broadcast`).
+  3. *Resolução Flexível de Sessão no Provedor (`wa-akg-provider.ts`)*:
+     - O adaptador assumia `args.phoneNumberId || 'default'` como o ID da sessão. Quando chamadas passavam o número de telefone (ex: `+554888003260`), o WA-AKG retornava 404 porque seu identificador de sessão é `session_629b94f7`.
+     - **Correção**: Implementada função `resolveSessionId` em `src/lib/whatsapp/providers/wa-akg-provider.ts` que inspeciona `accessToken` (formato `wa-akg-session_...`), `phoneNumberId` e o mapeamento de números conectados ativos.
+  4. *Alinhamento das Rotas de Reação e Presença*:
+     - Corrigida a rota de reação para `POST /api/messages/:sessionId/:jid/:messageId/react` com body `{ emoji }`.
+     - Corrigida a rota de digitação para `POST /api/chat/:sessionId/:jid/presence` com body `{ presence: 'composing' }`.
+     - Ambas as chamadas testadas e validadas com retorno HTTP 200.
+
+- **Validações Executadas e Aprovadas**:
+  - `npm test`: **143/143 arquivos de teste passando**, **1570/1570 testes unitários verdes (100% de aprovação)**.
+  - `npm run typecheck`: **0 erros TypeScript**.
+  - Criação de Instância: ciclo completo testado (`create` -> `start` -> `qr` -> `delete`), 100% funcional.
+  - Instância Conectada: ativa e recebendo mensagens em tempo real no servidor `core.wootech.com.br:3001`.
+  - Envio para `5548991138937`: mensagens de texto, reação emoji (🚀) e indicador de presença entregues com status 200.
+
+
 ## 2026-10-24 — Desativação da Trava de Janela de 24h para API Não Oficial, Armazenamento MinIO S3 Dedicado (woochat) e Suporte Completo a Figurinhas (Stickers)
 
 - **Solicitação**:

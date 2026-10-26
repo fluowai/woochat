@@ -9,7 +9,7 @@ import {
 } from "@/lib/inbox/conversations";
 import { cn } from "@/lib/utils";
 import type { Conversation, ConversationStatus, Tag } from "@/types";
-import { Search, ChevronDown, X, Clock } from "lucide-react";
+import { Search, ChevronDown, X, Clock, MessageSquare, Users } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { computeSlaStatus } from "@/lib/routing/round-robin";
 import { useTranslations } from "next-intl";
@@ -46,6 +46,7 @@ const STATUS_COLORS: Record<ConversationStatus, string> = {
 
 
 type InboxFilter = ConversationStatus | "all" | "unread" | "waiting" | "breached";
+type ChatTab = "direct" | "groups" | "all";
 
 export function ConversationList({
   activeConversationId,
@@ -66,9 +67,19 @@ export function ConversationList({
     { label: t("filterClosed"), value: "closed" },
   ], [t]);
 
+  const [chatTab, setChatTab] = useState<ChatTab>("direct");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [loading, setLoading] = useState(true);
+
+  const directCount = useMemo(
+    () => conversations.filter((c) => !c.contact?.phone?.includes("@g.us")).length,
+    [conversations]
+  );
+  const groupsCount = useMemo(
+    () => conversations.filter((c) => Boolean(c.contact?.phone?.includes("@g.us"))).length,
+    [conversations]
+  );
   // Contact-based filters (issue #272). Tags use OR logic (a conversation
   // matches if its contact carries any selected tag), consistent with
   // Broadcast audience filtering. Company is an exact match on the field.
@@ -164,6 +175,12 @@ export function ConversationList({
   const filtered = useMemo(() => {
     let result = conversations;
 
+    if (chatTab === "direct") {
+      result = result.filter((c) => !c.contact?.phone?.includes("@g.us"));
+    } else if (chatTab === "groups") {
+      result = result.filter((c) => Boolean(c.contact?.phone?.includes("@g.us")));
+    }
+
     if (filter === "unread") {
       result = result.filter((c) => c.unread_count > 0);
     } else if (filter === "waiting") {
@@ -198,7 +215,7 @@ export function ConversationList({
     }
 
     return result;
-  }, [conversations, filter, search, selectedTagIds, selectedCompany]);
+  }, [conversations, chatTab, filter, search, selectedTagIds, selectedCompany]);
 
   const toggleTag = useCallback((id: string) => {
     setSelectedTagIds((prev) =>
@@ -236,6 +253,61 @@ export function ConversationList({
     <div className="flex h-full w-full flex-col border-r border-border bg-card lg:w-80">
       {/* Search + Filter */}
       <div className="space-y-2 border-b border-border p-3">
+        {/* Segmented Chat Type Switcher */}
+        <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
+          <button
+            type="button"
+            onClick={() => setChatTab("direct")}
+            className={cn(
+              "flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-all",
+              chatTab === "direct"
+                ? "bg-card text-foreground shadow-sm font-semibold"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{t("tabDirect")}</span>
+            {directCount > 0 && (
+              <span className="rounded-full bg-muted-foreground/15 px-1.5 py-0.2 text-[10px] font-semibold shrink-0">
+                {directCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setChatTab("groups")}
+            className={cn(
+              "flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-all",
+              chatTab === "groups"
+                ? "bg-card text-emerald-600 dark:text-emerald-400 shadow-sm font-semibold"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <Users className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{t("tabGroups")}</span>
+            {groupsCount > 0 && (
+              <span className="rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 px-1.5 py-0.2 text-[10px] font-semibold shrink-0">
+                {groupsCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setChatTab("all")}
+            className={cn(
+              "flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-all",
+              chatTab === "all"
+                ? "bg-card text-foreground shadow-sm font-semibold"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <span className="truncate">{t("tabAll")}</span>
+            <span className="rounded-full bg-muted-foreground/15 px-1.5 py-0.2 text-[10px] font-semibold shrink-0">
+              {conversations.length}
+            </span>
+          </button>
+        </div>
+
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -447,7 +519,10 @@ function ConversationItem({
   t,
 }: ConversationItemProps) {
   const contact = conversation.contact;
-  const displayName = contact?.name || contact?.phone || t("unknown");
+  const isGroup = Boolean(
+    contact?.phone?.includes("@g.us") || contact?.company === "Grupo WhatsApp"
+  );
+  const displayName = contact?.name || (isGroup ? (t("whatsappGroup") || "Grupo WhatsApp") : contact?.phone) || t("unknown");
   const initials = displayName.charAt(0).toUpperCase();
 
   const handleClick = useCallback(() => {
@@ -473,13 +548,22 @@ function ConversationItem({
       )}
     >
       {/* Avatar */}
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium text-foreground">
+      <div
+        className={cn(
+          "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-medium",
+          isGroup
+            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+            : "bg-muted text-foreground"
+        )}
+      >
         {contact?.avatar_url ? (
           <img
             src={contact.avatar_url}
             alt={displayName}
             className="h-10 w-10 rounded-full object-cover"
           />
+        ) : isGroup ? (
+          <Users className="h-5 w-5" />
         ) : (
           initials
         )}
@@ -488,9 +572,16 @@ function ConversationItem({
       {/* Content */}
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-sm font-medium text-foreground">
-            {displayName}
-          </span>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="truncate text-sm font-medium text-foreground">
+              {displayName}
+            </span>
+            {isGroup && (
+              <span className="shrink-0 rounded bg-emerald-500/10 px-1.5 py-0.2 text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                {t("groupBadge") || "Grupo"}
+              </span>
+            )}
+          </div>
           <div className="flex items-center gap-1.5 shrink-0">
             {sla && (
               <span

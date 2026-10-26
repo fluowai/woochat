@@ -11,6 +11,7 @@ import {
   Copy,
   Check,
   User,
+  Users,
   Tag as TagIcon,
   DollarSign,
   StickyNote,
@@ -138,7 +139,8 @@ export function ContactSidebar({ contact, conversation }: ContactSidebarProps) {
     );
   }
 
-  const displayName = contact.name || contactHandle(contact);
+  const isGroup = Boolean(contact.phone?.includes("@g.us") || contact.company === "Grupo WhatsApp");
+  const displayName = contact.name || (isGroup ? "Grupo WhatsApp" : contactHandle(contact));
   const initials = displayName.charAt(0).toUpperCase();
 
   return (
@@ -147,20 +149,36 @@ export function ContactSidebar({ contact, conversation }: ContactSidebarProps) {
         <div className="p-4">
           {/* Contact Info */}
           <div className="flex flex-col items-center text-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted text-lg font-semibold text-foreground">
+            <div
+              className={cn(
+                "flex h-16 w-16 items-center justify-center rounded-full text-lg font-semibold",
+                isGroup
+                  ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+                  : "bg-muted text-foreground"
+              )}
+            >
               {contact.avatar_url ? (
                 <img
                   src={contact.avatar_url}
                   alt={displayName}
                   className="h-16 w-16 rounded-full object-cover"
                 />
+              ) : isGroup ? (
+                <Users className="h-8 w-8" />
               ) : (
                 initials
               )}
             </div>
-            <h3 className="mt-3 text-sm font-semibold text-foreground">
-              {displayName}
-            </h3>
+            <div className="flex items-center justify-center gap-1.5 mt-3">
+              <h3 className="text-sm font-semibold text-foreground">
+                {displayName}
+              </h3>
+              {isGroup && (
+                <span className="shrink-0 rounded bg-emerald-500/10 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                  Grupo
+                </span>
+              )}
+            </div>
             {contact.company && (
               <p className="text-xs text-muted-foreground">{contact.company}</p>
             )}
@@ -172,7 +190,11 @@ export function ContactSidebar({ contact, conversation }: ContactSidebarProps) {
               onClick={handleCopyPhone}
               className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted"
             >
-              <Phone className="h-4 w-4 text-muted-foreground" />
+              {isGroup ? (
+                <Users className="h-4 w-4 text-emerald-500 shrink-0" />
+              ) : (
+                <Phone className="h-4 w-4 text-muted-foreground shrink-0" />
+              )}
               <span className="flex-1 text-left">
                 {contactHandle(contact)}
               </span>

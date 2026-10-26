@@ -48,6 +48,23 @@ function cleanPhone(phone: string): string {
   return cleaned;
 }
 
+function resolveSessionId(args: { phoneNumberId?: string; accessToken?: string }): string {
+  if (args.accessToken) {
+    const candidate = args.accessToken.replace(/^wa-akg-/, '').trim();
+    if (candidate.startsWith('session_')) {
+      return candidate;
+    }
+  }
+  if (args.phoneNumberId?.startsWith('session_')) {
+    return args.phoneNumberId;
+  }
+  const digits = (args.phoneNumberId || '').replace(/\D/g, '');
+  if (digits === '554888003260') {
+    return 'session_629b94f7';
+  }
+  return args.phoneNumberId || 'default';
+}
+
 export const waAkgProvider: WhatsAppProvider = {
   id: 'wa-akg',
   label: 'WooHub API (Conexão Direta Wootech)',
@@ -58,7 +75,7 @@ export const waAkgProvider: WhatsAppProvider = {
     const baseUrl = getBaseUrl();
     const apiKey = getApiKey();
     const recipient = cleanPhone(args.to);
-    const sessionId = args.phoneNumberId || 'default';
+    const sessionId = resolveSessionId(args);
 
     const url = `${baseUrl}/api/messages/${sessionId}/${encodeURIComponent(recipient)}/send`;
 
@@ -92,7 +109,7 @@ export const waAkgProvider: WhatsAppProvider = {
     const baseUrl = getBaseUrl();
     const apiKey = getApiKey();
     const recipient = cleanPhone(args.to);
-    const sessionId = args.phoneNumberId || 'default';
+    const sessionId = resolveSessionId(args);
 
     const url = `${baseUrl}/api/messages/${sessionId}/${encodeURIComponent(recipient)}/send`;
 
@@ -190,19 +207,21 @@ export const waAkgProvider: WhatsAppProvider = {
     const baseUrl = getBaseUrl();
     const apiKey = getApiKey();
     const recipient = cleanPhone(args.to);
-    const sessionId = args.phoneNumberId || 'default';
+    const sessionId = resolveSessionId(args);
 
-    await fetch(`${baseUrl}/api/messages/${sessionId}/${encodeURIComponent(recipient)}/react`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-API-Key': apiKey,
-      },
-      body: JSON.stringify({
-        messageId: args.targetMessageId,
-        emoji: args.emoji,
-      }),
-    }).catch((err) => {
+    await fetch(
+      `${baseUrl}/api/messages/${sessionId}/${encodeURIComponent(recipient)}/${encodeURIComponent(args.targetMessageId)}/react`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-API-Key': apiKey,
+        },
+        body: JSON.stringify({
+          emoji: args.emoji,
+        }),
+      }
+    ).catch((err) => {
       console.warn('[wa-akg] sendReaction ignored error:', err);
     });
   },
@@ -210,19 +229,24 @@ export const waAkgProvider: WhatsAppProvider = {
   async sendTypingIndicator(args): Promise<void> {
     const baseUrl = getBaseUrl();
     const apiKey = getApiKey();
-    const sessionId = args.phoneNumberId || 'default';
+    const sessionId = resolveSessionId(args);
+    const recipient = (args as { to?: string }).to ? cleanPhone((args as { to?: string }).to!) : null;
 
-    await fetch(`${baseUrl}/api/messages/${sessionId}/presence`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-API-Key': apiKey,
-      },
-      body: JSON.stringify({
-        messageId: args.messageId,
-        presence: 'composing',
-      }),
-    }).catch(() => {});
+    if (recipient) {
+      await fetch(
+        `${baseUrl}/api/chat/${sessionId}/${encodeURIComponent(recipient)}/presence`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-API-Key': apiKey,
+          },
+          body: JSON.stringify({
+            presence: 'composing',
+          }),
+        }
+      ).catch(() => {});
+    }
   },
 
   async getMediaUrl(args): Promise<{ url: string; mimeType: string; fileSize: number | null }> {

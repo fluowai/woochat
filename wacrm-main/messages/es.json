@@ -205,6 +205,11 @@
       "company": "Empresa",
       "allCompanies": "Todas las empresas",
       "clearAll": "Limpiar todo",
+      "tabDirect": "Chats",
+      "tabGroups": "Grupos",
+      "tabAll": "Todos",
+      "groupBadge": "Grupo",
+      "whatsappGroup": "Grupo de WhatsApp",
       "noConversations": "No se encontraron conversaciones",
       "noMessagesYet": "Aún no hay mensajes",
       "unknown": "Desconocido"
