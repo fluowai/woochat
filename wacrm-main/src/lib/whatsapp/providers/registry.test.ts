@@ -55,6 +55,7 @@ describe('provider registry', () => {
 
   it('validates provider ids', () => {
     expect(isProviderId('meta')).toBe(true);
+    expect(isProviderId('whatsmeow')).toBe(true);
     expect(isProviderId('wa-akg')).toBe(true);
     expect(isProviderId('woohub')).toBe(true);
     expect(isProviderId('wuzapi')).toBe(true);

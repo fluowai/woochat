@@ -258,10 +258,10 @@ services:
       retries: 5
 
   # ----------------------------------------------------------------------------
-  # 3. Motor de WhatsApp (WooHub API / Baileys)
+  # 3. Motor de WhatsApp (WooMeow / Whatsmeow Engine)
   # ----------------------------------------------------------------------------
   ${waAkg}:
-    image: hub.wootech.com.br/fluowai/woohubapi2:latest
+    image: hub.wootech.com.br/fluowai/woomeow:latest
     container_name: ${waAkg}
     restart: unless-stopped
     networks:
@@ -269,9 +269,9 @@ services:
     environment:
       - PORT=3001
       - API_KEY=\${WA_AKG_API_KEY}
-      - WEBHOOK_URL=http://${app}:3000/api/whatsapp/webhooks/wa-akg
+      - WEBHOOK_URL=http://${app}:3000/api/whatsapp/webhooks/whatsmeow
     volumes:
-      - ${prefix}-wa-akg-sessions:/app/sessions
+      - ${prefix}-wa-akg-sessions:/app/data
 
   # ----------------------------------------------------------------------------
   # 4. Motor de ligações e voz (WooCalls)

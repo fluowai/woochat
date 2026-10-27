@@ -32,9 +32,9 @@ import type {
   SendTypingIndicatorArgs,
 } from '@/lib/whatsapp/meta-api';
 
-export type ProviderId = 'meta' | 'wa-akg' | 'woohub' | 'wuzapi' | 'woocalls';
+export type ProviderId = 'meta' | 'whatsmeow' | 'wa-akg' | 'woohub' | 'wuzapi' | 'woocalls';
 
-export const PROVIDER_IDS: readonly ProviderId[] = ['meta', 'wa-akg', 'woohub', 'wuzapi', 'woocalls'];
+export const PROVIDER_IDS: readonly ProviderId[] = ['meta', 'whatsmeow', 'wa-akg', 'woohub', 'wuzapi', 'woocalls'];
 
 /**
  * What a provider can actually do. Keep these honest — a `false`

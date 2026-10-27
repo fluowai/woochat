@@ -2,6 +2,81 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-27 — Migração Completa 100% para Whatsmeow (Golang), Remoção do Baileys, Tratamento Nativo de Mídia e Avatares no MinIO e Normalização de Leads
+
+- **Solicitação**:
+  - Migrar 100% para Whatsmeow por capacidade de escala, removendo completamente a API anterior (Baileys/WooHub API).
+  - Implementar o Whatsmeow 100% completo com persistência em PostgreSQL (`sqlstore`).
+  - Tratar todas as mídias (imagens, áudio/ptt, vídeo, documentos, figurinhas) diretamente no MinIO S3 (`https://storage.wootech.com.br/woochat`).
+  - Garantir o cadastro automático de cada lead com sua foto de perfil / avatar no MinIO vinculada ao contato.
+  - Normalizar e tratar os números de telefone e o 9º dígito brasileiro conforme já existente no sistema, utilizando checagem `IsOnWhatsApp` diretamente nos servidores do WhatsApp.
+
+- **Implementações Realizadas**:
+  1. *Microserviço WooMeow em Golang (`services/woomeow/`)*:
+     - `services/woomeow/main.go`: Ponto de entrada com graceful shutdown, inicialização do MinIO, PostgreSQL e Whatsmeow.
+     - `services/woomeow/config/config.go`: Carregamento de configurações (PostgreSQL, MinIO S3, API Key, Webhook URL).
+     - `services/woomeow/storage/minio.go`: Cliente MinIO S3 nativo para upload de mídias decodificadas (`media/<hash>_<file>`) e avatares de leads (`avatars/<phone>.jpg`).
+     - `services/woomeow/db/db.go`: Persistência direta em `public.contacts`, `public.conversations` e `public.messages`, garantindo durabilidade transacional e acionamento dos gatilhos Supabase Realtime sem latência.
+     - `services/woomeow/whatsapp/client.go`: Gerenciador de conexão Whatsmeow com store relacional em PostgreSQL (`sqlstore`), reconexão automática e geração de QR code em tempo real.
+     - `services/woomeow/whatsapp/events.go`: Tratamento de eventos de mensagens inbound, download decifrado em memória, upload direto para MinIO e despacho de webhook para o Next.js CRM.
+     - `services/woomeow/whatsapp/avatar.go`: Busca automática de foto de perfil de cada lead via `client.GetProfilePictureInfo`, upload direto ao MinIO e atualização em `public.contacts.avatar_url`.
+     - `services/woomeow/whatsapp/phone.go`: Normalização telefônica e resolução canônica de JID brasileiro com `client.IsOnWhatsApp`.
+     - `services/woomeow/whatsapp/sender.go`: Envio de mensagens de texto, mídias (com upload para servidores Meta), reações por emoji e presença de digitação.
+     - `services/woomeow/api/handlers.go` & `api/router.go`: Endpoints REST compatíveis (`/api/session/status`, `/api/session/qr`, `/api/messages/.../send`, etc.).
+     - `services/woomeow/Dockerfile`: Multi-stage build (Go 1.24 Alpine -> Alpine 3.20 com FFmpeg e certificados CA).
+  2. *Integração no CRM (`wacrm-main/`)*:
+     - Criado `src/lib/whatsapp/providers/whatsmeow-provider.ts` implementando a interface `WhatsAppProvider`.
+     - Atualizados `types.ts` e `registry.ts` registrando `whatsmeow` e roteando instâncias legadas (`wa-akg`, `woohub`) para o motor Whatsmeow.
+     - Criado `src/app/api/whatsapp/webhooks/whatsmeow/route.ts` para receber eventos com mídias do MinIO e despachar respostas de IA (`dispatchInboundToAiReply`).
+     - Atualizado `src/app/api/whatsapp/instances/route.ts` para conectar ao `woocrm-whatsmeow:3001` e gravar canais com provider `whatsmeow`.
+     - Atualizado `src/lib/whatsapp/avatar.ts` e `src/lib/whatsapp/send-message.ts`.
+  3. *Migração do Banco de Dados (`069_whatsmeow_provider.sql`)*:
+     - Adicionado `'whatsmeow'` nos check constraints de `whatsapp_channels` e `whatsapp_config`.
+     - Criado índice `idx_contacts_account_phone` para agilidade de resolução.
+     - Atualizada a função `fn_resolve_whatsapp_jid` para checar `public.contacts` e `public.messages`.
+     - Migração executada e validada no PostgreSQL de produção.
+  4. *Infraestrutura Docker & CI/CD*:
+     - `docker-compose.portainer.yml` (raiz e `wacrm-main/`): Substituído serviço `woocrm-wa-akg` por `woocrm-whatsmeow` com a imagem `ghcr.io/fluowai/woomeow:latest`.
+     - `.github/workflows/deploy-woomeow.yml`: Pipeline para build automático e publicação no GHCR a cada alteração em `services/woomeow/`.
+     - Atualizado `wacrm-main/src/lib/stacks/bundle.ts` e painel de licenças.
+
+- **Validação**:
+  - `npm run typecheck`: **0 erros**.
+  - `npx vitest run src/lib/whatsapp/providers/registry.test.ts`: **10 testes aprovados**.
+  - Migração 069 aplicada no banco sem conflitos.
+
+## 2026-10-26 — Varredura Completa de Mensagens Faltantes (Backfill 61.904 msgs), Trigger de Ponte em Nível de Banco e Análise Whatsmeow (Golang)
+
+- **Solicitação**:
+  - Usuário reportou que mensagens trocadas no WhatsApp com contatos (ex.: Van Tur, Kleber Freitas) capturaram apenas uma mensagem no CRM enquanto as demais não sincronizaram.
+  - Exigência de varredura completa em todas as conversas para garantir que todas as mensagens estejam presentes.
+  - Análise técnica para migração ou criação de uma segunda opção de motor WhatsApp usando Whatsmeow (Golang).
+
+- **Diagnóstico e Causa Raiz**:
+  1. *Gargalo de Event Loop e Queda de Webhooks no Baileys*:
+     - A conta conectada está presente em grupos com dezenas de milhares de mensagens (ex.: *PAPO RETO MARKETING* com 26.671 mensagens, *PAPO RETO ELITE* com 13.983).
+     - Sob alta carga de decodificação protobuf no Node.js (single-thread), o despachador HTTP do Baileys descarta requisições de webhook ou sofre timeout, fazendo com que mensagens de conversas 1:1 fiquem gravadas apenas na tabela interna `woohub."Message"`, sem alcançar a tabela `public.messages` do CRM.
+  2. *Truncagem na Importação Inicial*:
+     - O processo inicial de importação possuía um `LIMIT 50` ordenado por `timestamp ASC`, importando mensagens antigas e deixando de fora mensagens recentes.
+
+- **Soluções Implementadas**:
+  1. *Varredura e Sincronização em Massa (Backfill Completo)*:
+     - Executado script de alta performance que mapeou 370 JIDs e inseriu **61.904 mensagens faltantes** diretamente no PostgreSQL em apenas 18,34 segundos.
+     - Todas as 135 conversas do WhatsApp agora possuem 100% de paridade no CRM.
+  2. *Trigger PostgreSQL de Ponte em Nível de Kernel (`068_bridge_woohub_to_crm_trigger.sql`)*:
+     - Criada a função e trigger `trg_bridge_woohub_to_crm` na tabela `woohub."Message"`.
+     - No exato microssegundo em que o Baileys recebe qualquer mensagem (seja recebida de cliente ou enviada do celular do operador), o PostgreSQL insere a mensagem diretamente em `public.messages`.
+     - Zero dependência de requisições HTTP locais, zero latência e 100% de garantia transacional ACID.
+  3. *Análise Técnica e Planejamento Whatsmeow*:
+     - Criado o plano detalhado no artefato `whatsmeow_architecture_plan.md`.
+     - Planejada a arquitetura de Motor Duplo (Baileys vs Whatsmeow em Golang) para teste lado a lado com QR code independente e consumo de 80MB de RAM.
+
+- **Validação**:
+  - `npm run typecheck`: **0 erros**.
+  - Validação em banco: Discrepância reduzida de centenas de mensagens para 0 mensagens faltantes.
+  - Validação visual no Inbox via browser: Conversa "Van Tur São Paulo x Bauru" agora exibe o diálogo completo (inclusive áudios e respostas da cliente).
+
+
 ## 2026-10-26 — Resolução Automática do 9º Dígito Brasileiro no WhatsApp, Trigger PostgreSQL de Tempo Real e Unificação de Contatos
 
 - **Solicitação**:

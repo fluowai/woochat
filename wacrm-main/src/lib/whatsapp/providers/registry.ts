@@ -10,6 +10,7 @@
 // ============================================================
 
 import { metaProvider } from '@/lib/whatsapp/providers/meta-provider';
+import { whatsmeowProvider } from '@/lib/whatsapp/providers/whatsmeow-provider';
 import { waAkgProvider } from '@/lib/whatsapp/providers/wa-akg-provider';
 import {
   type ProviderCapabilities,
@@ -70,9 +71,10 @@ const wuzapiProvider = declaredStub('wuzapi', 'WuzAPI / Whatsmeow (não implemen
 
 const REGISTRY: Record<ProviderId, WhatsAppProvider> = {
   meta: metaProvider,
-  'wa-akg': waAkgProvider,
-  woohub: waAkgProvider,
-  woocalls: waAkgProvider,
+  whatsmeow: whatsmeowProvider,
+  'wa-akg': whatsmeowProvider,
+  woohub: whatsmeowProvider,
+  woocalls: whatsmeowProvider,
   wuzapi: wuzapiProvider,
 };
 
@@ -95,10 +97,13 @@ export interface ProviderDescriptor {
 
 /** Metadata for admin/marketing surfaces — never claims a stub works. */
 export function listProviders(): ProviderDescriptor[] {
-  return Object.values(REGISTRY).map((p) => ({
-    id: p.id,
-    label: p.label,
-    available: p.available,
-    capabilities: p.capabilities,
-  }));
+  return (Object.keys(REGISTRY) as ProviderId[]).map((key) => {
+    const p = REGISTRY[key];
+    return {
+      id: key,
+      label: p.label,
+      available: p.available,
+      capabilities: p.capabilities,
+    };
+  });
 }

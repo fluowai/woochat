@@ -8,14 +8,19 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 function getCandidates(sessionId: string, jid: string): string[] {
+  const meowBase = (process.env.WHATSMEOW_BASE_URL || '').replace(/\/+$/, '');
   const envBase = (process.env.WA_AKG_BASE_URL || '').replace(/\/+$/, '');
   const encodedJid = encodeURIComponent(jid);
   const candidates: string[] = [];
 
+  if (meowBase) {
+    candidates.push(`${meowBase}/api/chat/${sessionId}/${encodedJid}/profile-picture`);
+  }
   if (envBase) {
     candidates.push(`${envBase}/api/chat/${sessionId}/${encodedJid}/profile-picture`);
   }
   // Internal Docker container on woo-network
+  candidates.push(`http://woocrm-whatsmeow:3001/api/chat/${sessionId}/${encodedJid}/profile-picture`);
   candidates.push(`http://woocrm-wa-akg:3001/api/chat/${sessionId}/${encodedJid}/profile-picture`);
   // External host fallback
   candidates.push(`http://core.wootech.com.br:3001/api/chat/${sessionId}/${encodedJid}/profile-picture`);

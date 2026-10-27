@@ -219,20 +219,17 @@ services:
         - "traefik.http.routers.woocrm.tls.certresolver=letsencrypt"
         - "traefik.http.services.woocrm.loadbalancer.server.port=3000"
 
-  woocrm-wa-akg:
-    image: hub.wootech.com.br/fluowai/woohubapi2:latest
-    container_name: woocrm-wa-akg
+  woocrm-whatsmeow:
+    image: hub.wootech.com.br/fluowai/woomeow:latest
+    container_name: woocrm-whatsmeow
     restart: unless-stopped
     networks:
       - woo-network
     environment:
-      - DATABASE_URL=postgresql://postgres.tmcwacoaxkjfmlilmolz:VrtYoeNB5apKoaQV@aws-1-sa-east-1.pooler.supabase.com:5432/postgres?schema=woohub
-      - AUTH_SECRET=wootech-wa-akg-secret-2026-auth-32chars
-      - BASE_URL=https://${host}/wa-api
-      - NODE_ENV=production
+      - DATABASE_URL=postgresql://postgres.tmcwacoaxkjfmlilmolz:VrtYoeNB5apKoaQV@aws-1-sa-east-1.pooler.supabase.com:5432/postgres
       - PORT=3001
       - API_KEY=wootech-akg-secret-key-123
-      - WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/wa-akg
+      - WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/whatsmeow
       - BAILEYS_LOG_LEVEL=error
     deploy:
       replicas: 1

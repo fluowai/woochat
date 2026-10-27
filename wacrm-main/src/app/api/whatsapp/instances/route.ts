@@ -5,12 +5,19 @@ import { syncWoohubToCrm } from '@/lib/whatsapp/sync-woohub';
 import QRCode from 'qrcode';
 
 function getBaseUrl(): string {
-  const url = process.env.WA_AKG_BASE_URL || 'http://localhost:3001';
+  const url =
+    process.env.WHATSMEOW_BASE_URL ||
+    process.env.WA_AKG_BASE_URL ||
+    'http://localhost:3001';
   return url.replace(/\/+$/, '');
 }
 
 function getApiKey(): string {
-  return process.env.WA_AKG_API_KEY || '';
+  return (
+    process.env.WHATSMEOW_API_KEY ||
+    process.env.WA_AKG_API_KEY ||
+    'wootech-akg-secret-key-123'
+  );
 }
 
 async function formatQrToDataUrl(rawQr: string): Promise<string> {
@@ -115,7 +122,7 @@ export async function GET(req: NextRequest) {
         .from('whatsapp_channels')
         .select('*')
         .eq('account_id', accountId)
-        .in('provider', ['wa-akg', 'woohub', 'wuzapi', 'woocalls'])
+        .in('provider', ['whatsmeow', 'wa-akg', 'woohub', 'wuzapi', 'woocalls'])
         .order('created_at', { ascending: false });
       if (data) dbChannels = data;
     } catch {}
@@ -127,7 +134,7 @@ export async function GET(req: NextRequest) {
           .from('whatsapp_channels')
           .select('*')
           .eq('account_id', accountId)
-          .in('provider', ['wa-akg', 'woohub', 'wuzapi', 'woocalls'])
+          .in('provider', ['whatsmeow', 'wa-akg', 'woohub', 'wuzapi', 'woocalls'])
           .order('created_at', { ascending: false });
         if (data && data.length > 0) dbChannels = data;
       } catch {}
@@ -163,7 +170,7 @@ export async function GET(req: NextRequest) {
               const { error: upsertErr } = await admin.from('whatsapp_channels').upsert(
                 {
                   account_id: accountId,
-                  provider: 'woohub',
+                  provider: 'whatsmeow',
                   name: `WhatsApp (${phone})`,
                   phone_number_id: phone,
                   connection_state: 'connected',
@@ -211,7 +218,7 @@ export async function GET(req: NextRequest) {
       const fallbackChannel = {
         id: `engine_${phone.replace(/\D/g, '')}`,
         account_id: accountId,
-        provider: 'woohub',
+        provider: 'whatsmeow',
         name: `WhatsApp (${phone})`,
         phone_number_id: phone,
         connection_state: 'connected',
@@ -226,7 +233,7 @@ export async function GET(req: NextRequest) {
         .upsert(
           {
             account_id: accountId,
-            provider: 'woohub',
+            provider: 'whatsmeow',
             name: `WhatsApp (${phone})`,
             phone_number_id: phone,
             connection_state: 'connected',
@@ -361,7 +368,7 @@ export async function POST(req: NextRequest) {
             .from('whatsapp_channels')
             .update({
               account_id: accountId,
-              provider: 'woohub',
+              provider: 'whatsmeow',
               name: channelName,
               connection_state: 'connected',
               updated_at: new Date().toISOString(),
@@ -371,7 +378,7 @@ export async function POST(req: NextRequest) {
         } else {
           const { error: insertErr } = await admin.from('whatsapp_channels').insert({
             account_id: accountId,
-            provider: 'woohub',
+            provider: 'whatsmeow',
             name: channelName,
             phone_number_id: formattedPhone,
             connection_state: 'connected',
@@ -380,11 +387,11 @@ export async function POST(req: NextRequest) {
           if (insertErr) console.warn('[WA instances] Channel insert error:', insertErr.message);
         }
 
-        // Update active provider in whatsapp_config to wa-akg/woohub
+        // Update active provider in whatsapp_config to whatsmeow
         await admin.from('whatsapp_config').upsert(
           {
             account_id: accountId,
-            provider: 'wa-akg',
+            provider: 'whatsmeow',
             updated_at: new Date().toISOString(),
           },
           { onConflict: 'account_id' }
@@ -399,7 +406,7 @@ export async function POST(req: NextRequest) {
           .from('whatsapp_channels')
           .select('*')
           .eq('account_id', accountId)
-          .in('provider', ['wa-akg', 'woohub', 'wuzapi', 'woocalls'])
+          .in('provider', ['whatsmeow', 'wa-akg', 'woohub', 'wuzapi', 'woocalls'])
           .order('created_at', { ascending: false });
         if (data) updatedChannels = data;
       } catch {}
@@ -521,7 +528,7 @@ export async function POST(req: NextRequest) {
           const { error: upsertErr } = await admin.from('whatsapp_channels').upsert(
             {
               account_id: accountId,
-              provider: 'woohub',
+              provider: 'whatsmeow',
               name: `WhatsApp (${connectedPhone})`,
               phone_number_id: connectedPhone,
               connection_state: 'connected',
@@ -609,7 +616,7 @@ export async function DELETE(req: NextRequest) {
         await admin
 .from('whatsapp_channels')
             .delete()
-            .in('provider', ['wa-akg', 'woohub', 'woocalls']);
+            .in('provider', ['whatsmeow', 'wa-akg', 'woohub', 'woocalls']);
       }
     } catch {}
 

@@ -49,8 +49,10 @@ services:
       # E-mail Transacional & Marketing (Resend)
       - RESEND_API_KEY=${RESEND_API_KEY:-re_placeholder_resend_api_key}
 
-      # Motores Auxiliares Conectados (WhatsApp WooHub & Ligações WooCalls)
-      - WA_AKG_BASE_URL=http://woocrm-wa-akg:3001
+      # Motores Auxiliares Conectados (WhatsApp WooMeow Whatsmeow & Ligações WooCalls)
+      - WHATSMEOW_BASE_URL=http://woocrm-whatsmeow:3001
+      - WHATSMEOW_API_KEY=wootech-akg-secret-key-123
+      - WA_AKG_BASE_URL=http://woocrm-whatsmeow:3001
       - WA_AKG_API_KEY=wootech-akg-secret-key-123
       - WACALLS_BASE_URL=http://woocrm-wacalls:8080
       - WACALLS_API_KEY=wootech-calls-secret-2026
@@ -88,10 +90,10 @@ services:
         - "traefik.http.services.woocrm.loadbalancer.server.port=3000"
 
   # ----------------------------------------------------------------------------
-  # 2. Motor de WhatsApp QR Code: WooHub API (fluowai/woohubapi2 - Supabase PostgreSQL)
+  # 2. Motor de WhatsApp: WooMeow (Golang Whatsmeow Engine - MinIO Native)
   # ----------------------------------------------------------------------------
-  woocrm-wa-akg:
-    image: ghcr.io/fluowai/woohubapi2:latest
+  woocrm-whatsmeow:
+    image: ghcr.io/fluowai/woomeow:latest
     ports:
       - target: 3001
         published: 3001
@@ -100,25 +102,21 @@ services:
     networks:
       - woo-network
     environment:
-      # Conexão direta com Supabase Cloud PostgreSQL (schema isolado 'woohub')
-      - DATABASE_URL=postgresql://postgres.tmcwacoaxkjfmlilmolz:VrtYoeNB5apKoaQV@aws-1-sa-east-1.pooler.supabase.com:5432/postgres?schema=woohub
-      - AUTH_SECRET=wootech-wa-akg-secret-2026-auth-32chars
-      - BASE_URL=https://wa.wootech.com.br
-      - NEXTAUTH_URL=https://wa.wootech.com.br
-      - NODE_ENV=production
-      - PORT=3001
-      - HOSTNAME=0.0.0.0
+      # Conexão direta com Supabase Cloud PostgreSQL para store de sessões Whatsmeow
+      - DATABASE_URL=postgresql://postgres.tmcwacoaxkjfmlilmolz:VrtYoeNB5apKoaQV@aws-1-sa-east-1.pooler.supabase.com:5432/postgres
       - API_KEY=wootech-akg-secret-key-123
-      - WEBHOOK_URL=https://woochat.wootech.com.br/api/whatsapp/webhooks/wa-akg
-      - ADMIN_EMAIL=admin@wootech.com.br
-      - ADMIN_PASSWORD=admin-wootech-pass-2026
-      - BAILEYS_LOG_LEVEL=error
+      - PORT=3001
+      - WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/whatsmeow
+      - STORAGE_PROVIDER=minio
+      - MINIO_ENDPOINT=https://storage.wootech.com.br
+      - MINIO_BUCKET=woochat
+      - MINIO_ACCESS_KEY=VLL4JDNIPJKPPF30PXA4
+      - MINIO_SECRET_KEY=M7si1sb+Yb9w+g+mVCvNtX+IrTI3EsV+9YPyvfmL
+      - MINIO_PUBLIC_BASE_URL=https://storage.wootech.com.br
+      - MINIO_REGION=us-east-1
       - TZ=America/Sao_Paulo
-      - LOCALE=pt-BR
-      - DEFAULT_LANGUAGE=pt-BR
     volumes:
-      - woocrm-wa-akg-data:/app/data
-      - woocrm-wa-akg-uploads:/app/uploads
+      - woocrm-whatsmeow-data:/app/data
     deploy:
       replicas: 1
       restart_policy:
@@ -126,11 +124,11 @@ services:
       labels:
         - "traefik.enable=true"
         - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.wa-akg.rule=Host(`woochat.wootech.com.br`) && PathPrefix(`/wa-api`)"
-        - "traefik.http.routers.wa-akg.entrypoints=websecure"
-        - "traefik.http.routers.wa-akg.tls=true"
-        - "traefik.http.routers.wa-akg.tls.certresolver=letsencrypt"
-        - "traefik.http.services.wa-akg.loadbalancer.server.port=3001"
+        - "traefik.http.routers.whatsmeow.rule=Host(`woochat.wootech.com.br`) && (PathPrefix(`/wa-api`) || PathPrefix(`/api/sessions`))"
+        - "traefik.http.routers.whatsmeow.entrypoints=websecure"
+        - "traefik.http.routers.whatsmeow.tls=true"
+        - "traefik.http.routers.whatsmeow.tls.certresolver=letsencrypt"
+        - "traefik.http.services.whatsmeow.loadbalancer.server.port=3001"
 
   # ----------------------------------------------------------------------------
   # 3. Motor de Ligações e Voz: WooCalls (fluowai/woocalls)
@@ -147,7 +145,7 @@ services:
     environment:
       - PORT=8080
       - API_KEY=wootech-calls-secret-2026
-      - WA_AKG_URL=http://woocrm-wa-akg:3001
+      - WA_AKG_URL=http://woocrm-whatsmeow:3001
       - CRM_WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/calls
     volumes:
       - woocrm-wacalls-data:/data
@@ -325,10 +323,8 @@ networks:
 volumes:
   woocrm-redis-data:
     name: woocrm-redis-data
-  woocrm-wa-akg-data:
-    name: woocrm-wa-akg-data
-  woocrm-wa-akg-uploads:
-    name: woocrm-wa-akg-uploads
+  woocrm-whatsmeow-data:
+    name: woocrm-whatsmeow-data
   woocrm-wacalls-data:
     name: woocrm-wacalls-data
   typebot-db-data:
