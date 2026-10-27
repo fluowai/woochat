@@ -23,7 +23,7 @@ export const maxDuration = 60;
 
 /**
  * POST /api/whatsapp/webhooks/whatsmeow
- * Receives webhook events dispatched by the WooMeow (Whatsmeow) engine.
+ * Receives webhook events dispatched by the Whatsmeow (Whatsmeow) engine.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
     }
 
-    // Process asynchronously via after() to guarantee prompt 200 HTTP response to WooMeow
+    // Process asynchronously via after() to guarantee prompt 200 HTTP response to Whatsmeow
     after(async () => {
       try {
         await processWhatsmeowWebhook(rawBody);

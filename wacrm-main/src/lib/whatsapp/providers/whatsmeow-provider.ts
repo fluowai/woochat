@@ -81,7 +81,7 @@ function resolveSessionId(args: { phoneNumberId?: string; accessToken?: string }
 
 export const whatsmeowProvider: WhatsAppProvider = {
   id: 'whatsmeow',
-  label: 'WooMeow (Whatsmeow Go Engine)',
+  label: 'Whatsmeow (Whatsmeow Go Engine)',
   available: true,
   capabilities: WHATSMEOW_CAPABILITIES,
 
@@ -108,7 +108,7 @@ export const whatsmeowProvider: WhatsAppProvider = {
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');
-      throw new Error(`WooMeow sendText failed (${res.status}): ${errBody || res.statusText}`);
+      throw new Error(`Whatsmeow sendText failed (${res.status}): ${errBody || res.statusText}`);
     }
 
     const data = await res.json().catch(() => ({}));
@@ -160,7 +160,7 @@ export const whatsmeowProvider: WhatsAppProvider = {
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');
-      throw new Error(`WooMeow sendMedia failed (${res.status}): ${errBody || res.statusText}`);
+      throw new Error(`Whatsmeow sendMedia failed (${res.status}): ${errBody || res.statusText}`);
     }
 
     const data = await res.json().catch(() => ({}));

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/gorilla/mux"
-	"woomeow/whatsapp"
+	"whatsmeow/whatsapp"
 )
 
 type APIHandler struct {

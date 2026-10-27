@@ -10,16 +10,16 @@ import (
 	"syscall"
 	"time"
 
-	"woomeow/api"
-	"woomeow/config"
-	"woomeow/db"
-	"woomeow/storage"
-	"woomeow/whatsapp"
+	"whatsmeow/api"
+	"whatsmeow/config"
+	"whatsmeow/db"
+	"whatsmeow/storage"
+	"whatsmeow/whatsapp"
 )
 
 func main() {
 	log.Println("==================================================")
-	log.Println("  WooMeow — High Performance Whatsmeow WhatsApp Engine")
+	log.Println("  Whatsmeow Engine (Official go.mau.fi/whatsmeow) ")
 	log.Println("==================================================")
 
 	cfg := config.LoadConfig()
@@ -88,5 +88,5 @@ func main() {
 		log.Printf("[Main] Server shutdown error: %v", err)
 	}
 
-	log.Println("[Main] WooMeow exited cleanly.")
+	log.Println("[Main] Whatsmeow engine exited cleanly.")
 }

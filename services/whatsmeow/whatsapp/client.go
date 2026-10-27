@@ -14,9 +14,9 @@ import (
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	waLog "go.mau.fi/whatsmeow/util/log"
 
-	"woomeow/config"
-	"woomeow/db"
-	"woomeow/storage"
+	"whatsmeow/config"
+	"whatsmeow/db"
+	"whatsmeow/storage"
 )
 
 type WhatsAppManager struct {

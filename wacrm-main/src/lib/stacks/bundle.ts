@@ -261,7 +261,7 @@ services:
   # 3. Motor de WhatsApp (WooMeow / Whatsmeow Engine)
   # ----------------------------------------------------------------------------
   ${waAkg}:
-    image: hub.wootech.com.br/fluowai/woomeow:latest
+    image: hub.wootech.com.br/fluowai/whatsmeow:latest
     container_name: ${waAkg}
     restart: unless-stopped
     networks:

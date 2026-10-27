@@ -93,7 +93,7 @@ services:
   # 2. Motor de WhatsApp: WooMeow (Golang Whatsmeow Engine - MinIO Native)
   # ----------------------------------------------------------------------------
   woocrm-whatsmeow:
-    image: ghcr.io/fluowai/woomeow:latest
+    image: ghcr.io/fluowai/whatsmeow:latest
     ports:
       - target: 3001
         published: 3001

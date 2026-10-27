@@ -4,8 +4,8 @@ import (
 	"net/http"
 
 	"github.com/gorilla/mux"
-	"woomeow/config"
-	"woomeow/whatsapp"
+	"whatsmeow/config"
+	"whatsmeow/whatsapp"
 )
 
 func SetupRouter(cfg *config.Config, mgr *whatsapp.WhatsAppManager) *mux.Router {

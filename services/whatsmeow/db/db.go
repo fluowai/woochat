@@ -9,7 +9,7 @@ import (
 	"time"
 
 	_ "github.com/lib/pq"
-	"woomeow/config"
+	"whatsmeow/config"
 )
 
 type DBService struct {

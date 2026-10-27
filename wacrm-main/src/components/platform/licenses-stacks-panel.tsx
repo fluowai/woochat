@@ -220,7 +220,7 @@ services:
         - "traefik.http.services.woocrm.loadbalancer.server.port=3000"
 
   woocrm-whatsmeow:
-    image: hub.wootech.com.br/fluowai/woomeow:latest
+    image: hub.wootech.com.br/fluowai/whatsmeow:latest
     container_name: woocrm-whatsmeow
     restart: unless-stopped
     networks:

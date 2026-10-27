@@ -1,4 +1,4 @@
-module woomeow
+module whatsmeow
 
 go 1.23.0
 

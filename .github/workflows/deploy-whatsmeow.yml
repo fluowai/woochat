@@ -1,11 +1,11 @@
-name: Build & Push WooMeow (Whatsmeow Engine)
+name: Build & Push Whatsmeow (Official tulir/whatsmeow)
 
 on:
   push:
     branches: [main]
     paths:
-      - 'services/woomeow/**'
-      - '.github/workflows/deploy-woomeow.yml'
+      - 'services/**'
+      - '.github/workflows/deploy-whatsmeow.yml'
   workflow_dispatch:
 
 permissions:
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build:
-    name: Build and Push WooMeow Image
+    name: Build and Push Whatsmeow Image
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
@@ -30,14 +30,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and Push WooMeow
+      - name: Build and Push Whatsmeow
         uses: docker/build-push-action@v6
         with:
-          context: ./services/woomeow
-          file: ./services/woomeow/Dockerfile
+          context: ./services/whatsmeow
+          file: ./services/whatsmeow/Dockerfile
           push: true
           tags: |
+            ghcr.io/fluowai/whatsmeow:latest
+            ghcr.io/fluowai/whatsmeow:${{ github.sha }}
             ghcr.io/fluowai/woomeow:latest
-            ghcr.io/fluowai/woomeow:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
