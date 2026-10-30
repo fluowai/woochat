@@ -106,10 +106,12 @@ export function WooChatLogo({
     xl: "text-4xl",
   };
 
-  // Custom white-label assets may be images. WooChat itself uses the vector
-  // lockup below so the logo stays crisp and does not inherit transparent
-  // whitespace from uploaded raster files.
-  const imageLogoUrl = brand.logoUrl;
+  // Use the configured white-label asset first. WooChat keeps its supplied
+  // logo as the default horizontal lockup when no tenant logo exists.
+  const imageLogoUrl = brand.logoUrl ||
+    (!brand.isWhitelabel && variant === "horizontal"
+      ? "/brand/woochat-logo.png"
+      : null);
 
   if (imageLogoUrl) {
     return (

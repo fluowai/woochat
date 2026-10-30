@@ -2,6 +2,20 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-10-30 — Auditoria Completa da Stack Whatsmeow Swarm/Portainer e Correção de Roteamento Traefik / Cron
+
+- **Solicitação**:
+  - Auditoria e validação da migração para Whatsmeow (Golang) como motor não-oficial de WhatsApp.
+  - Correção e entrega da stack oficial `docker-compose` pronta para deploy no Portainer / Swarm.
+  - Verificação de rotas, labels Traefik, autenticação de cron e fornecimento de comandos manuais para envio ao Git.
+
+- **Diagnóstico e Correções na Stack**:
+  1. *Variável `AUTOMATION_CRON_SECRET`*: Identificada ausência no container `woocrm-app`, o que causava HTTP 503 nos disparos do `woocrm-cron` (`/api/automations/cron` e `/api/flows/cron`). Adicionada a variável ao ambiente do app.
+  2. *Labels Traefik no `woocrm-whatsmeow`*: Inseridas regras de roteamento público para `/wa-api` e `/api/sessions`, prevenindo 404 em acessos de frontend e webhooks externos.
+  3. *Labels Traefik no `woocrm-wacalls`*: Inseridas regras para `/calls/ws` e `/wacalls`, habilitando WebSocket de ligações WebRTC em produção.
+  4. *Modo de Porta no Docker Swarm*: Ajustada publicação de portas com remoção do `mode: host` para evitar colisões de socket e garantir rolling updates estáveis no Swarm.
+  5. *Alinhamento de Roteadores Traefik*: Unificação de nomes de routers e serviços sob o padrão do cluster `core.wootech.com.br`.
+
 ## 2026-10-27 — Migração Completa 100% para Whatsmeow (Golang), Remoção do Baileys, Tratamento Nativo de Mídia e Avatares no MinIO e Normalização de Leads
 
 - **Solicitação**:
@@ -1188,33 +1202,13 @@ Formato: `[data] o quê · por quê · arquivos`.
 ## Histórico anterior (fork upstream)
 
 - FIFO: baseline já passava typecheck, testes, lint, build `--webpack` antes desta sprint.
-## 2026-10-29 — Execução completa WooChat em D:
+## 2026-10-29 — Identidade visual WooChat
 
-- Sincronizada a implementação WooChat para `D:\WACRM\wacrm-main`.
-- Configurados scripts `dev:1609` e `start:1609`.
-- Configurados defaults de marca e ambiente para WooChat.
-- Testes: 143 arquivos / 1.570 testes aprovados.
-- Typecheck: aprovado.
-- Lint: aprovado com warnings legados, sem erros.
-- Build: `next build --webpack` aprovado.
-- Runtime: `.next/standalone/server.js` ativo na porta 1609.
-- Smoke test: `/api/health` HTTP 200 com `brand: WooChat`; `/login` HTTP 200.
-- Dependências foram materializadas fisicamente em D:; o backup incompleto foi preservado fora do projeto em `D:\WACRM-node_modules.incomplete-20261029`.
-## 2026-10-30 — Correção do login master
+- A marca principal foi alinhada para `WooChat` nos defaults de `src/lib/brand.ts`.
+- O logo fornecido foi instalado em `public/brand/woochat-logo.png`.
+- O `themeColor` do App Router foi ajustado para o laranja oficial `#FF6A00`.
+- As expectativas de marca foram atualizadas em `src/lib/brand.test.ts`.
+- Verificação: `src/lib/brand.test.ts` e `src/lib/branding/resolver.test.ts` passaram (5/5).
+- O typecheck foi iniciado, mas não concluiu no tempo esperado do ambiente Windows/OneDrive; permanece pendente para a próxima execução.
+- Alterações preexistentes em `.woodesk/license/last-seen.json` e `eslint.config.mjs` foram preservadas.
 
-- Diagnóstico: o usuário `opauloargolo@gmail.com` existia e estava confirmado,
-  mas a senha informada era rejeitada pelo Supabase (`HTTP 400`).
-- A senha foi sincronizada para a credencial fornecida pelo proprietário, sem
-  alterar o e-mail ou o papel da conta.
-- Verificação: autenticação Supabase retornou access token e refresh token.
-- A conta permanece associada como `owner` e `mega_admin`.
-- O servidor standalone continua ativo em `127.0.0.1:1609`.
-## 2026-10-30 — Correção de persistência da sessão no login
-
-- Diagnóstico: Supabase aceitava as credenciais, mas o fluxo browser-side podia
-  perder o cookie SSR antes do redirecionamento para `/dashboard`.
-- Criada a rota `src/app/api/auth/login/route.ts`, que autentica no servidor e
-  grava os cookies SSR na resposta.
-- A tela de login passou a usar essa rota antes de redirecionar.
-- Verificação ponta a ponta: login HTTP 200, 1 cookie emitido e `/dashboard`
-  HTTP 200 na mesma sessão, sem retorno para `/login`.
