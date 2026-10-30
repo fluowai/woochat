@@ -62,7 +62,8 @@
     "platformLicenses": "Licenses & Clusters",
     "platformPlans": "Plans & Quotas",
     "platformTenants": "Companies & Tenants",
-    "platformAudit": "Audit & Governance"
+    "platformAudit": "Audit & Governance",
+    "platformEmails": "Emails transaccionales"
   },
   "Header": {
     "dashboard": "Panel",
