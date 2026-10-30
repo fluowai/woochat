@@ -7,7 +7,7 @@ describe('Brand identity resolver', () => {
     const resolved = resolveBrandIdentity(null)
     expect(resolved.name).toBe(BRAND.name)
     expect(resolved.shortName).toBe(BRAND.shortName)
-    expect(resolved.primaryColor).toBe('#2563eb')
+    expect(resolved.primaryColor).toBe('#FF6A00')
   })
 
   it('applies custom white label brand overrides accurately', () => {

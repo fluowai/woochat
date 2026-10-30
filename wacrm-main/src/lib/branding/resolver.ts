@@ -23,7 +23,7 @@ export interface ResolvedBrand {
 export function resolveBrandIdentity(custom?: CustomBrandInput | null): ResolvedBrand {
   const name = custom?.brandName?.trim() || BRAND.name
   const shortName = custom?.shortName?.trim() || BRAND.shortName
-  const primaryColor = custom?.primaryColor?.trim() || '#2563eb'
+  const primaryColor = custom?.primaryColor?.trim() || '#FF6A00'
 
   return {
     name,

@@ -8,7 +8,7 @@ describe('GET /api/health', () => {
 
     const data = await res.json()
     expect(data.status).toBe('ok')
-    expect(data.brand).toBe('Woodesk Comercial')
+    expect(data.brand).toBe('WooChat')
     expect(data.org).toBe('Wootech')
     expect(typeof data.timestamp).toBe('string')
     expect(typeof data.uptimeSeconds).toBe('number')

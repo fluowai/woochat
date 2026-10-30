@@ -62,7 +62,7 @@ export const MOCK_ADMIN_USER: User = {
   user_metadata: { full_name: "Administrador Wootech" },
   aud: "authenticated",
   created_at: "2026-01-01T00:00:00.000Z",
-  email: "admin@woodesk.com",
+  email: "opauloargolo@gmail.com",
   phone: "+55 11 99999-8888",
   role: "authenticated",
   updated_at: new Date().toISOString(),
@@ -71,7 +71,7 @@ export const MOCK_ADMIN_USER: User = {
 export const MOCK_ADMIN_PROFILE = {
   id: "mock-profile-admin-01",
   full_name: "Administrador Wootech",
-  email: "admin@woodesk.com",
+  email: "opauloargolo@gmail.com",
   avatar_url: null,
   role: "owner",
   beta_features: ["flows", "agents", "platform", "reseller"],

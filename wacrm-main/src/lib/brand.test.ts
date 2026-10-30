@@ -6,14 +6,14 @@ afterEach(() => {
 });
 
 describe('brand', () => {
-  it('defaults to Woodesk Comercial by Wootech', async () => {
+  it('defaults to WooChat by Wootech', async () => {
     vi.resetModules();
     const { BRAND, BRAND_TITLE, BRAND_TITLE_TEMPLATE } = await import('./brand');
-    expect(BRAND.name).toBe('Woodesk Comercial');
-    expect(BRAND.shortName).toBe('Woodesk');
+    expect(BRAND.name).toBe('WooChat');
+    expect(BRAND.shortName).toBe('WooChat');
     expect(BRAND.org).toBe('Wootech');
-    expect(BRAND_TITLE).toBe('Woodesk Comercial');
-    expect(BRAND_TITLE_TEMPLATE).toBe('%s — Woodesk Comercial');
+    expect(BRAND_TITLE).toBe('WooChat');
+    expect(BRAND_TITLE_TEMPLATE).toBe('%s — WooChat');
   });
 
   it('honours env overrides for white-label builds', async () => {
@@ -32,6 +32,6 @@ describe('brand', () => {
     vi.resetModules();
     vi.stubEnv('NEXT_PUBLIC_BRAND_NAME', '   ');
     const { BRAND } = await import('./brand');
-    expect(BRAND.name).toBe('Woodesk Comercial');
+    expect(BRAND.name).toBe('WooChat');
   });
 });

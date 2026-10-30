@@ -106,13 +106,17 @@ export function WooChatLogo({
     xl: "text-4xl",
   };
 
-  // If a custom image logo is configured in the white-label branding
-  if (brand.logoUrl) {
+  // Custom white-label assets may be images. WooChat itself uses the vector
+  // lockup below so the logo stays crisp and does not inherit transparent
+  // whitespace from uploaded raster files.
+  const imageLogoUrl = brand.logoUrl;
+
+  if (imageLogoUrl) {
     return (
       <div className={cn("flex items-center", className)}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={brand.logoUrl}
+          src={imageLogoUrl}
           alt={brand.brandName}
           className={cn("object-contain", imgSizeMap[size])}
         />

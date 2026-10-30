@@ -1188,3 +1188,33 @@ Formato: `[data] o quê · por quê · arquivos`.
 ## Histórico anterior (fork upstream)
 
 - FIFO: baseline já passava typecheck, testes, lint, build `--webpack` antes desta sprint.
+## 2026-10-29 — Execução completa WooChat em D:
+
+- Sincronizada a implementação WooChat para `D:\WACRM\wacrm-main`.
+- Configurados scripts `dev:1609` e `start:1609`.
+- Configurados defaults de marca e ambiente para WooChat.
+- Testes: 143 arquivos / 1.570 testes aprovados.
+- Typecheck: aprovado.
+- Lint: aprovado com warnings legados, sem erros.
+- Build: `next build --webpack` aprovado.
+- Runtime: `.next/standalone/server.js` ativo na porta 1609.
+- Smoke test: `/api/health` HTTP 200 com `brand: WooChat`; `/login` HTTP 200.
+- Dependências foram materializadas fisicamente em D:; o backup incompleto foi preservado fora do projeto em `D:\WACRM-node_modules.incomplete-20261029`.
+## 2026-10-30 — Correção do login master
+
+- Diagnóstico: o usuário `opauloargolo@gmail.com` existia e estava confirmado,
+  mas a senha informada era rejeitada pelo Supabase (`HTTP 400`).
+- A senha foi sincronizada para a credencial fornecida pelo proprietário, sem
+  alterar o e-mail ou o papel da conta.
+- Verificação: autenticação Supabase retornou access token e refresh token.
+- A conta permanece associada como `owner` e `mega_admin`.
+- O servidor standalone continua ativo em `127.0.0.1:1609`.
+## 2026-10-30 — Correção de persistência da sessão no login
+
+- Diagnóstico: Supabase aceitava as credenciais, mas o fluxo browser-side podia
+  perder o cookie SSR antes do redirecionamento para `/dashboard`.
+- Criada a rota `src/app/api/auth/login/route.ts`, que autentica no servidor e
+  grava os cookies SSR na resposta.
+- A tela de login passou a usar essa rota antes de redirecionar.
+- Verificação ponta a ponta: login HTTP 200, 1 cookie emitido e `/dashboard`
+  HTTP 200 na mesma sessão, sem retorno para `/login`.

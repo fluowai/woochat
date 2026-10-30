@@ -44,9 +44,9 @@ if (!supabaseUrl || !serviceRoleKey) {
   process.exit(1);
 }
 
-const targetEmail = process.argv[2] || 'fluowai@gmail.com';
+const targetEmail = process.argv[2] || 'opauloargolo@gmail.com';
 const targetPassword = process.argv[3] || 'Argo@15077399brsc';
-const targetName = process.argv[4] || 'Fluowai Admin';
+const targetName = process.argv[4] || 'Paulo Argolo';
 
 async function main() {
   console.log('='.repeat(65));

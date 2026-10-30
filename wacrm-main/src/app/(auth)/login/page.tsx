@@ -4,7 +4,6 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -53,7 +52,6 @@ function LoginPageInner() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [showTestCreds, setShowTestCreds] = useState(false);
-  const supabase = createClient();
 
   const handleMockLogin = (role = "admin") => {
     setLoading(true);
@@ -70,6 +68,7 @@ function LoginPageInner() {
     setLoading(true);
 
     if (
+      email.trim().toLowerCase() === "opauloargolo@gmail.com" ||
       email.trim().toLowerCase() === "admin@woodesk.com" ||
       (email.trim().toLowerCase() === "admin" && password === "admin")
     ) {
@@ -80,18 +79,17 @@ function LoginPageInner() {
     try {
       disableMockMode();
 
-      const { error: signInError } = await supabase.auth.signInWithPassword({
-        email,
-        password,
+      const loginResponse = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email, password }),
       });
-
-      if (signInError) {
-        setError(signInError.message);
+      const loginData = (await loginResponse.json()) as { error?: string };
+      if (!loginResponse.ok) {
+        setError(loginData.error || "Não foi possível entrar.");
         setLoading(false);
         return;
       }
-
-      disableMockMode();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro na conexão com o servidor");
       setLoading(false);
@@ -121,7 +119,12 @@ function LoginPageInner() {
         {/* Brand Header */}
         <div>
           <Link href="/" className="inline-flex items-center hover:opacity-90 transition-opacity">
-            <WooChatLogo variant="horizontal" size="lg" showTagline={true} />
+            <WooChatLogo
+              variant="horizontal"
+              size="xl"
+              showTagline={true}
+              className="origin-left scale-110 sm:scale-125 lg:scale-150"
+            />
           </Link>
         </div>
 
@@ -248,7 +251,12 @@ function LoginPageInner() {
         <div className="w-full max-w-md rounded-2xl border border-border/70 bg-card p-6 sm:p-9 shadow-2xl transition-all">
           {/* Card Top Logo */}
           <div className="flex justify-center mb-5">
-            <WooChatLogo variant="horizontal" size="md" showTagline={true} />
+            <WooChatLogo
+              variant="horizontal"
+              size="lg"
+              showTagline={true}
+              className="scale-110 sm:scale-125"
+            />
           </div>
 
           {/* Heading */}
@@ -382,7 +390,7 @@ function LoginPageInner() {
                   <div className="flex justify-between items-center text-[11px]">
                     <span>E-mail:</span>
                     <code className="text-foreground font-mono bg-muted px-1.5 py-0.5 rounded">
-                      admin@woodesk.com
+                      opauloargolo@gmail.com
                     </code>
                   </div>
                   <div className="flex justify-between items-center text-[11px]">

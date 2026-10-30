@@ -19,9 +19,9 @@ function read(value: string | undefined, fallback: string): string {
 
 export const BRAND = {
   /** Full commercial name, e.g. "Woodesk Comercial". */
-  name: read(process.env.NEXT_PUBLIC_BRAND_NAME, 'Woodesk Comercial'),
+  name: read(process.env.NEXT_PUBLIC_BRAND_NAME, 'WooChat'),
   /** Short name for tight spaces (sidebar, browser tab), e.g. "Woodesk". */
-  shortName: read(process.env.NEXT_PUBLIC_BRAND_SHORT, 'Woodesk'),
+  shortName: read(process.env.NEXT_PUBLIC_BRAND_SHORT, 'WooChat'),
   /** Owning organisation, e.g. "Wootech". */
   org: read(process.env.NEXT_PUBLIC_BRAND_ORG, 'Wootech'),
   /** Canonical product URL (metadata / support links). */
