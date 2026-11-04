@@ -1,0 +1,245 @@
+{
+  "version": "6",
+  "name": "Funil Comercial WooCRM — Cadastro Automático no Pipeline",
+  "selectedThemeTemplateId": null,
+  "customHeadCode": null,
+  "groups": [
+    {
+      "id": "group-welcome",
+      "title": "1. Boas-vindas e Coleta de Nome",
+      "graphCoordinates": { "x": 0, "y": 0 },
+      "blocks": [
+        {
+          "id": "block-start",
+          "type": "start"
+        },
+        {
+          "id": "block-text-welcome",
+          "type": "text",
+          "content": {
+            "richText": [
+              {
+                "type": "p",
+                "children": [
+                  {
+                    "text": "Olá! Seja muito bem-vindo ao atendimento da nossa equipe."
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "block-ask-name",
+          "type": "text",
+          "content": {
+            "richText": [
+              {
+                "type": "p",
+                "children": [
+                  {
+                    "text": "Para iniciarmos o seu atendimento, como posso te chamar?"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "block-input-name",
+          "type": "text input",
+          "options": {
+            "variableId": "var-nome",
+            "labels": {
+              "placeholder": "Digite seu nome..."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "group-contact-info",
+      "title": "2. Telefone e E-mail",
+      "graphCoordinates": { "x": 400, "y": 0 },
+      "blocks": [
+        {
+          "id": "block-ask-phone",
+          "type": "text",
+          "content": {
+            "richText": [
+              {
+                "type": "p",
+                "children": [
+                  { "text": "Prazer em falar com você, " },
+                  { "text": "{{Nome}}", "bold": true },
+                  { "text": "! Qual o seu melhor WhatsApp com DDD?" }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "block-input-phone",
+          "type": "phone number input",
+          "options": {
+            "variableId": "var-telefone",
+            "defaultCountryCode": "BR",
+            "labels": {
+              "placeholder": "(11) 99999-9999"
+            }
+          }
+        },
+        {
+          "id": "block-ask-email",
+          "type": "text",
+          "content": {
+            "richText": [
+              {
+                "type": "p",
+                "children": [
+                  { "text": "E qual o seu e-mail para envio de propostas e novidades?" }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "block-input-email",
+          "type": "email input",
+          "options": {
+            "variableId": "var-email",
+            "labels": {
+              "placeholder": "seu.email@exemplo.com.br"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "group-qualification",
+      "title": "3. Qualificação e Interesse",
+      "graphCoordinates": { "x": 800, "y": 0 },
+      "blocks": [
+        {
+          "id": "block-ask-interest",
+          "type": "text",
+          "content": {
+            "richText": [
+              {
+                "type": "p",
+                "children": [
+                  { "text": "Qual solução ou serviço melhor atende sua necessidade hoje?" }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "block-choice-interest",
+          "type": "choice input",
+          "options": {
+            "variableId": "var-interesse",
+            "isMultipleChoice": false
+          },
+          "items": [
+            { "id": "item-int-1", "content": "Quero Comprar / Contratar" },
+            { "id": "item-int-2", "content": "Tirar Dúvidas sobre Planos" },
+            { "id": "item-int-3", "content": "Falar com Consultor Especialista" }
+          ]
+        },
+        {
+          "id": "block-ask-value",
+          "type": "text",
+          "content": {
+            "richText": [
+              {
+                "type": "p",
+                "children": [
+                  { "text": "Qual a sua estimativa de investimento ou orçamento pretendido?" }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "block-input-value",
+          "type": "number input",
+          "options": {
+            "variableId": "var-valor",
+            "labels": {
+              "placeholder": "Ex: 5000"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "group-crm-sync",
+      "title": "4. Envio ao Pipeline do WooCRM",
+      "graphCoordinates": { "x": 1200, "y": 0 },
+      "blocks": [
+        {
+          "id": "block-webhook-woocrm",
+          "type": "webhook",
+          "options": {
+            "url": "https://woocrm.wootech.com.br/api/v1/leads",
+            "method": "POST",
+            "headers": [
+              {
+                "key": "Authorization",
+                "value": "Bearer woodesk_live_SUA_CHAVE_AQUI"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": "{\n  \"name\": \"{{Nome}}\",\n  \"phone\": \"{{Telefone}}\",\n  \"email\": \"{{Email}}\",\n  \"deal_title\": \"Lead Funil: {{Nome}} - {{Interesse}}\",\n  \"value\": {{Valor}},\n  \"origin\": \"WooCRM Flows / WhatsApp\",\n  \"tags\": [\"WooCRM Flows\", \"Qualificado\"],\n  \"notes\": \"Interesse: {{Interesse}} | Orçamento informado: R$ {{Valor}}\"\n}"
+          }
+        },
+        {
+          "id": "block-final-message",
+          "type": "text",
+          "content": {
+            "richText": [
+              {
+                "type": "p",
+                "children": [
+                  { "text": "Excelente, " },
+                  { "text": "{{Nome}}", "bold": true },
+                  {
+                    "text": "! Seus dados foram cadastrados com sucesso no nosso pipeline de atendimento. Um de nossos especialistas entrará em contato em instantes!"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "variables": [
+    { "id": "var-nome", "name": "Nome", "type": "string" },
+    { "id": "var-telefone", "name": "Telefone", "type": "string" },
+    { "id": "var-email", "name": "Email", "type": "string" },
+    { "id": "var-interesse", "name": "Interesse", "type": "string" },
+    { "id": "var-valor", "name": "Valor", "type": "number" }
+  ],
+  "edges": [
+    {
+      "id": "edge-1",
+      "from": { "blockId": "block-input-name" },
+      "to": { "groupId": "group-contact-info" }
+    },
+    {
+      "id": "edge-2",
+      "from": { "blockId": "block-input-email" },
+      "to": { "groupId": "group-qualification" }
+    },
+    {
+      "id": "edge-3",
+      "from": { "blockId": "block-input-value" },
+      "to": { "groupId": "group-crm-sync" }
+    }
+  ]
+}
