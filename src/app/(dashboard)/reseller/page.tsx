@@ -15,6 +15,7 @@ import {
   Layers,
   Wand2,
   ArrowRight,
+  KeyRound,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -29,7 +30,7 @@ import { CreateCompanyDialog } from "@/components/reseller/create-company-dialog
 
 export default function ResellerPortalPage() {
   const t = useTranslations("Reseller.page");
-  const { user } = useAuth();
+  const { user, enterTenant } = useAuth();
   const supabase = createClient();
 
   const [loading, setLoading] = useState(true);
@@ -38,6 +39,18 @@ export default function ResellerPortalPage() {
     membership: ResellerMember;
   } | null>(null);
   const [companies, setCompanies] = useState<ResellerManagedCompany[]>([]);
+  const [enteringId, setEnteringId] = useState<string | null>(null);
+
+  const handleEnterTenant = async (id: string, name: string) => {
+    try {
+      setEnteringId(id);
+      await enterTenant(id, name);
+    } catch (err) {
+      console.error("[ResellerPortalPage] enterTenant error:", err);
+    } finally {
+      setEnteringId(null);
+    }
+  };
 
   const loadData = useCallback(async () => {
     if (!user) return;
@@ -226,6 +239,20 @@ export default function ResellerPortalPage() {
                         >
                           {c.subscriptionStatus ?? t("subscriptionFallback")}
                         </Badge>
+                        <Button
+                          size="sm"
+                          onClick={() => handleEnterTenant(c.id, c.name)}
+                          disabled={enteringId === c.id}
+                          className="h-8 gap-1.5 bg-amber-500 hover:bg-amber-600 text-white font-medium text-xs px-3 shadow-xs cursor-pointer"
+                          title={`Entrar na conta de ${c.name} (Chave de Parceiro)`}
+                        >
+                          {enteringId === c.id ? (
+                            <Clock className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <KeyRound className="h-3.5 w-3.5" />
+                          )}
+                          <span>Acessar</span>
+                        </Button>
                       </div>
                     </div>
                   ))}

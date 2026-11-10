@@ -10,6 +10,7 @@ import {
   useRef,
   type ReactNode,
 } from "react";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import type { User } from "@supabase/supabase-js";
 import { DEFAULT_CURRENCY } from "@/lib/currency";
@@ -157,6 +158,21 @@ interface AuthContextValue {
   userLevel: UserLevel;
   /** Designated landing route based on level and context. */
   landingRoute: string;
+  /** Impersonation / tenant access state. */
+  impersonation: ImpersonationState;
+  /** Enter a client/tenant account as administrator. */
+  enterTenant: (targetAccountId: string, targetAccountName: string) => Promise<void>;
+  /** Exit client account and return to management (Platform or Reseller). */
+  exitTenant: () => Promise<void>;
+}
+
+export interface ImpersonationState {
+  isImpersonating: boolean;
+  originalAccountId: string | null;
+  originalAccountRole: string | null;
+  originalContext: ActiveContext;
+  targetAccountId: string | null;
+  targetAccountName: string | null;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -187,6 +203,7 @@ interface ProfileRow {
  * component, avoiding internal lock contention in the Supabase client.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [account, setAccount] = useState<AccountSummary | null>(null);
@@ -195,6 +212,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [reseller, setReseller] = useState<{ id: string; name: string; role: string } | null>(null);
   const [activeContext, setActiveContextState] = useState<ActiveContext>("company");
+  const [impersonation, setImpersonation] = useState<ImpersonationState>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const stored = localStorage.getItem("woodesk_impersonation");
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (parsed?.targetAccountId) {
+            return {
+              isImpersonating: true,
+              originalAccountId: parsed.originalAccountId || null,
+              originalAccountRole: parsed.originalAccountRole || null,
+              originalContext: parsed.originalContext || "platform",
+              targetAccountId: parsed.targetAccountId,
+              targetAccountName: parsed.targetAccountName || "Cliente",
+            };
+          }
+        }
+      } catch {}
+    }
+    return {
+      isImpersonating: false,
+      originalAccountId: null,
+      originalAccountRole: null,
+      originalContext: "platform",
+      targetAccountId: null,
+      targetAccountName: null,
+    };
+  });
   // Why the account/role couldn't be established, when it couldn't.
   // Null on the happy path.
   const [statusDetail, setStatusDetail] = useState<string | null>(null);
@@ -369,17 +414,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             });
           }
 
+          const hasImpersonation = typeof window !== "undefined" && Boolean(localStorage.getItem("woodesk_impersonation"));
           const savedContext = typeof window !== "undefined" ? localStorage.getItem("woodesk_active_context") as ActiveContext | null : null;
-          if (savedContext && (savedContext === "platform" || savedContext === "reseller" || savedContext === "company")) {
+          if (hasImpersonation) {
+            setActiveContextState("company");
+          } else if (mega) {
+            setActiveContextState("platform");
+          } else if (superAdm) {
+            setActiveContextState("reseller");
+          } else if (savedContext && (savedContext === "platform" || savedContext === "reseller" || savedContext === "company")) {
             if (isWhitelabelStack && savedContext === "platform") {
               setActiveContextState("reseller");
             } else {
               setActiveContextState(savedContext);
             }
-          } else if (mega) {
-            setActiveContextState("platform");
-          } else if (superAdm) {
-            setActiveContextState("reseller");
           } else {
             setActiveContextState("company");
           }
@@ -581,6 +629,104 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, [isMegaAdmin, isSuperAdmin, derived.accountRole, activeContext]);
 
+  const enterTenant = useCallback(
+    async (targetAccountId: string, targetAccountName: string) => {
+      try {
+        const res = await fetch("/api/account/impersonate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "enter", targetAccountId }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || "Não foi possível acessar a conta do cliente.");
+        }
+
+        const origContext: ActiveContext = isMegaAdmin ? "platform" : "reseller";
+        const impState: ImpersonationState = {
+          isImpersonating: true,
+          originalAccountId: data.originalAccountId || account?.id || null,
+          originalAccountRole: data.originalAccountRole || profile?.account_role || "owner",
+          originalContext: origContext,
+          targetAccountId,
+          targetAccountName: data.targetAccount?.name || targetAccountName,
+        };
+
+        setImpersonation(impState);
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.setItem("woodesk_impersonation", JSON.stringify(impState));
+            localStorage.setItem("woodesk_active_context", "company");
+          } catch {}
+        }
+        setActiveContextState("company");
+
+        if (user) {
+          lastFetchedUserIdRef.current = null;
+          await fetchProfile(user.id);
+        }
+
+        router.push("/dashboard");
+      } catch (err) {
+        console.error("[AuthProvider] enterTenant error:", err);
+        throw err;
+      }
+    },
+    [account?.id, profile?.account_role, isMegaAdmin, user, fetchProfile, router]
+  );
+
+  const exitTenant = useCallback(async () => {
+    try {
+      const origAccountId = impersonation.originalAccountId;
+      const origRole = impersonation.originalAccountRole || "owner";
+      const origContext = impersonation.originalContext || (isMegaAdmin ? "platform" : "reseller");
+
+      if (origAccountId) {
+        const res = await fetch("/api/account/impersonate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "exit",
+            originalAccountId: origAccountId,
+            originalAccountRole: origRole,
+          }),
+        });
+        if (!res.ok) {
+          const data = await res.json();
+          console.warn("[AuthProvider] exitTenant API warning:", data.error);
+        }
+      }
+
+      const emptyImpState: ImpersonationState = {
+        isImpersonating: false,
+        originalAccountId: null,
+        originalAccountRole: null,
+        originalContext: "platform",
+        targetAccountId: null,
+        targetAccountName: null,
+      };
+
+      setImpersonation(emptyImpState);
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.removeItem("woodesk_impersonation");
+          localStorage.setItem("woodesk_active_context", origContext);
+        } catch {}
+      }
+      setActiveContextState(origContext);
+
+      if (user) {
+        lastFetchedUserIdRef.current = null;
+        await fetchProfile(user.id);
+      }
+
+      router.push(origContext === "platform" ? "/platform/tenants" : "/reseller");
+    } catch (err) {
+      console.error("[AuthProvider] exitTenant error:", err);
+      throw err;
+    }
+  }, [impersonation, isMegaAdmin, user, fetchProfile, router]);
+
   // Signed out is not a broken account — the shell redirects to /login
   // before anything reads this.
   const accountStatus: AccountStatus = !user
@@ -613,6 +759,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         switchContext,
         userLevel,
         landingRoute,
+        impersonation,
+        enterTenant,
+        exitTenant,
         ...derived,
       }}
     >
@@ -663,6 +812,16 @@ export function useAuth(): AuthContextValue {
       switchContext: () => {},
       userLevel: "operator",
       landingRoute: "/inbox",
+      impersonation: {
+        isImpersonating: false,
+        originalAccountId: null,
+        originalAccountRole: null,
+        originalContext: "platform",
+        targetAccountId: null,
+        targetAccountName: null,
+      },
+      enterTenant: async () => {},
+      exitTenant: async () => {},
     };
   }
   return ctx;

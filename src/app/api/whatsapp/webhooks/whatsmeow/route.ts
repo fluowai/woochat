@@ -6,6 +6,7 @@ import { reopenClosedConversation } from '@/lib/conversations/reopen';
 import { transcribeAudio } from '@/lib/voice/voicebox-client';
 import { syncMediaToMinio } from '@/lib/storage/minio-media-sync';
 import { fetchWhatsAppProfilePic } from '@/lib/whatsapp/avatar';
+import { handleIncomingLeadReply } from '@/lib/cadences/stop-on-reply';
 
 // Lazy-initialized admin client
 let _adminClient: any = null;
@@ -117,7 +118,18 @@ async function processWhatsmeowWebhook(payload: any) {
       .eq('account_id', accountId)
       .limit(1)
       .maybeSingle();
-    configOwnerUserId = prof?.user_id || '629b94f7-5e2b-470f-b995-ad5f293af073';
+    configOwnerUserId = prof?.user_id || '';
+
+    if (!configOwnerUserId) {
+      const { data: member } = await db
+        .from('account_members')
+        .select('user_id')
+        .eq('account_id', accountId)
+        .order('role', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      configOwnerUserId = member?.user_id || '';
+    }
   }
 
   if (!accountId) {
@@ -273,7 +285,7 @@ async function processWhatsmeowWebhook(payload: any) {
         .from('contacts')
         .insert({
           account_id: accountId,
-          user_id: configOwnerUserId || '629b94f7-5e2b-470f-b995-ad5f293af073',
+          user_id: configOwnerUserId || null,
           phone,
           name: contactName,
           avatar_url: avatarUrl,
@@ -308,7 +320,7 @@ async function processWhatsmeowWebhook(payload: any) {
         .from('conversations')
         .insert({
           account_id: accountId,
-          user_id: configOwnerUserId || '629b94f7-5e2b-470f-b995-ad5f293af073',
+          user_id: configOwnerUserId || null,
           contact_id: contactId,
           status: 'open',
           channel: 'whatsapp',
@@ -333,25 +345,32 @@ async function processWhatsmeowWebhook(payload: any) {
       }
     }
 
-    // 4. Insert message
+    // 4. Insert message with resolved content_type and metadata support
+    const resolvedContentType = (mediaType && mediaType !== 'text') ? mediaType : 'text';
+    const resolvedMediaType = mediaType === 'text' ? null : mediaType;
+
     const { data: insertedMsg, error: msgError } = await db
       .from('messages')
-      .insert({
-        conversation_id: conversationId,
-        message_id: messageId,
-        sender_type: fromMe ? 'agent' : 'customer',
-        content_text: contentText,
-        media_url: mediaUrl,
-        media_type: mediaType === 'text' ? null : mediaType,
-        status: fromMe ? 'sent' : 'delivered',
-        metadata: {
-          transcription: transcription || undefined,
-          whatsmeow: true,
-          pushName: m.pushName,
+      .upsert(
+        {
+          conversation_id: conversationId,
+          message_id: messageId,
+          sender_type: fromMe ? 'agent' : 'customer',
+          content_type: resolvedContentType,
+          content_text: contentText,
+          media_url: mediaUrl,
+          media_type: resolvedMediaType,
+          status: fromMe ? 'sent' : 'delivered',
+          metadata: {
+            transcription: transcription || undefined,
+            whatsmeow: true,
+            pushName: m.pushName,
+          },
         },
-      })
+        { onConflict: 'conversation_id,message_id' }
+      )
       .select('id')
-      .single();
+      .maybeSingle();
 
     if (msgError) {
       console.warn('[whatsmeow webhook] Insert message notice:', msgError.message);
@@ -366,6 +385,15 @@ async function processWhatsmeowWebhook(payload: any) {
         updated_at: new Date().toISOString(),
       })
       .eq('id', conversationId);
+
+    // 5.9 Stop active outbound cadences on reply
+    if (!fromMe && !isGroup && accountId && phone) {
+      await handleIncomingLeadReply({
+        accountId,
+        phone,
+        replyContent: contentText,
+      }).catch((err) => console.warn('[whatsmeow webhook] Stop-on-reply notice:', err));
+    }
 
     // 6. Trigger AI auto-reply if inbound
     if (!fromMe && conversationId && contactId && configOwnerUserId && contentText.trim()) {

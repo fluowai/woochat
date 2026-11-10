@@ -12,6 +12,7 @@ import { BrowserNotificationsListener } from "@/components/notifications/browser
 import { SoftphoneDrawer } from "@/components/calls/softphone-drawer";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { createContext, useContext } from "react";
+import { ArrowLeft, KeyRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface MobileNavContextValue {
@@ -33,7 +34,7 @@ export function useMobileNav() {
 // client components can't export Next's metadata object.
 
 function DashboardShellInner({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, impersonation, exitTenant, account } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const t = useTranslations("DashboardShell");
@@ -103,6 +104,26 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           onToggleCollapse={toggleSidebarCollapse}
         />
         <div className="flex flex-1 flex-col overflow-hidden">
+          {impersonation.isImpersonating && (
+            <div className="bg-gradient-to-r from-amber-500 to-amber-600 text-amber-950 font-medium px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs shadow-xs z-30 shrink-0 border-b border-amber-600/30">
+              <div className="flex items-center gap-2">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-950/20 text-amber-950">
+                  <KeyRound className="h-3.5 w-3.5" />
+                </span>
+                <span>
+                  Acesso Administrativo Ativo: você está na conta de <strong>{impersonation.targetAccountName || account?.name}</strong>
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={exitTenant}
+                className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-md text-xs bg-amber-950 text-amber-100 hover:bg-black hover:text-white transition-all font-semibold cursor-pointer shadow-xs"
+              >
+                <ArrowLeft className="h-3 w-3" />
+                <span>Voltar para Gestão</span>
+              </button>
+            </div>
+          )}
           <Header
             onOpenSidebar={() => setSidebarOpen(true)}
             isSidebarCollapsed={sidebarCollapsed}

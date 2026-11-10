@@ -83,8 +83,11 @@ export default function ForgotPasswordPage() {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <Card className="w-full max-w-md border-border bg-card">
         <CardHeader className="items-center text-center">
-          <div className="mb-3 flex justify-center">
-            <WooChatLogo variant="horizontal" size="md" showTagline={true} />
+          <div className="mb-4 flex flex-col items-center justify-center">
+            <div className="relative inline-flex items-center justify-center px-5 py-3 rounded-2xl bg-gradient-to-b from-[#FF7A00]/10 via-[#FF7A00]/5 to-transparent border border-[#FF7A00]/25 shadow-md shadow-[#FF7A00]/10 backdrop-blur-xs">
+              <div className="absolute -inset-1 rounded-2xl bg-gradient-to-r from-[#FF7A00]/20 via-[#FFA85C]/15 to-amber-500/10 blur-sm -z-10" />
+              <WooChatLogo variant="horizontal" size="lg" showTagline={true} />
+            </div>
           </div>
           <CardTitle className="text-xl text-foreground">{t("title")}</CardTitle>
           <CardDescription className="text-muted-foreground">

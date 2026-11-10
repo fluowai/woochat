@@ -38,5 +38,20 @@ export async function recordDealStageChange(
     console.warn("[recordDealStageChange] failed to record history:", error.message);
     return false;
   }
+
+  // Trigger downstream CRM integrations (e.g., pause active prospecting cadences
+  // when moving to Won/Lost/Meeting) safely in the background.
+  if (typeof window !== "undefined") {
+    fetch("/api/crm/stage-trigger", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        dealId: input.dealId,
+        fromStageId: input.fromStageId,
+        toStageId: input.toStageId,
+      }),
+    }).catch(() => {});
+  }
+
   return true;
 }

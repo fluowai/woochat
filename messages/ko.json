@@ -63,7 +63,9 @@
     "platformPlans": "Plans & Quotas",
     "platformTenants": "Companies & Tenants",
     "platformAudit": "Audit & Governance",
-    "platformEmails": "Transactional emails"
+    "platformEmails": "Transactional emails",
+    "prospecting": "B2B 발굴",
+    "cadences": "케이던스"
   },
   "Header": {
     "dashboard": "대시보드",

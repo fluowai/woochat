@@ -10,11 +10,14 @@ import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
 import { WootechLogo } from "@/components/brand/wootech-logo";
 import {
   Activity,
+  ArrowLeft,
   Bell,
   Bot,
   Building2,
   ClipboardList,
+  Compass,
   Crown,
+  FastForward,
   GitBranch,
   Globe,
   KeyRound,
@@ -137,15 +140,20 @@ export function Sidebar({
     canManageMembers,
     canEditSettings,
     signOut,
+    impersonation,
+    exitTenant,
   } = useAuth();
   const totalUnread = useTotalUnread();
   const unreadNotifications = useUnreadNotifications();
 
   const effectiveContext = useMemo(() => {
+    if (impersonation.isImpersonating) return "company";
     if (pathname.startsWith("/platform") && isMegaAdmin) return "platform";
     if (pathname.startsWith("/reseller") && isSuperAdmin) return "reseller";
+    if (isMegaAdmin) return "platform";
+    if (isSuperAdmin) return "reseller";
     return activeContext;
-  }, [pathname, isMegaAdmin, isSuperAdmin, activeContext]);
+  }, [impersonation.isImpersonating, pathname, isMegaAdmin, isSuperAdmin, activeContext]);
 
   const visibleNavItems = useMemo(() => {
     const items: Array<{
@@ -156,7 +164,7 @@ export function Sidebar({
     }> = [];
 
     // 1. Mega Admin in platform context (Governança Global e Infraestrutura SaaS)
-    if (isMegaAdmin && effectiveContext === "platform") {
+    if (isMegaAdmin && effectiveContext === "platform" && !impersonation.isImpersonating) {
       items.push({ href: "/platform", labelKey: "platformOverview", icon: LayoutDashboard });
       items.push({ href: "/platform/resellers", labelKey: "platformResellers", icon: Building2 });
       items.push({ href: "/platform/licenses", labelKey: "platformLicenses", icon: KeyRound });
@@ -167,7 +175,7 @@ export function Sidebar({
     }
 
     // 2. Super Admin in reseller context
-    if (isSuperAdmin && effectiveContext === "reseller") {
+    if (isSuperAdmin && effectiveContext === "reseller" && !impersonation.isImpersonating) {
       items.push({ href: "/reseller", labelKey: "reseller", icon: Building2 });
       return items;
     }
@@ -181,6 +189,8 @@ export function Sidebar({
     // 4. Operational Items (All users)
     items.push({ href: "/inbox", labelKey: "inbox", icon: MessageSquare });
     items.push({ href: "/notifications", labelKey: "notifications", icon: Bell });
+    items.push({ href: "/prospecting", labelKey: "prospecting", icon: Compass });
+    items.push({ href: "/cadences", labelKey: "cadences", icon: FastForward });
     items.push({ href: "/contacts", labelKey: "contacts", icon: Users });
     items.push({ href: "/tasks", labelKey: "tasks", icon: ClipboardList });
     items.push({ href: "/pipelines", labelKey: "pipelines", icon: GitBranch });
@@ -196,7 +206,7 @@ export function Sidebar({
     }
 
     return items;
-  }, [isMegaAdmin, isSuperAdmin, effectiveContext, canManageMembers, canEditSettings]);
+  }, [isMegaAdmin, isSuperAdmin, effectiveContext, impersonation.isImpersonating, canManageMembers, canEditSettings]);
 
   const visibleBottomItems = useMemo(() => {
     if (effectiveContext === "platform" || effectiveContext === "reseller") {
@@ -321,104 +331,62 @@ export function Sidebar({
           </button>
         </div>
 
-        {/* Context Switcher for Super Admin / Mega Admin */}
-        {(isSuperAdmin || isMegaAdmin) && (
+        {/* Management scope indicator OR Impersonation return button */}
+        {impersonation.isImpersonating ? (
           <div className={cn("transition-all duration-300", collapsed ? "p-1.5" : "px-3 pt-3 pb-1")}>
             {collapsed ? (
               <div className="flex justify-center">
                 <button
                   type="button"
-                  onClick={() =>
-                    switchContext(
-                      effectiveContext === "company"
-                        ? isMegaAdmin
-                          ? "platform"
-                          : "reseller"
-                        : "company"
-                    )
-                  }
-                  title={
-                    effectiveContext === "company"
-                      ? t("companyMode")
-                      : isMegaAdmin
-                      ? t("platformMode")
-                      : t("resellerMode")
-                  }
-                  className="flex size-9 items-center justify-center rounded-lg border border-border/80 bg-muted/40 text-muted-foreground hover:text-foreground hover:border-primary/40 transition-all"
+                  onClick={exitTenant}
+                  title="Sair da conta e voltar para a Gestão"
+                  className="flex size-9 items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:bg-amber-500 hover:text-white transition-all shadow-xs"
                 >
-                  {effectiveContext === "company" ? (
-                    <Building2 className="size-4 text-primary" />
-                  ) : (
-                    <Globe className="size-4 text-primary" />
-                  )}
+                  <ArrowLeft className="size-4" />
                 </button>
               </div>
             ) : (
-              <div className="flex items-center justify-between rounded-lg border border-border/80 bg-muted/40 p-1 text-xs">
-                {isMegaAdmin && (
-                  <div className="flex w-full items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => switchContext("platform")}
-                      className={cn(
-                        "flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 font-medium transition-all",
-                        effectiveContext === "platform"
-                          ? "bg-primary text-primary-foreground shadow-sm"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      <Globe className="size-3.5" />
-                      <span>{t("platformMode")}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => switchContext("company")}
-                      className={cn(
-                        "flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 font-medium transition-all",
-                        effectiveContext === "company"
-                          ? "bg-primary text-primary-foreground shadow-sm"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      <Building2 className="size-3.5" />
-                      <span>{t("companyMode")}</span>
-                    </button>
-                  </div>
-                )}
-                {!isMegaAdmin && isSuperAdmin && (
-                  <div className="flex w-full items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => switchContext("reseller")}
-                      className={cn(
-                        "flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 font-medium transition-all",
-                        effectiveContext === "reseller"
-                          ? "bg-primary text-primary-foreground shadow-sm"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      <Building2 className="size-3.5" />
-                      <span>{t("resellerMode")}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => switchContext("company")}
-                      className={cn(
-                        "flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 font-medium transition-all",
-                        effectiveContext === "company"
-                          ? "bg-primary text-primary-foreground shadow-sm"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      <ShieldCheck className="size-3.5" />
-                      <span>{t("companyMode")}</span>
-                    </button>
-                  </div>
-                )}
+              <button
+                type="button"
+                onClick={exitTenant}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500 hover:text-white transition-all shadow-xs"
+              >
+                <ArrowLeft className="size-3.5" />
+                <span>Voltar para Gestão</span>
+              </button>
+            )}
+          </div>
+        ) : isMegaAdmin ? (
+          <div className={cn("transition-all duration-300", collapsed ? "p-1.5" : "px-3 pt-2.5 pb-1")}>
+            {collapsed ? (
+              <div className="flex justify-center" title="Plataforma Global (Gestão)">
+                <div className="flex size-9 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
+                  <Globe className="size-4" />
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-center gap-1.5 rounded-lg border border-primary/20 bg-primary/10 py-1.5 px-3 text-xs font-semibold text-primary">
+                <Globe className="size-3.5" />
+                <span>Plataforma Global</span>
               </div>
             )}
           </div>
-        )}
+        ) : isSuperAdmin ? (
+          <div className={cn("transition-all duration-300", collapsed ? "p-1.5" : "px-3 pt-2.5 pb-1")}>
+            {collapsed ? (
+              <div className="flex justify-center" title="Painel da Revenda (Gestão)">
+                <div className="flex size-9 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
+                  <Building2 className="size-4" />
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-center gap-1.5 rounded-lg border border-primary/20 bg-primary/10 py-1.5 px-3 text-xs font-semibold text-primary">
+                <Building2 className="size-3.5" />
+                <span>Painel da Revenda</span>
+              </div>
+            )}
+          </div>
+        ) : null}
 
         {/* Main navigation */}
         <nav

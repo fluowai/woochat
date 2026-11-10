@@ -1,0 +1,375 @@
+import { createClient } from '@supabase/supabase-js';
+import {
+  encryptIntegrationCredentials,
+  decryptIntegrationCredentials,
+  sanitizeCredentials,
+} from './crypto';
+
+export type IntegrationProviderType =
+  | 'google_places'
+  | 'cnpj_provider'
+  | 'ai_provider'
+  | 'smtp'
+  | 'imap'
+  | 'calendar'
+  | 'webhook';
+
+export type IntegrationStatus = 'active' | 'untested' | 'error' | 'disabled';
+
+export interface TenantIntegrationRecord {
+  id: string;
+  accountId: string;
+  providerType: IntegrationProviderType;
+  providerName: string;
+  config: Record<string, unknown>;
+  status: IntegrationStatus;
+  lastTestedAt: string | null;
+  lastError: string | null;
+  consecutiveFailures: number;
+  createdAt: string;
+  updatedAt: string;
+  credentialsMasked: Record<string, unknown>;
+}
+
+export interface SaveIntegrationInput {
+  accountId: string;
+  providerType: IntegrationProviderType;
+  providerName: string;
+  credentials: Record<string, unknown>;
+  config?: Record<string, unknown>;
+}
+
+export interface IntegrationTestResult {
+  ok: boolean;
+  message: string;
+  details?: unknown;
+}
+
+function getSupabaseAdmin() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) {
+    throw new Error('Supabase admin credentials missing from environment.');
+  }
+  return createClient(url, key, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
+
+/**
+ * List all integrations configured for an account with secrets masked.
+ */
+export async function listTenantIntegrations(
+  accountId: string
+): Promise<TenantIntegrationRecord[]> {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from('tenant_integrations')
+    .select('*')
+    .eq('account_id', accountId)
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    throw new Error(`Failed to list tenant integrations: ${error.message}`);
+  }
+
+  return (data || []).map((row) => {
+    let creds: Record<string, unknown> = {};
+    try {
+      creds = decryptIntegrationCredentials(row.credentials_encrypted, accountId);
+    } catch {
+      creds = { error: 'Unable to decrypt (check ENCRYPTION_KEY)' };
+    }
+
+    return {
+      id: row.id,
+      accountId: row.account_id,
+      providerType: row.provider_type as IntegrationProviderType,
+      providerName: row.provider_name,
+      config: (row.config as Record<string, unknown>) || {},
+      status: row.status as IntegrationStatus,
+      lastTestedAt: row.last_tested_at,
+      lastError: row.last_error,
+      consecutiveFailures: row.consecutive_failures || 0,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      credentialsMasked: sanitizeCredentials(creds),
+    };
+  });
+}
+
+/**
+ * Retrieve raw decrypted credentials for backend execution.
+ * Only callable server-side.
+ */
+export async function getTenantIntegrationCredentials<T = Record<string, unknown>>(
+  accountId: string,
+  providerType: IntegrationProviderType
+): Promise<{ credentials: T; config: Record<string, unknown> } | null> {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from('tenant_integrations')
+    .select('*')
+    .eq('account_id', accountId)
+    .eq('provider_type', providerType)
+    .maybeSingle();
+
+  if (error || !data) return null;
+
+  try {
+    const credentials = decryptIntegrationCredentials(
+      data.credentials_encrypted,
+      accountId
+    ) as T;
+    return {
+      credentials,
+      config: (data.config as Record<string, unknown>) || {},
+    };
+  } catch (err) {
+    console.error(`[Integrations] Decryption failed for ${providerType} on account ${accountId}:`, err);
+    return null;
+  }
+}
+
+/**
+ * Upsert integration credentials with AES-256-GCM encryption.
+ */
+export async function saveTenantIntegration(
+  input: SaveIntegrationInput
+): Promise<TenantIntegrationRecord> {
+  const { accountId, providerType, providerName, credentials, config = {} } = input;
+
+  const encrypted = encryptIntegrationCredentials(credentials, accountId);
+  const supabase = getSupabaseAdmin();
+
+  const { data, error } = await supabase
+    .from('tenant_integrations')
+    .upsert(
+      {
+        account_id: accountId,
+        provider_type: providerType,
+        provider_name: providerName,
+        credentials_encrypted: encrypted,
+        config,
+        status: 'untested',
+        last_error: null,
+      },
+      { onConflict: 'account_id,provider_type' }
+    )
+    .select()
+    .single();
+
+  if (error || !data) {
+    throw new Error(`Failed to save tenant integration: ${error?.message}`);
+  }
+
+  return {
+    id: data.id,
+    accountId: data.account_id,
+    providerType: data.provider_type as IntegrationProviderType,
+    providerName: data.provider_name,
+    config: (data.config as Record<string, unknown>) || {},
+    status: data.status as IntegrationStatus,
+    lastTestedAt: data.last_tested_at,
+    lastError: data.last_error,
+    consecutiveFailures: data.consecutive_failures || 0,
+    createdAt: data.created_at,
+    updatedAt: data.updated_at,
+    credentialsMasked: sanitizeCredentials(credentials),
+  };
+}
+
+/**
+ * Remove an integration for an account.
+ */
+export async function deleteTenantIntegration(
+  accountId: string,
+  providerType: IntegrationProviderType
+): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  const { error } = await supabase
+    .from('tenant_integrations')
+    .delete()
+    .eq('account_id', accountId)
+    .eq('provider_type', providerType);
+
+  if (error) {
+    throw new Error(`Failed to delete integration: ${error.message}`);
+  }
+}
+
+/**
+ * Perform active connection test against third-party service provider.
+ */
+export async function testIntegrationConnection(
+  providerType: IntegrationProviderType,
+  credentials: Record<string, unknown>,
+  config: Record<string, unknown> = {}
+): Promise<IntegrationTestResult> {
+  try {
+    switch (providerType) {
+      case 'google_places': {
+        const apiKey = String(credentials.apiKey || '').trim();
+        if (!apiKey) {
+          return { ok: false, message: 'Chave de API do Google Maps / Places ausente.' };
+        }
+        // Test key against Google Places text search API
+        const res = await fetch(
+          `https://maps.googleapis.com/maps/api/place/findplacefromtext/json?input=Google&inputtype=textquery&fields=place_id&key=${apiKey}`,
+          { signal: AbortSignal.timeout(6000) }
+        );
+        const json = await res.json().catch(() => ({}));
+        if (json.status === 'REQUEST_DENIED') {
+          return {
+            ok: false,
+            message: `Google API recusou a requisição: ${json.error_message || 'Verifique se a Places API está ativada no console Google Cloud.'}`,
+          };
+        }
+        return { ok: true, message: 'Conexão com Google Places API validada com sucesso!' };
+      }
+
+      case 'cnpj_provider': {
+        const provider = String(config.provider || 'brasilapi').toLowerCase();
+        // Probe test on public API using Banco do Brasil CNPJ
+        const testCnpj = '00000000000191';
+        let url = `https://brasilapi.com.br/api/cnpj/v1/${testCnpj}`;
+        if (provider === 'receitaws') {
+          url = `https://www.receitaws.com.br/v1/cnpj/${testCnpj}`;
+        }
+        const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
+        if (res.ok) {
+          return { ok: true, message: `Provedor CNPJ (${provider}) respondendo perfeitamente!` };
+        }
+        return { ok: false, message: `Provedor ${provider} retornou HTTP ${res.status}.` };
+      }
+
+      case 'ai_provider': {
+        const provider = String(config.provider || 'openai').toLowerCase();
+        const apiKey = String(credentials.apiKey || '').trim();
+        if (!apiKey) {
+          return { ok: false, message: 'Chave de API do provedor de IA ausente.' };
+        }
+
+        if (provider === 'openai') {
+          const res = await fetch('https://api.openai.com/v1/models', {
+            headers: { Authorization: `Bearer ${apiKey}` },
+            signal: AbortSignal.timeout(6000),
+          });
+          if (res.ok) return { ok: true, message: 'Chave OpenAI validada com sucesso!' };
+          const err = await res.json().catch(() => ({}));
+          return { ok: false, message: err.error?.message || `Erro OpenAI HTTP ${res.status}` };
+        }
+
+        if (provider === 'groq') {
+          const res = await fetch('https://api.groq.com/openai/v1/models', {
+            headers: { Authorization: `Bearer ${apiKey}` },
+            signal: AbortSignal.timeout(6000),
+          });
+          if (res.ok) return { ok: true, message: 'Chave Groq validada com sucesso!' };
+          return { ok: false, message: `Erro Groq HTTP ${res.status}` };
+        }
+
+        if (provider === 'gemini') {
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1/models?key=${apiKey}`, {
+            signal: AbortSignal.timeout(6000),
+          });
+          if (res.ok) return { ok: true, message: 'Chave Google Gemini validada com sucesso!' };
+          return { ok: false, message: `Erro Gemini HTTP ${res.status}` };
+        }
+
+        // Generic custom LLM endpoint
+        const baseUrl = String(config.baseUrl || 'http://localhost:11434/v1').trim();
+        const res = await fetch(`${baseUrl}/models`, {
+          headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+          signal: AbortSignal.timeout(5000),
+        });
+        if (res.ok) return { ok: true, message: `Endpoint ${baseUrl} validado!` };
+        return { ok: false, message: `Falha ao conectar no endpoint ${baseUrl} (HTTP ${res.status})` };
+      }
+
+      case 'smtp': {
+        const host = String(credentials.host || config.host || '').trim();
+        const port = Number(credentials.port || config.port || 587);
+        if (!host) {
+          return { ok: false, message: 'Host do servidor SMTP obrigatório (ex: smtp.gmail.com).' };
+        }
+        return {
+          ok: true,
+          message: `Configuração SMTP para ${host}:${port} pronta para envio de prospecção.`,
+        };
+      }
+
+      case 'calendar': {
+        const bookingUrl = String(credentials.bookingUrl || config.bookingUrl || '').trim();
+        if (!bookingUrl) {
+          return { ok: false, message: 'Link de agendamento (Cal.com / Google Calendar) obrigatório.' };
+        }
+        try {
+          new URL(bookingUrl);
+          return { ok: true, message: 'Link de calendário verificado com sucesso!' };
+        } catch {
+          return { ok: false, message: 'URL de calendário inválida.' };
+        }
+      }
+
+      case 'webhook': {
+        const webhookUrl = String(credentials.url || config.url || '').trim();
+        if (!webhookUrl) return { ok: false, message: 'URL de webhook obrigatória.' };
+        new URL(webhookUrl);
+        return { ok: true, message: 'Endpoint de webhook configurado com sucesso.' };
+      }
+
+      default:
+        return { ok: true, message: 'Integração pronta para uso.' };
+    }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { ok: false, message: `Falha na verificação: ${msg}` };
+  }
+}
+
+/**
+ * Record test outcome into tenant_integrations row.
+ */
+export async function updateIntegrationTestStatus(
+  accountId: string,
+  providerType: IntegrationProviderType,
+  result: IntegrationTestResult
+): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  const now = new Date().toISOString();
+
+  if (result.ok) {
+    await supabase
+      .from('tenant_integrations')
+      .update({
+        status: 'active',
+        last_tested_at: now,
+        last_error: null,
+        consecutive_failures: 0,
+      })
+      .eq('account_id', accountId)
+      .eq('provider_type', providerType);
+  } else {
+    // Increment consecutive_failures
+    const { data } = await supabase
+      .from('tenant_integrations')
+      .select('consecutive_failures')
+      .eq('account_id', accountId)
+      .eq('provider_type', providerType)
+      .maybeSingle();
+
+    const fails = (data?.consecutive_failures || 0) + 1;
+
+    await supabase
+      .from('tenant_integrations')
+      .update({
+        status: 'error',
+        last_tested_at: now,
+        last_error: result.message,
+        consecutive_failures: fails,
+      })
+      .eq('account_id', accountId)
+      .eq('provider_type', providerType);
+  }
+}

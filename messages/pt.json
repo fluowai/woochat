@@ -63,7 +63,9 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Perfil",
     "menuSettings": "Configurações",
-    "menuSignOut": "Sair"
+    "menuSignOut": "Sair",
+    "prospecting": "Prospecção B2B",
+    "cadences": "Cadências"
   },
   "Header": {
     "dashboard": "Painel",

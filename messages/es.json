@@ -63,7 +63,9 @@
     "platformPlans": "Plans & Quotas",
     "platformTenants": "Companies & Tenants",
     "platformAudit": "Audit & Governance",
-    "platformEmails": "Emails transaccionales"
+    "platformEmails": "Emails transaccionales",
+    "prospecting": "Prospección B2B",
+    "cadences": "Cadencias"
   },
   "Header": {
     "dashboard": "Panel",

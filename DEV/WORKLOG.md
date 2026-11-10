@@ -2,6 +2,125 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-10 — Diagnóstico e Correção de Autenticação (`/api/auth/login`), Proteção de Rotas e Tipagem
+
+- **Diagnóstico de login (`opauloargolo@gmail.com`)**:
+  - Conta confirmada e ativa no Supabase Auth (`owner` + `mega_admin`), porém a senha documentada em `scripts/create-user.mjs` não corresponde ao hash atual em `auth.users` (`Invalid login credentials`) e `.env.local` não possui `RESEND_API_KEY` para envio de reset de senha local.
+  - Em paralelo, corrigidos pontos de falha no fluxo de autenticação e build antes do envio ao Git.
+- **Correções Realizadas**:
+  1. `src/app/api/auth/login/route.ts` & `src/app/api/auth/login/route.test.ts`: uso de `NextRequest.cookies.getAll()`, propagação dos headers de tenant multi-tenant (`TENANT_HEADER_SUPABASE_URL` / `TENANT_HEADER_ANON_KEY`), limpeza do cookie legado `woodesk-mock-auth` e mapeamento explícito de erros (`email_not_confirmed`, `429`, `invalid_credentials`).
+  2. `src/proxy.ts`: inclusão de `/ai`, `/cadences` e `/prospecting` em `PROTECTED_PATHS` (resolvendo os 3 testes pendentes em `src/proxy.test.ts`).
+  3. Correção dos erros de tipagem TypeScript em `src/app/(dashboard)/cadences/page.tsx`, `src/app/api/calendar/book/route.ts`, `src/lib/email/smtp-client.ts`, `src/lib/ai/sdr-agent.ts`, `src/lib/cadences/engine.ts` e `src/lib/calendar/booking.ts`.
+  4. `.gitignore`: preservação de `.omx/`, `scratch/` e `login-cookie-test.txt` fora do versionamento.
+- **Validação**:
+  - `npm run typecheck`: 0 erros.
+  - `npm test`: 155 arquivos / 1606 testes aprovados.
+
+## 2026-11-10 — Execução Integral das 10 Fases do Plano Diretor Wootech (Prospecção B2B, ICP IA, Cadências Multicanal, E-mail SMTP, SDR BANT, Calendário, Triggers CRM, Analytics & Quotas SaaS)
+
+- **Solicitação**:
+  - Execução autônoma contínua do plano diretor de evolução do Wootech (Fases 1 a 10), evoluindo a arquitetura existente (Next.js 16, PostgreSQL/Supabase RLS, Whatsmeow/Meta, Kanban CRM, Agentes IA) sem reconstrução do zero e com cadastro individualizado de credenciais por tenant no frontend.
+- **Implementações e Migrações Realizadas**:
+  1. *Fase 1 — Central de Integrações por Tenant (`071_tenant_integrations.sql`)*:
+     - Criptografia autenticada AES-256-GCM por `account_id` (`src/lib/integrations/crypto.ts`), probes de teste de conexão (`src/lib/integrations/tenant-integrations.ts`), endpoints `/api/account/integrations/*` e tela `/settings/integrations`.
+  2. *Fase 2 — Prospecção B2B (`072_companies_and_prospecting.sql`)*:
+     - Busca via Google Places (`google-maps.ts`), consulta e cache 30 dias CNPJ/QSA (`cnpj-service.ts`), importação XLSX/CSV (`excel-parser.ts`), crawling seguro de sites (`site-crawler.ts`), conversão para contatos/negócios CRM (`/api/prospecting/convert-to-crm`) e interface `/prospecting`.
+  3. *Fase 3 — ICP, Persona & Scoring IA 0-100 (`073_icp_definitions_and_scoring.sql`)*:
+     - Motor híbrido fiscal + semântico IA (`src/lib/icp/scoring-engine.ts`), rotas `/api/icp/definitions` e `/api/icp/evaluate`, interface `/prospecting/icp` e qualificação em lote na aba Leads.
+  4. *Fase 4 — Motor de Cadências Multicanal (`074_cadences_and_sequences.sql`)*:
+     - Engine com variáveis dinâmicas, horário comercial e personalização por IA (`src/lib/cadences/engine.ts`), interrupção automática na resposta (`stop-on-reply.ts`) integrada aos webhooks WhatsApp (Meta, WA-AKG e Whatsmeow), endpoints `/api/cadences/*` e interface visual `/cadences`.
+  5. *Fase 5 — E-mail Comercial Outbound & LGPD (`075_email_accounts_and_outbound.sql`)*:
+     - Cliente SMTP por tenant via `nodemailer` (`src/lib/email/smtp-client.ts`) com lista de supressão e link de opt-out (`/api/email/unsubscribe`), endpoint `/api/email/messages` e disparo integrado à fila de cadências.
+  6. *Fase 6 & 7 — Agente SDR BANT & Calendário Integrado (`076_sdr_agent_and_calendar.sql`)*:
+     - Avaliador BANT + Playbook de objeções (`src/lib/ai/sdr-agent.ts`), agendamento com detecção de conflitos e suporte Google Calendar / Cal.com (`src/lib/calendar/booking.ts`), endpoints `/api/ai/sdr/*` e `/api/calendar/book`, aba em `/agents` e página `/ai/sdr`.
+  7. *Fase 8 — Gatilhos CRM ↔ Cadências*:
+     - Vinculação automática de matrículas ao contato convertido em `/api/prospecting/convert-to-crm` e pausa/conclusão automática de cadências via `/api/crm/stage-trigger` disparada em `src/lib/deals/deal-events.ts`.
+  8. *Fase 9 & 10 — Dashboard Outbound Real & Governança de Quotas SaaS (`077_plan_prospecting_limits.sql`)*:
+     - Analytics em `/api/analytics/outbound` e `<OutboundAnalyticsWidget />` em `/dashboard`; guardião de quotas `src/lib/platform/plan-quotas.ts` e rota `/api/account/quotas`.
+- **Validação**:
+  - Todas as migrações SQL (`071` a `077`) aplicadas com sucesso no Supabase PostgreSQL.
+  - Suíte Vitest dos novos módulos: 10 arquivos, 28/28 testes aprovados.
+  - Registro consolidado em `PROGRESSO_IMPLEMENTACAO.md`.
+
+## 2026-11-09 — Correção de Erro de Concorrência Realtime (`cannot add postgres_changes callbacks after subscribe`)
+
+- **Solicitação**:
+  - Resolução do erro em tempo de execução no `dashboard-shell.tsx:131`: `Error: cannot add postgres_changes callbacks for realtime:total-unread-realtime after subscribe()`.
+  - O erro ocorria no componente `<BottomNav>` sendo capturado pelo `<ErrorBoundaryHandler>`, exibindo a tela de fallback "Algo não correu como esperado".
+- **Causa Raiz**:
+  - O componente `<Sidebar>` e o componente `<BottomNav>` estão montados simultaneamente dentro do `<DashboardShellInner>`. Ambos utilizavam o hook `useTotalUnread()`.
+  - O hook chamava `supabase.channel("total-unread-realtime").on(...).subscribe()`. No cliente Realtime do Supabase, canais são armazenados em cache pelo nome. Quando o segundo componente (ou ciclo de remount no React StrictMode) chamava `supabase.channel()`, recebia a instância do canal já em estado de subscrição (`subscribed`), lançando imediatamente a exceção ao tentar invocar `.on()`.
+- **Correções Realizadas**:
+  1. `src/hooks/use-total-unread.ts`:
+     - Refatorado para o padrão de Store Externo Compartilhado (Singleton Store) com `useSyncExternalStore` nativo do React.
+     - Centraliza uma única conexão e subscrição Realtime ativa no canal `total-unread-realtime`, independente de quantos componentes de layout (Sidebar, BottomNav, badges) estejam montados na tela.
+     - Implementado debounce de 2 segundos no teardown de conexões, eliminando churn e race conditions durante navegações e ciclos rápidos de mount/unmount no React StrictMode.
+  2. `src/hooks/use-unread-notifications.ts`:
+     - Aplicado o mesmo padrão com `useSyncExternalStore` no canal `notifications-unread-count` para proteger contra o mesmo erro em caso de consumidores concorrentes.
+  3. `src/hooks/use-total-unread.test.ts`:
+     - Adicionado teste automatizado simulando a montagem e renderização simultânea de múltiplos consumidores concorrentes.
+- **Validação**:
+  - `npx tsc --noEmit`: 100% aprovado sem erros de tipagem.
+  - `vitest run src/hooks/use-total-unread.test.ts`: 1/1 aprovado.
+
+
+## 2026-11-09 — Auditoria Estratégica Completa e Plano Diretor de Evolução (Prospecção B2B, Inteligência Comercial e Cadências Multicanal — Paridade CadenceFlow)
+
+- **Solicitação**:
+  - Auditoria arquitetural profunda e elaboração do plano diretor de evolução do WooChat/Woodesk para plataforma integrada de prospecção B2B ativa, qualificação por IA, cadências multicanal, agentes SDR e automação comercial, tomando como referência funcional o `CadenceFlow.pro`.
+  - Requisito mandatório do usuário: Não reconstruir do zero, preservar código estável e garantir que todas as credenciais e variáveis sejam cadastradas individualmente pelo frontend por cada empresa/tenant.
+  - Entrega dos 9 documentos estratégicos e técnicos fundamentais na raiz do projeto.
+- **Implementações e Entregáveis Gerados**:
+  1. `AUDITORIA_GERAL.md`: Diagnóstico executivo completo das camadas frontend (Next.js 16 / React 19), backend, banco de dados (PostgreSQL / Supabase RLS), motores de WhatsApp (Whatsmeow Golang + Meta Cloud API), RAG híbrido de IA e governança multi-tenant de 4 níveis (Mega Admin, Super Admin, Admin, Operador).
+  2. `INVENTARIO_FUNCIONALIDADES.md`: Mapeamento de cada função existente com classificação oficial (`IMPLEMENTADA E TESTADA`, `PARCIAL`, `AUSENTE`), arquivos responsáveis, endpoints, tabelas e esforço estimado.
+  3. `COMPARATIVO_CADENCEFLOW.md`: Matriz comparativa direta detalhada entre as capacidades públicas do CadenceFlow e o código atual da Wootech, destacando diferenciais já superiores (Whatsmeow nativo, Whitelabel Ed25519) e lacunas a desenvolver.
+  4. `ARQUITETURA_ATUAL.md`: Mapeamento da topologia de contêineres Docker Swarm, Traefik, Next.js, Whatsmeow Go, PostgreSQL RLS e MinIO S3.
+  5. `ARQUITETURA_PROPOSTA.md`: Especificação técnica dos 4 novos subsistemas modulares com preservação total do núcleo existente.
+  6. `BACKLOG_DESENVOLVIMENTO.md`: Especificação detalhada de cada funcionalidade com ID único, prioridade, dependências, critérios de aceite e horas estimadas.
+  7. `PLANO_IMPLEMENTACAO.md`: Roadmap estruturado em 9 fases incrementais, mitigação de riscos e estimativas de esforço.
+  8. `SEGURANCA_E_LGPD.md`: Salvaguardas jurídicas (Legítimo Interesse B2B, Art. 7º IX), mecanismos de opt-out (lista de supressão universal, descadastro no e-mail RFC 8058 e WhatsApp) e criptografia AES-256 no Postgres para credenciais cadastradas pelo frontend.
+  9. `TESTES_E_CRITERIOS_ACEITE.md`: Metodologia de testes no Vitest (143 arquivos, 1.570 testes, 100% aprovados) e política de zero regressão.
+
+## 2026-11-09 — Correção Completa e Idempotência dos Motores de WhatsApp (Whatsmeow / Webhooks / Outbound)
+
+- **Solicitação**:
+  - Auditoria completa da API de WhatsApp utilizada na aplicação.
+  - Correção de todos os erros diagnosticados no fluxo de envio, recebimento, webhooks e metadados.
+- **Diagnóstico e Correções Realizadas**:
+  1. *Adição da Coluna `metadata JSONB` na Tabela `public.messages`*:
+     - O webhook do Whatsmeow tentava salvar transcrições de áudio e dados do remetente no campo `metadata`, mas a coluna não existia na tabela, gerando erro `PGRST204` no PostgREST e falhando o insert de mensagens.
+     - Criada e executada a migração `070_add_messages_metadata.sql` adicionando a coluna `metadata JSONB DEFAULT '{}'::jsonb` e índice GIN `idx_messages_metadata` no banco Supabase em produção.
+  2. *Prevenção de Duplicação e Concorrência Outbound (`src/lib/whatsapp/send-message.ts`)*:
+     - Mensagens enviadas pelos atendentes geravam race condition entre o insert do Next.js e a goroutine do Whatsmeow Go / trigger de banco.
+     - Implementado padrão de inserção idempotente com suporte a `upsert({ ... }, { onConflict: 'conversation_id,message_id' })`, mitigando o erro 500 de chave duplicada e prevenindo duplicação no chat.
+  3. *Correção de Mídias e Webhooks (`src/app/api/whatsapp/webhooks/whatsmeow/route.ts` & `wa-akg/route.ts`)*:
+     - O webhook Whatsmeow omitia o campo `content_type`, fazendo com que mídias recebessem default de `'text'`. Normalizado para registrar corretamente imagens, vídeos, áudios e documentos.
+     - Aplicação de `upsert` com `onConflict: 'conversation_id,message_id'` para garantir idempotência na recepção de mensagens.
+  4. *Remoção de Identificadores e Sessões Hardcoded*:
+     - `src/lib/whatsapp/providers/wa-akg-provider.ts`: removido desvio fixo `if (digits === '554888003260') return 'session_629b94f7'`.
+     - `src/app/api/whatsapp/instances/route.ts`: resolução dinâmica de `account_id` via `profiles`, `account_members` e `accounts`, eliminando fallbacks fixos de tenant.
+     - `src/app/api/whatsapp/webhooks/whatsmeow/route.ts` e `wa-akg/route.ts`: busca dinâmica do `user_id` do administrador da conta em vez de ID estático.
+  5. *Limpeza no Registro de Provedores (`src/lib/whatsapp/providers/registry.ts`)*:
+     - Remoção de importação não utilizada do `waAkgProvider`.
+- **Validação**:
+  - Testes unitários do provedor: `registry.test.ts` (10/10 aprovados).
+  - Testes de envio e persistência: `send-message.test.ts` (19/19 aprovados).
+  - Testes de resolução de conversas: `resolve-conversation.test.ts` (7/7 aprovados).
+  - Validação direta no Supabase com inserção e exclusão de teste com `metadata JSONB`.
+
+- **Solicitação**:
+  - Remover o fundo branco recortado do logo no topo superior esquerdo da tela de login, integrando-o de forma natural e transparente ao fundo com gradiente da página.
+  - Destacar e dar maior ênfase ao logo do formulário/card de login.
+- **Implementações Realizadas**:
+  1. *Tratamento do Asset de Marca (`public/brand/woochat-logo.png`)*:
+     - Imagem original continha fundo branco opaco com dimensões 1536x1024 e amplo padding vertical desnecessário.
+     - Processado algoritmo de remoção do fundo branco com transparência canal alfa (preservando o preenchimento branco interno do balão de fala) e recorte rente aos contornos gráficos (bounding box 1330x346).
+  2. *Componente de Marca (`src/components/brand/wootech-logo.tsx`)*:
+     - Adicionado suporte à propriedade `imageClassName` e tamanho `2xl` para flexibilidade de escala e estilização.
+  3. *Telas de Autenticação (`src/app/(auth)/login/page.tsx`, `signup/page.tsx`, `forgot-password/page.tsx`)*:
+     - Top-left header: remoção do container artificial com fundo opaco, integrando a logo de forma fluida e natural com sutil efeito ambient glow ao hover.
+     - Card de Login/Auth: encapsulamento do logo em badge com moldura translúcida em gradiente âmbar/laranja (`border-[#FF7A00]/25`, `from-[#FF7A00]/10`, `shadow-[#FF7A00]/10`), glow radial e escala visual aumentada (`size="xl"` / `size="2xl"`), proporcionando destaque refinado e profissional.
+
 ## 2026-10-30 — Auditoria Completa da Stack Whatsmeow Swarm/Portainer e Correção de Roteamento Traefik / Cron
 
 - **Solicitação**:

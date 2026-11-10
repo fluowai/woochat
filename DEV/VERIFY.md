@@ -1,5 +1,15 @@
 # DEV/VERIFY.md — verificação
 
+## Fase 4 — Correção de Motores WhatsApp & Idempotência (2026-11-09)
+
+| Gate | Comando | Resultado |
+|---|---|---|
+| Coluna `metadata` | PostgreSQL `information_schema.columns` | ✅ Presente (`jsonb` com índice GIN) |
+| Teste de Inserção Supabase | `supabase.from('messages').insert({ metadata: ... })` | ✅ Gravado e verificado com sucesso |
+| Testes Provedores WhatsApp | `npx vitest run src/lib/whatsapp/providers/registry.test.ts` | ✅ 10/10 testes aprovados |
+| Testes Envio de Mensagens | `npx vitest run src/lib/whatsapp/send-message.test.ts` | ✅ 19/19 testes aprovados |
+| Testes Resolução de Conversas | `npx vitest run src/lib/whatsapp/resolve-conversation.test.ts` | ✅ 7/7 testes aprovados |
+
 ## Estado (2026-10-12, após conclusão de todas as 6 etapas)
 
 | Gate | Comando | Resultado |

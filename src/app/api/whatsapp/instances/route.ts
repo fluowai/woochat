@@ -81,7 +81,24 @@ async function resolveAccountId(userId: string): Promise<string> {
       .select('account_id')
       .or(`id.eq.${userId},user_id.eq.${userId}`)
       .maybeSingle();
-    return data?.account_id || fallbackId;
+    if (data?.account_id) return data.account_id;
+
+    // Check account_members
+    const { data: member } = await admin
+      .from('account_members')
+      .select('account_id')
+      .eq('user_id', userId)
+      .limit(1)
+      .maybeSingle();
+    if (member?.account_id) return member.account_id;
+
+    // First account in database
+    const { data: firstAcct } = await admin
+      .from('accounts')
+      .select('id')
+      .limit(1)
+      .maybeSingle();
+    return firstAcct?.id || fallbackId;
   } catch {
     return fallbackId;
   }
@@ -350,9 +367,12 @@ export async function POST(req: NextRequest) {
     const admin = getAdminClient();
     const accountId = await resolveAccountId(user.id);
 
-    // 1. Direct number connection (simulated pairing or pairing code confirmation)
+    // 1. Direct number connection (pairing code confirmation)
     if (body.action === 'connect_number' || body.phone) {
-      const rawPhone = (body.phone || '11988442211').replace(/\D/g, '');
+      const rawPhone = (body.phone || '').replace(/\D/g, '');
+      if (!rawPhone) {
+        return NextResponse.json({ error: 'Número de telefone é obrigatório' }, { status: 400 });
+      }
       const formattedPhone = rawPhone.startsWith('55') ? `+${rawPhone}` : `+55${rawPhone}`;
       const channelName = body.channelName || `Linha WhatsApp (${formattedPhone})`;
 

@@ -24,6 +24,7 @@ import {
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
 import { resolveNextRoundRobinAgent } from '@/lib/routing/round-robin'
+import { handleIncomingLeadReply } from '@/lib/cadences/stop-on-reply'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -957,6 +958,13 @@ async function processMessage(
   // Fire-and-forget: a slow or failing automation must not block the
   // webhook's 200 OK response to Meta.
   const inboundText = contentText ?? message.text?.body ?? ''
+
+  // Stop any active outbound prospecting cadences for this lead/contact on reply.
+  await handleIncomingLeadReply({
+    accountId,
+    phone: contactRecord.phone || message.from || undefined,
+    replyContent: inboundText,
+  }).catch((err) => console.error('[cadences] stop-on-reply failed:', err))
 
   // An automation parked at a "wait for reply" Send Buttons / Send List
   // step takes this message as its reply — a tap or typed text — and

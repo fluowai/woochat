@@ -1,0 +1,966 @@
+'use client';
+
+import { useState, useEffect, useCallback, useRef } from 'react';
+import Link from 'next/link';
+import {
+  Compass,
+  MapPin,
+  Building2,
+  FileSpreadsheet,
+  Users,
+  Search,
+  CheckCircle2,
+  AlertTriangle,
+  Send,
+  Trash2,
+  ExternalLink,
+  Phone,
+  Mail,
+  Globe,
+  Upload,
+  RefreshCw,
+  Plus,
+  Loader2,
+  Sparkles,
+  ArrowRight,
+  ShieldCheck,
+  Sliders,
+  Zap,
+  FastForward,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import type { EnrichedCompany } from '@/lib/prospecting/cnpj-service';
+import type { PlaceSearchResult } from '@/lib/prospecting/google-maps';
+
+interface ProspectingLead {
+  id: string;
+  name: string;
+  trade_name?: string;
+  phone?: string;
+  email?: string;
+  cnpj?: string;
+  city?: string;
+  state?: string;
+  website?: string;
+  source: string;
+  status: string;
+  score?: number;
+  score_tier?: string;
+  created_at: string;
+}
+
+export default function ProspectingPage() {
+  const [tab, setTab] = useState<'maps' | 'cnpj' | 'leads' | 'import'>('maps');
+
+  // --- TAB 1: Google Maps Search ---
+  const [mapsQuery, setMapsQuery] = useState('');
+  const [mapsCity, setMapsCity] = useState('');
+  const [mapsState, setMapsState] = useState('');
+  const [mapsLoading, setMapsLoading] = useState(false);
+  const [mapsResults, setMapsResults] = useState<PlaceSearchResult[]>([]);
+  const [selectedPlaces, setSelectedPlaces] = useState<Record<string, boolean>>({});
+  const [savingPlaces, setSavingPlaces] = useState(false);
+
+  // --- TAB 2: CNPJ Lookup ---
+  const [cnpjInput, setCnpjInput] = useState('');
+  const [cnpjLoading, setCnpjLoading] = useState(false);
+  const [cnpjResult, setCnpjResult] = useState<EnrichedCompany | null>(null);
+
+  // --- TAB 3: Leads Management ---
+  const [leads, setLeads] = useState<ProspectingLead[]>([]);
+  const [leadsLoading, setLeadsLoading] = useState(false);
+  const [leadsSearch, setLeadsSearch] = useState('');
+  const [leadsStatus, setLeadsStatus] = useState('all');
+  const [selectedLeads, setSelectedLeads] = useState<Record<string, boolean>>({});
+  const [convertingLeads, setConvertingLeads] = useState(false);
+  const [qualifyingLeads, setQualifyingLeads] = useState(false);
+  const [cadencesList, setCadencesList] = useState<{ id: string; name: string }[]>([]);
+  const [selectedCadenceId, setSelectedCadenceId] = useState('');
+  const [enrollingInCadence, setEnrollingInCadence] = useState(false);
+
+  // --- TAB 4: XLSX / CSV Import ---
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [importingFile, setImportingFile] = useState(false);
+
+  // Load Leads list
+  const loadLeads = useCallback(async () => {
+    try {
+      setLeadsLoading(true);
+      const params = new URLSearchParams();
+      if (leadsStatus !== 'all') params.set('status', leadsStatus);
+      if (leadsSearch.trim()) params.set('q', leadsSearch.trim());
+
+      const res = await fetch(`/api/prospecting/leads?${params.toString()}`);
+      const json = await res.json();
+      if (res.ok) {
+        setLeads(json.leads || []);
+      }
+    } catch {
+      toast.error('Erro ao carregar lista de leads.');
+    } finally {
+      setLeadsLoading(false);
+    }
+  }, [leadsStatus, leadsSearch]);
+
+  useEffect(() => {
+    if (tab === 'leads') {
+      loadLeads();
+      fetch('/api/cadences')
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.cadences) {
+            setCadencesList(d.cadences);
+            if (d.cadences.length > 0 && !selectedCadenceId) {
+              setSelectedCadenceId(d.cadences[0].id);
+            }
+          }
+        })
+        .catch(() => {});
+    }
+  }, [tab, loadLeads, selectedCadenceId]);
+
+  // Handle Google Maps Search
+  const handleMapsSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mapsQuery.trim()) {
+      toast.error('Informe um nicho ou tipo de empresa para buscar.');
+      return;
+    }
+
+    setMapsLoading(true);
+    setMapsResults([]);
+    setSelectedPlaces({});
+
+    try {
+      const res = await fetch('/api/prospecting/search/maps', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: mapsQuery,
+          city: mapsCity,
+          state: mapsState,
+        }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || 'Falha ao buscar empresas no Google Maps.');
+      }
+
+      setMapsResults(json.places || []);
+      if ((json.places || []).length === 0) {
+        toast.info('Nenhuma empresa encontrada com os filtros informados.');
+      } else {
+        toast.success(`${json.places.length} empresas localizadas no Google Maps!`);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(msg);
+    } finally {
+      setMapsLoading(false);
+    }
+  };
+
+  // Import selected Maps places into Leads table
+  const handleImportSelectedPlaces = async () => {
+    const toImport = mapsResults.filter((p) => selectedPlaces[p.placeId]);
+    if (toImport.length === 0) {
+      toast.error('Selecione ao menos uma empresa para importar.');
+      return;
+    }
+
+    setSavingPlaces(true);
+    try {
+      const payload = {
+        leads: toImport.map((p) => ({
+          name: p.name,
+          tradeName: p.name,
+          city: mapsCity || undefined,
+          state: mapsState || undefined,
+          source: 'google_places',
+          website: p.website,
+          phone: p.phone,
+          tags: ['Google Maps', mapsQuery],
+        })),
+      };
+
+      const res = await fetch('/api/prospecting/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error);
+
+      toast.success(json.message);
+      setSelectedPlaces({});
+      setTab('leads');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(msg);
+    } finally {
+      setSavingPlaces(false);
+    }
+  };
+
+  // Handle CNPJ Lookup
+  const handleCnpjSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = cnpjInput.replace(/\D/g, '');
+    if (clean.length !== 14) {
+      toast.error('Informe um CNPJ válido com 14 dígitos.');
+      return;
+    }
+
+    setCnpjLoading(true);
+    setCnpjResult(null);
+
+    try {
+      const res = await fetch(`/api/prospecting/cnpj/${clean}`);
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Falha ao consultar CNPJ na Receita.');
+
+      setCnpjResult(json.company);
+      toast.success('Dados cadastrais e societários recuperados!');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(msg);
+    } finally {
+      setCnpjLoading(false);
+    }
+  };
+
+  // Convert selected leads to CRM
+  const handleConvertToCrm = async () => {
+    const ids = Object.keys(selectedLeads).filter((id) => selectedLeads[id]);
+    if (ids.length === 0) {
+      toast.error('Selecione ao menos um lead para enviar ao CRM.');
+      return;
+    }
+
+    setConvertingLeads(true);
+    try {
+      const res = await fetch('/api/prospecting/convert-to-crm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ leadIds: ids }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error);
+
+      toast.success(json.message);
+      setSelectedLeads({});
+      await loadLeads();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(msg);
+    } finally {
+      setConvertingLeads(false);
+    }
+  };
+
+  // Handle AI ICP Qualification
+  const handleQualifyLeads = async () => {
+    const ids = Object.entries(selectedLeads)
+      .filter(([, v]) => v)
+      .map(([k]) => k);
+
+    setQualifyingLeads(true);
+    try {
+      const res = await fetch('/api/icp/evaluate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(ids.length > 0 ? { leadIds: ids } : { limit: 50 }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Erro na qualificação');
+
+      toast.success(`${json.evaluated} leads qualificados com sucesso pelo ICP!`);
+      await loadLeads();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(msg);
+    } finally {
+      setQualifyingLeads(false);
+    }
+  };
+
+  // Handle Cadence Enrollment
+  const handleEnrollInCadence = async () => {
+    const ids = Object.entries(selectedLeads)
+      .filter(([, v]) => v)
+      .map(([k]) => k);
+
+    if (ids.length === 0) {
+      toast.error('Selecione ao menos um lead para matricular na cadência.');
+      return;
+    }
+    if (!selectedCadenceId) {
+      toast.error('Crie uma cadência primeiro no menu Cadências.');
+      return;
+    }
+
+    setEnrollingInCadence(true);
+    try {
+      const res = await fetch(`/api/cadences/${selectedCadenceId}/enroll`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ leadIds: ids }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Erro ao matricular na cadência');
+
+      toast.success(json.message);
+      setSelectedLeads({});
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(msg);
+    } finally {
+      setEnrollingInCadence(false);
+    }
+  };
+
+  // Handle XLSX / CSV File Upload
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    setImportingFile(true);
+    try {
+      const res = await fetch('/api/prospecting/import', {
+        method: 'POST',
+        body: formData,
+      });
+
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error);
+
+      toast.success(json.message);
+      setTab('leads');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(msg);
+    } finally {
+      setImportingFile(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <Compass className="h-6 w-6 text-primary" />
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">
+              Prospecção B2B & Inteligência Comercial
+            </h1>
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Encontre empresas locais no Google Maps, enriqueça dados fiscais e decisores na Receita Federal, importe planilhas XLSX e converta em negócios no CRM.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Link href="/prospecting/icp">
+            <Button variant="outline" className="text-xs h-9">
+              <Sparkles className="h-4 w-4 mr-1.5 text-primary" />
+              Configurar ICP & IA
+            </Button>
+          </Link>
+
+          <Button
+            variant="outline"
+            onClick={() => setTab('import')}
+            className="text-xs h-9"
+          >
+            <Upload className="h-4 w-4 mr-1.5" />
+            Importar XLSX / CSV
+          </Button>
+
+          <Button
+            onClick={() => setTab('maps')}
+            className="text-xs h-9 bg-primary text-primary-foreground"
+          >
+            <Plus className="h-4 w-4 mr-1.5" />
+            Nova Pesquisa
+          </Button>
+        </div>
+      </div>
+
+      {/* Tabs Bar */}
+      <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
+        <TabsList className="grid grid-cols-4 max-w-2xl bg-muted/70 p-1 rounded-xl">
+          <TabsTrigger value="maps" className="text-xs gap-1.5">
+            <MapPin className="h-4 w-4" /> Google Maps
+          </TabsTrigger>
+          <TabsTrigger value="cnpj" className="text-xs gap-1.5">
+            <Building2 className="h-4 w-4" /> Consulta CNPJ
+          </TabsTrigger>
+          <TabsTrigger value="leads" className="text-xs gap-1.5">
+            <Users className="h-4 w-4" /> Leads ({leads.length})
+          </TabsTrigger>
+          <TabsTrigger value="import" className="text-xs gap-1.5">
+            <FileSpreadsheet className="h-4 w-4" /> Importar Planilha
+          </TabsTrigger>
+        </TabsList>
+
+        {/* ============================================================ */}
+        {/* TAB 1: GOOGLE MAPS SEARCH                                    */}
+        {/* ============================================================ */}
+        <TabsContent value="maps" className="space-y-6 mt-6">
+          <div className="p-6 rounded-2xl border border-border/70 bg-card shadow-xs">
+            <h2 className="text-base font-semibold text-foreground mb-1">
+              Pesquisar Estabelecimentos Comerciais
+            </h2>
+            <p className="text-xs text-muted-foreground mb-4">
+              A busca consome a Places API cadastrada na Central de Integrações da sua empresa.
+            </p>
+
+            <form onSubmit={handleMapsSearch} className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <div className="sm:col-span-2 space-y-1">
+                <Label htmlFor="mapsQuery" className="text-xs">
+                  Nicho / Segmento / Palavra-chave *
+                </Label>
+                <Input
+                  id="mapsQuery"
+                  placeholder="Ex: Clínicas Médicas, Escritórios de Advocacia, Pet Shops"
+                  value={mapsQuery}
+                  onChange={(e) => setMapsQuery(e.target.value)}
+                  className="text-sm"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="mapsCity" className="text-xs">Cidade</Label>
+                <Input
+                  id="mapsCity"
+                  placeholder="Ex: São Paulo, Curitiba"
+                  value={mapsCity}
+                  onChange={(e) => setMapsCity(e.target.value)}
+                  className="text-sm"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="mapsState" className="text-xs">Estado (UF)</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="mapsState"
+                    placeholder="Ex: SP, PR"
+                    maxLength={2}
+                    value={mapsState}
+                    onChange={(e) => setMapsState(e.target.value.toUpperCase())}
+                    className="text-sm uppercase w-20"
+                  />
+                  <Button type="submit" disabled={mapsLoading} className="flex-1 bg-primary text-primary-foreground">
+                    {mapsLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4 mr-1" />}
+                    Pesquisar
+                  </Button>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          {/* Results List */}
+          {mapsResults.length > 0 && (
+            <div className="p-6 rounded-2xl border border-border/70 bg-card space-y-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-semibold text-sm text-foreground">
+                    Empresas Localizadas ({mapsResults.length})
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    Selecione as empresas que deseja enviar para sua lista de prospecção.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const all: Record<string, boolean> = {};
+                      mapsResults.forEach((p) => (all[p.placeId] = true));
+                      setSelectedPlaces(all);
+                    }}
+                    className="text-xs"
+                  >
+                    Selecionar Todas
+                  </Button>
+
+                  <Button
+                    size="sm"
+                    disabled={savingPlaces || Object.values(selectedPlaces).filter(Boolean).length === 0}
+                    onClick={handleImportSelectedPlaces}
+                    className="text-xs bg-primary text-primary-foreground"
+                  >
+                    {savingPlaces ? (
+                      <Loader2 className="h-4 w-4 animate-spin mr-1" />
+                    ) : (
+                      <Plus className="h-4 w-4 mr-1" />
+                    )}
+                    Importar Selecionadas ({Object.values(selectedPlaces).filter(Boolean).length})
+                  </Button>
+                </div>
+              </div>
+
+              <div className="divide-y divide-border/50">
+                {mapsResults.map((place) => (
+                  <div
+                    key={place.placeId}
+                    className="py-3.5 flex items-start justify-between gap-4 hover:bg-muted/30 px-3 rounded-xl transition-all"
+                  >
+                    <div className="flex items-start gap-3">
+                      <input
+                        type="checkbox"
+                        checked={!!selectedPlaces[place.placeId]}
+                        onChange={(e) =>
+                          setSelectedPlaces((prev) => ({ ...prev, [place.placeId]: e.target.checked }))
+                        }
+                        className="mt-1 h-4 w-4 rounded border-border text-primary focus:ring-primary"
+                      />
+
+                      <div>
+                        <h4 className="font-semibold text-sm text-foreground flex items-center gap-2">
+                          {place.name}
+                          {place.rating && (
+                            <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 font-medium">
+                              ★ {place.rating} ({place.totalRatings || 0})
+                            </span>
+                          )}
+                        </h4>
+                        <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
+                          <MapPin className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                          {place.address}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setTab('cnpj');
+                          setCnpjInput(place.name);
+                        }}
+                        className="text-xs h-8"
+                      >
+                        <Building2 className="h-3.5 w-3.5 mr-1 text-primary" />
+                        Consultar CNPJ
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </TabsContent>
+
+        {/* ============================================================ */}
+        {/* TAB 2: CNPJ ENRICHMENT & QSA                                  */}
+        {/* ============================================================ */}
+        <TabsContent value="cnpj" className="space-y-6 mt-6">
+          <div className="p-6 rounded-2xl border border-border/70 bg-card shadow-xs">
+            <h2 className="text-base font-semibold text-foreground mb-1">
+              Consulta de CNPJ, Dados Fiscais e Quadro de Sócios (QSA)
+            </h2>
+            <p className="text-xs text-muted-foreground mb-4">
+              Consulte dados da Receita Federal em tempo real com identificação automática de decisores e cache de 30 dias.
+            </p>
+
+            <form onSubmit={handleCnpjSearch} className="flex gap-3 max-w-md">
+              <Input
+                placeholder="00.000.000/0001-91"
+                value={cnpjInput}
+                onChange={(e) => setCnpjInput(e.target.value)}
+                className="text-sm font-mono"
+              />
+              <Button type="submit" disabled={cnpjLoading} className="bg-primary text-primary-foreground shrink-0">
+                {cnpjLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4 mr-1" />}
+                Consultar
+              </Button>
+            </form>
+          </div>
+
+          {/* Enriched Company Card */}
+          {cnpjResult && (
+            <div className="p-6 rounded-2xl border border-border/70 bg-card space-y-6 shadow-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border/50">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-mono px-2 py-0.5 rounded bg-muted text-muted-foreground">
+                      {cnpjResult.cnpj}
+                    </span>
+                    <span
+                      className={`text-xs px-2 py-0.5 rounded font-semibold ${
+                        cnpjResult.situacaoCadastral === 'ATIVA'
+                          ? 'bg-emerald-500/10 text-emerald-600'
+                          : 'bg-rose-500/10 text-rose-600'
+                      }`}
+                    >
+                      {cnpjResult.situacaoCadastral}
+                    </span>
+                    {cnpjResult.porte && (
+                      <span className="text-xs px-2 py-0.5 rounded bg-primary/10 text-primary font-medium">
+                        Porte: {cnpjResult.porte}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-lg font-bold text-foreground mt-1">
+                    {cnpjResult.razaoSocial}
+                  </h3>
+                  {cnpjResult.nomeFantasia && (
+                    <p className="text-xs text-muted-foreground">Nome Fantasia: {cnpjResult.nomeFantasia}</p>
+                  )}
+                </div>
+
+                <Button
+                  onClick={async () => {
+                    const res = await fetch('/api/prospecting/import', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        leads: [
+                          {
+                            name: cnpjResult.nomeFantasia || cnpjResult.razaoSocial,
+                            tradeName: cnpjResult.nomeFantasia,
+                            legalName: cnpjResult.razaoSocial,
+                            cnpj: cnpjResult.cnpj,
+                            city: cnpjResult.municipio,
+                            state: cnpjResult.uf,
+                            phone: cnpjResult.telefone,
+                            email: cnpjResult.email,
+                            source: 'cnpj_lookup',
+                            tags: ['Consulta CNPJ', cnpjResult.porte || ''],
+                          },
+                        ],
+                      }),
+                    });
+                    if (res.ok) {
+                      toast.success('Empresa adicionada à lista de leads!');
+                      setTab('leads');
+                    }
+                  }}
+                  className="bg-primary text-primary-foreground"
+                >
+                  <Plus className="h-4 w-4 mr-1.5" /> Adicionar aos Leads
+                </Button>
+              </div>
+
+              {/* Company Metrics Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                <div className="p-3 rounded-xl bg-muted/40 border border-border/40">
+                  <span className="text-muted-foreground block mb-0.5">Atividade Principal (CNAE):</span>
+                  <p className="font-semibold text-foreground">
+                    {cnpjResult.cnaePrincipal} - {cnpjResult.cnaePrincipalDesc}
+                  </p>
+                </div>
+
+                <div className="p-3 rounded-xl bg-muted/40 border border-border/40">
+                  <span className="text-muted-foreground block mb-0.5">Capital Social:</span>
+                  <p className="font-semibold text-foreground">
+                    {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cnpjResult.capitalSocial)}
+                  </p>
+                </div>
+
+                <div className="p-3 rounded-xl bg-muted/40 border border-border/40">
+                  <span className="text-muted-foreground block mb-0.5">Localização:</span>
+                  <p className="font-semibold text-foreground">
+                    {cnpjResult.municipio} - {cnpjResult.uf} (CEP: {cnpjResult.cep})
+                  </p>
+                </div>
+              </div>
+
+              {/* Quadro Societário (QSA) */}
+              <div>
+                <h4 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
+                  <Users className="h-4 w-4 text-primary" /> Quadro de Sócios e Administradores (QSA)
+                </h4>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {cnpjResult.qsa.map((socio, idx) => (
+                    <div
+                      key={idx}
+                      className="p-3.5 rounded-xl border border-border/60 bg-muted/20 flex items-center justify-between"
+                    >
+                      <div>
+                        <p className="text-sm font-semibold text-foreground">{socio.nome}</p>
+                        <p className="text-xs text-muted-foreground">{socio.qualificacao}</p>
+                      </div>
+
+                      {socio.is_decisor && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 border border-amber-500/20">
+                          👑 DECISOR
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </TabsContent>
+
+        {/* ============================================================ */}
+        {/* TAB 3: LEADS LIST & CONVERSION TO CRM                        */}
+        {/* ============================================================ */}
+        <TabsContent value="leads" className="space-y-6 mt-6">
+          <div className="p-5 rounded-2xl border border-border/70 bg-card space-y-4 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2 flex-1 max-w-md">
+                <Search className="h-4 w-4 text-muted-foreground ml-2" />
+                <Input
+                  placeholder="Filtrar por nome, telefone, cidade ou CNPJ..."
+                  value={leadsSearch}
+                  onChange={(e) => setLeadsSearch(e.target.value)}
+                  className="text-sm"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={leadsStatus}
+                  onChange={(e) => setLeadsStatus(e.target.value)}
+                  className="rounded-lg border border-input bg-background px-3 py-1.5 text-xs font-medium"
+                >
+                  <option value="all">Todos os Status</option>
+                  <option value="new">Novos</option>
+                  <option value="converted_to_crm">Convertidos no CRM</option>
+                </select>
+
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleQualifyLeads}
+                  disabled={qualifyingLeads || leads.length === 0}
+                  className="text-xs"
+                >
+                  {qualifyingLeads ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5 mr-1.5 text-primary" />
+                  )}
+                  {Object.values(selectedLeads).filter(Boolean).length > 0
+                    ? `Qualificar Selecionados (${Object.values(selectedLeads).filter(Boolean).length})`
+                    : 'Qualificar com IA'}
+                </Button>
+
+                {cadencesList.length > 0 && (
+                  <div className="flex items-center gap-1 border rounded-lg p-0.5 bg-muted/30">
+                    <select
+                      value={selectedCadenceId}
+                      onChange={(e) => setSelectedCadenceId(e.target.value)}
+                      className="bg-transparent text-xs px-2 py-1 focus:outline-none max-w-[140px]"
+                    >
+                      {cadencesList.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={handleEnrollInCadence}
+                      disabled={enrollingInCadence || Object.values(selectedLeads).filter(Boolean).length === 0}
+                      className="text-xs h-7 px-2.5"
+                    >
+                      {enrollingInCadence ? (
+                        <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                      ) : (
+                        <FastForward className="h-3 w-3 mr-1 text-primary" />
+                      )}
+                      Matricular
+                    </Button>
+                  </div>
+                )}
+
+                <Button
+                  size="sm"
+                  onClick={handleConvertToCrm}
+                  disabled={convertingLeads || Object.values(selectedLeads).filter(Boolean).length === 0}
+                  className="bg-primary text-primary-foreground text-xs"
+                >
+                  {convertingLeads ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                  ) : (
+                    <Send className="h-3.5 w-3.5 mr-1.5" />
+                  )}
+                  Converter Selecionados ({Object.values(selectedLeads).filter(Boolean).length})
+                </Button>
+              </div>
+            </div>
+
+            {leadsLoading ? (
+              <div className="p-12 flex justify-center">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              </div>
+            ) : leads.length === 0 ? (
+              <div className="p-12 text-center text-muted-foreground text-sm">
+                Nenhum lead encontrado. Use a aba "Google Maps" ou "Importar Planilha" para adicionar contatos.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-border/50 text-muted-foreground uppercase text-[10px] tracking-wider">
+                    <tr>
+                      <th className="py-2.5 px-3 w-8">
+                        <input
+                          type="checkbox"
+                          checked={leads.length > 0 && leads.every((l) => selectedLeads[l.id])}
+                          onChange={(e) => {
+                            const all: Record<string, boolean> = {};
+                            if (e.target.checked) leads.forEach((l) => (all[l.id] = true));
+                            setSelectedLeads(all);
+                          }}
+                          className="rounded border-border text-primary focus:ring-primary"
+                        />
+                      </th>
+                      <th className="py-2.5 px-3">Empresa / Contato</th>
+                      <th className="py-2.5 px-3">Telefone</th>
+                      <th className="py-2.5 px-3">Cidade / UF</th>
+                      <th className="py-2.5 px-3">Origem</th>
+                      <th className="py-2.5 px-3">Score ICP</th>
+                      <th className="py-2.5 px-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/40">
+                    {leads.map((lead) => (
+                      <tr key={lead.id} className="hover:bg-muted/30 transition-all">
+                        <td className="py-3 px-3">
+                          <input
+                            type="checkbox"
+                            checked={!!selectedLeads[lead.id]}
+                            onChange={(e) =>
+                              setSelectedLeads((prev) => ({ ...prev, [lead.id]: e.target.checked }))
+                            }
+                            className="rounded border-border text-primary focus:ring-primary"
+                          />
+                        </td>
+                        <td className="py-3 px-3">
+                          <div className="font-semibold text-foreground text-sm">{lead.name}</div>
+                          {lead.cnpj && <div className="text-[11px] font-mono text-muted-foreground">{lead.cnpj}</div>}
+                        </td>
+                        <td className="py-3 px-3">
+                          {lead.phone ? (
+                            <span className="inline-flex items-center gap-1 font-mono text-foreground">
+                              <Phone className="h-3 w-3 text-emerald-500" /> {lead.phone}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">-</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-3">
+                          {lead.city ? `${lead.city} - ${lead.state || ''}` : '-'}
+                        </td>
+                        <td className="py-3 px-3">
+                          <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-muted text-muted-foreground uppercase">
+                            {lead.source}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3">
+                          {lead.score !== null && lead.score !== undefined ? (
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold ${
+                                lead.score_tier === 'A'
+                                  ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20'
+                                  : lead.score_tier === 'B'
+                                  ? 'bg-amber-500/10 text-amber-600 border border-amber-500/20'
+                                  : 'bg-rose-500/10 text-rose-600 border border-rose-500/20'
+                              }`}
+                            >
+                              Tier {lead.score_tier || 'C'} ({lead.score} pts)
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground text-[11px] italic">Pendente</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-3">
+                          {lead.status === 'converted_to_crm' ? (
+                            <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
+                              ✓ No CRM
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-amber-500/10 text-amber-600 border border-amber-500/20">
+                              Novo
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </TabsContent>
+
+        {/* ============================================================ */}
+        {/* TAB 4: IMPORT XLSX / CSV SPREADSHEET                         */}
+        {/* ============================================================ */}
+        <TabsContent value="import" className="space-y-6 mt-6">
+          <div className="p-8 rounded-2xl border border-dashed border-border/80 bg-card text-center space-y-4">
+            <div className="mx-auto size-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+              <FileSpreadsheet className="h-6 w-6" />
+            </div>
+
+            <div>
+              <h3 className="text-base font-bold text-foreground">
+                Importe suas planilhas de Leads (Excel ou CSV)
+              </h3>
+              <p className="text-xs text-muted-foreground max-w-md mx-auto mt-1">
+                Suporta arquivos <strong>.xlsx, .xls e .csv</strong>. Mapeia automaticamente colunas de Nome, Empresa, Telefone, WhatsApp, E-mail, CNPJ e Cidade.
+              </p>
+            </div>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={handleFileUpload}
+              className="hidden"
+            />
+
+            <Button
+              onClick={() => fileInputRef.current?.click()}
+              disabled={importingFile}
+              className="bg-primary text-primary-foreground text-sm"
+            >
+              {importingFile ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" /> Processando Planilha...
+                </>
+              ) : (
+                <>
+                  <Upload className="h-4 w-4 mr-2" /> Selecionar Arquivo do Computador
+                </>
+              )}
+            </Button>
+          </div>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

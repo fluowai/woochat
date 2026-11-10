@@ -6,6 +6,7 @@ import { reopenClosedConversation } from '@/lib/conversations/reopen';
 import { transcribeAudio } from '@/lib/voice/voicebox-client';
 import { syncMediaToMinio } from '@/lib/storage/minio-media-sync';
 import { fetchWhatsAppProfilePic } from '@/lib/whatsapp/avatar';
+import { handleIncomingLeadReply } from '@/lib/cadences/stop-on-reply';
 
 // Lazy-initialized admin client
 let _adminClient: any = null;
@@ -119,7 +120,18 @@ async function processAkgWebhook(payload: any) {
       .eq('account_id', accountId)
       .limit(1)
       .maybeSingle();
-    configOwnerUserId = prof?.user_id || '629b94f7-5e2b-470f-b995-ad5f293af073';
+    configOwnerUserId = prof?.user_id || '';
+
+    if (!configOwnerUserId) {
+      const { data: member } = await db
+        .from('account_members')
+        .select('user_id')
+        .eq('account_id', accountId)
+        .order('role', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      configOwnerUserId = member?.user_id || '';
+    }
   }
 
   if (!accountId) {
@@ -264,7 +276,7 @@ async function processAkgWebhook(payload: any) {
       .limit(1)
       .maybeSingle();
 
-    const sessionKey = payload.sessionId || payload.session || payload.data?.sessionId || 'session_629b94f7';
+    const sessionKey = payload.sessionId || payload.session || payload.data?.sessionId || 'default';
 
     if (existingContact) {
       contactId = existingContact.id;
@@ -310,7 +322,7 @@ async function processAkgWebhook(payload: any) {
         .from('contacts')
         .insert({
           account_id: accountId,
-          user_id: configOwnerUserId || '629b94f7-5e2b-470f-b995-ad5f293af073',
+          user_id: configOwnerUserId || null,
           phone,
           name: contactName,
           avatar_url: avatarUrl,
@@ -345,7 +357,7 @@ async function processAkgWebhook(payload: any) {
         .from('conversations')
         .insert({
           account_id: accountId,
-          user_id: configOwnerUserId || '629b94f7-5e2b-470f-b995-ad5f293af073',
+          user_id: configOwnerUserId || null,
           contact_id: contactId,
           status: 'open',
           unread_count: fromMe ? 0 : 1,
@@ -365,19 +377,22 @@ async function processAkgWebhook(payload: any) {
     // 3. Insert message
     const { data: insertedMsg, error: msgError } = await db
       .from('messages')
-      .insert({
-        conversation_id: conversationId,
-        message_id: messageId,
-        sender_type: fromMe ? 'agent' : 'customer',
-        content_type: mediaType,
-        content_text: contentText || (mediaType !== 'text' ? `[${mediaType}]` : ''),
-        media_url: mediaUrl,
-        status: 'delivered',
-        created_at: new Date().toISOString(),
-        ai_generated: false,
-      })
+      .upsert(
+        {
+          conversation_id: conversationId,
+          message_id: messageId,
+          sender_type: fromMe ? 'agent' : 'customer',
+          content_type: mediaType,
+          content_text: contentText || (mediaType !== 'text' ? `[${mediaType}]` : ''),
+          media_url: mediaUrl,
+          status: 'delivered',
+          created_at: new Date().toISOString(),
+          ai_generated: false,
+        },
+        { onConflict: 'conversation_id,message_id' }
+      )
       .select('id')
-      .single();
+      .maybeSingle();
 
     if (msgError) {
       console.error('[wa-akg webhook] Failed to insert message:', msgError);
@@ -458,6 +473,15 @@ async function processAkgWebhook(payload: any) {
         });
       } catch (bcErr) {
         // best-effort
+      }
+
+      // 4.9 Stop any active outbound cadences on reply
+      if (!fromMe && !isGroup && accountId && phone) {
+        await handleIncomingLeadReply({
+          accountId,
+          phone,
+          replyContent: contentText,
+        }).catch((err) => console.warn('[wa-akg webhook] Stop-on-reply error:', err));
       }
 
       // 5. Trigger Hermes AI Auto-Reply if inbound (only when text or transcribed audio present)

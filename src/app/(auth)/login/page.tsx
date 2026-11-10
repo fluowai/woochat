@@ -94,14 +94,21 @@ function LoginPageInner() {
       {/* LEFT COLUMN: Hero / Features / Value Proposition */}
       <div className="relative lg:col-span-7 xl:col-span-7 p-6 sm:p-10 lg:p-14 xl:p-16 flex flex-col justify-between z-10">
         {/* Brand Header */}
-        <div>
-          <Link href="/" className="inline-flex items-center hover:opacity-90 transition-opacity">
-            <WooChatLogo
-              variant="horizontal"
-              size="xl"
-              showTagline={true}
-              className="origin-left scale-110 sm:scale-125 lg:scale-150"
-            />
+        <div className="pt-2">
+          <Link
+            href="/"
+            className="group inline-flex items-center transition-transform hover:scale-[1.02]"
+          >
+            <div className="relative">
+              {/* Subtle ambient warm glow on hover */}
+              <div className="absolute -inset-3 rounded-2xl bg-gradient-to-r from-[#FF7A00]/20 to-transparent blur-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
+              <WooChatLogo
+                variant="horizontal"
+                size="2xl"
+                showTagline={true}
+                className="relative"
+              />
+            </div>
           </Link>
         </div>
 
@@ -226,14 +233,18 @@ function LoginPageInner() {
       {/* RIGHT COLUMN: Floating Login Card */}
       <div className="relative lg:col-span-5 xl:col-span-5 flex items-center justify-center p-4 sm:p-8 lg:p-10 z-10">
         <div className="w-full max-w-md rounded-2xl border border-border/70 bg-card p-6 sm:p-9 shadow-2xl transition-all">
-          {/* Card Top Logo */}
-          <div className="flex justify-center mb-5">
-            <WooChatLogo
-              variant="horizontal"
-              size="lg"
-              showTagline={true}
-              className="scale-110 sm:scale-125"
-            />
+          {/* Card Top Logo - Destacado e Conectado com a Identidade */}
+          <div className="flex flex-col items-center justify-center mb-6">
+            <div className="relative inline-flex items-center justify-center px-6 py-3.5 rounded-2xl bg-gradient-to-b from-[#FF7A00]/10 via-[#FF7A00]/5 to-transparent border border-[#FF7A00]/25 shadow-md shadow-[#FF7A00]/10 backdrop-blur-xs transition-all hover:border-[#FF7A00]/40 hover:shadow-lg hover:shadow-[#FF7A00]/15">
+              {/* Ambient radial glow behind the badge */}
+              <div className="absolute -inset-1 rounded-2xl bg-gradient-to-r from-[#FF7A00]/20 via-[#FFA85C]/15 to-amber-500/10 blur-sm -z-10" />
+              <WooChatLogo
+                variant="horizontal"
+                size="xl"
+                showTagline={true}
+                className="scale-110 sm:scale-115 py-0.5"
+              />
+            </div>
           </div>
 
           {/* Heading */}

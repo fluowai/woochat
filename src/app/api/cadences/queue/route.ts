@@ -1,0 +1,205 @@
+import { NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import {
+  isWithinBusinessHours,
+  calculateNextStepTime,
+  interpolateVariables,
+  personalizeMessageWithAi,
+  CadenceStep,
+  LeadContext,
+} from '@/lib/cadences/engine';
+import { getCurrentAccount } from '@/lib/auth/account';
+import { sendCommercialEmail } from '@/lib/email/smtp-client';
+
+function getSupabaseAdmin() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error('Supabase admin credentials missing.');
+  return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+}
+
+export async function POST(request: Request) {
+  try {
+    const authHeader = request.headers.get('authorization') || '';
+    const cronSecretHeader = request.headers.get('x-cron-secret') || '';
+    const isCron =
+      process.env.AUTOMATION_CRON_SECRET &&
+      (cronSecretHeader === process.env.AUTOMATION_CRON_SECRET ||
+        authHeader === `Bearer ${process.env.AUTOMATION_CRON_SECRET}`);
+
+    let accountId: string | null = null;
+    if (!isCron) {
+      const ctx = await getCurrentAccount();
+      accountId = ctx.accountId;
+    }
+
+    const supabase = getSupabaseAdmin();
+
+    // 1. Fetch pending enrollments due
+    let query = supabase
+      .from('cadence_enrollments')
+      .select('*, cadences(*, cadence_steps(*)), prospecting_leads(*, companies(*))')
+      .eq('status', 'active')
+      .lte('next_step_at', new Date().toISOString())
+      .limit(20);
+
+    if (accountId) {
+      query = query.eq('account_id', accountId);
+    }
+
+    const { data: enrollments, error: enrollErr } = await query;
+    if (enrollErr) {
+      return NextResponse.json({ error: enrollErr.message }, { status: 400 });
+    }
+
+    if (!enrollments || enrollments.length === 0) {
+      return NextResponse.json({ processed: 0, message: 'Nenhuma etapa de cadência pendente no momento.' });
+    }
+
+    let processedCount = 0;
+    const now = new Date();
+
+    for (const enr of enrollments) {
+      const cadence = enr.cadences as any;
+      if (!cadence || !cadence.is_active) continue;
+
+      // Check business hours
+      if (!isWithinBusinessHours(now, cadence.settings)) {
+        continue;
+      }
+
+      // Check daily limit for this account
+      const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+      const { count: dailyCount } = await supabase
+        .from('cadence_logs')
+        .select('*', { count: 'exact', head: true })
+        .eq('account_id', enr.account_id)
+        .gte('sent_at', startOfDay)
+        .in('status', ['sent', 'delivered']);
+
+      const dailyLimit = cadence.settings?.daily_limit || 50;
+      if ((dailyCount || 0) >= dailyLimit) {
+        continue; // Skip, account reached daily quota
+      }
+
+      // Find current step
+      const steps: CadenceStep[] = (cadence.cadence_steps || []).sort(
+        (a: CadenceStep, b: CadenceStep) => a.step_order - b.step_order
+      );
+
+      const currentStep = steps.find((s) => s.step_order === enr.current_step_order);
+      if (!currentStep) {
+        // No current step found -> complete enrollment
+        await supabase
+          .from('cadence_enrollments')
+          .update({ status: 'completed', updated_at: now.toISOString() })
+          .eq('id', enr.id);
+        continue;
+      }
+
+      // Prepare lead context
+      const lead = enr.prospecting_leads;
+      const company = lead?.companies;
+      const leadCtx: LeadContext = {
+        id: lead?.id || enr.lead_id,
+        name: lead?.name || 'Cliente',
+        tradeName: lead?.trade_name || company?.razao_social,
+        companyName: company?.razao_social || lead?.trade_name,
+        cnpj: lead?.cnpj,
+        phone: lead?.phone,
+        email: lead?.email,
+        city: lead?.city,
+        state: lead?.state,
+      };
+
+      // Render message
+      let renderedBody = interpolateVariables(currentStep.template_body, leadCtx);
+      if (currentStep.ai_personalize) {
+        renderedBody = await personalizeMessageWithAi(
+          enr.account_id,
+          currentStep.template_body,
+          leadCtx,
+          currentStep.ai_prompt
+        );
+      }
+
+      let dispatchStatus: 'sent' | 'failed' | 'skipped' = 'sent';
+      let errorMsg: string | undefined;
+
+      if (currentStep.channel === 'email') {
+        if (!leadCtx.email) {
+          dispatchStatus = 'skipped';
+          errorMsg = 'Lead sem endereço de e-mail cadastrado';
+        } else {
+          const subject = interpolateVariables(
+            currentStep.template_subject || 'Contato comercial — {{company}}',
+            leadCtx
+          );
+          const emailRes = await sendCommercialEmail({
+            accountId: enr.account_id,
+            to: leadCtx.email,
+            subject,
+            text: renderedBody,
+            leadId: leadCtx.id,
+            cadenceId: cadence.id,
+            enrollmentId: enr.id,
+          });
+          if (!emailRes.success) {
+            dispatchStatus = emailRes.skipped ? 'skipped' : 'failed';
+            errorMsg = emailRes.skipReason || emailRes.error;
+          }
+        }
+      }
+
+      // Log dispatch
+      await supabase.from('cadence_logs').insert({
+        account_id: enr.account_id,
+        enrollment_id: enr.id,
+        cadence_id: cadence.id,
+        step_id: currentStep.id,
+        channel: currentStep.channel,
+        status: dispatchStatus,
+        message_rendered: renderedBody,
+        error_message: errorMsg || null,
+        sent_at: now.toISOString(),
+      });
+
+      // Find next step
+      const nextStepIndex = steps.findIndex((s) => s.step_order === currentStep.step_order) + 1;
+      const nextStep = steps[nextStepIndex];
+
+      if (nextStep) {
+        const nextTime = calculateNextStepTime(now, nextStep.delay_days, nextStep.delay_hours, cadence.settings);
+        await supabase
+          .from('cadence_enrollments')
+          .update({
+            current_step_order: nextStep.step_order,
+            next_step_at: nextTime.toISOString(),
+            last_contacted_at: now.toISOString(),
+            updated_at: now.toISOString(),
+          })
+          .eq('id', enr.id);
+      } else {
+        // Completed all steps
+        await supabase
+          .from('cadence_enrollments')
+          .update({
+            status: 'completed',
+            last_contacted_at: now.toISOString(),
+            updated_at: now.toISOString(),
+          })
+          .eq('id', enr.id);
+      }
+
+      processedCount++;
+    }
+
+    return NextResponse.json({
+      success: true,
+      processed: processedCount,
+      evaluated: enrollments.length,
+    });
+  } catch (err: any) {
+    return NextResponse.json({ error: err.message }, { status: 500 });
+  }
+}

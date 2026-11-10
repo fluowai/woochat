@@ -11,7 +11,6 @@
 
 import { metaProvider } from '@/lib/whatsapp/providers/meta-provider';
 import { whatsmeowProvider } from '@/lib/whatsapp/providers/whatsmeow-provider';
-import { waAkgProvider } from '@/lib/whatsapp/providers/wa-akg-provider';
 import {
   type ProviderCapabilities,
   type ProviderId,

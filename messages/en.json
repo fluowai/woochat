@@ -63,7 +63,9 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Profile",
     "menuSettings": "Settings",
-    "menuSignOut": "Sign out"
+    "menuSignOut": "Sign out",
+    "prospecting": "B2B Prospecting",
+    "cadences": "Cadences"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -2177,7 +2179,7 @@
       "headerValueStored": "stored value — type a new one to replace it"
     }
   },
-"SignupPage": {
+  "SignupPage": {
     "passwordsMismatch": "Passwords do not match",
     "passwordTooShort": "Password must be at least 6 characters",
     "checkEmailTitle": "Check your email",

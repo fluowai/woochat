@@ -4,8 +4,9 @@ import { useBrand } from "./brand-provider";
 
 export interface WooChatLogoProps {
   className?: string;
+  imageClassName?: string;
   variant?: "full" | "horizontal" | "mark";
-  size?: "sm" | "md" | "lg" | "xl";
+  size?: "sm" | "md" | "lg" | "xl" | "2xl";
   showTagline?: boolean;
 }
 
@@ -79,6 +80,7 @@ export const WootechMark = WooChatMark;
 
 export function WooChatLogo({
   className,
+  imageClassName,
   variant = "horizontal",
   size = "md",
   showTagline = true,
@@ -90,13 +92,15 @@ export function WooChatLogo({
     md: "h-9",
     lg: "h-12",
     xl: "h-16",
+    "2xl": "h-20",
   };
 
   const imgSizeMap = {
     sm: "max-h-7 max-w-[120px]",
     md: "max-h-9 max-w-[160px]",
-    lg: "max-h-12 max-w-[200px]",
-    xl: "max-h-16 max-w-[260px]",
+    lg: "max-h-12 max-w-[220px]",
+    xl: "max-h-16 max-w-[280px]",
+    "2xl": "max-h-20 max-w-[360px]",
   };
 
   const textMap = {
@@ -104,6 +108,7 @@ export function WooChatLogo({
     md: "text-xl",
     lg: "text-2xl",
     xl: "text-4xl",
+    "2xl": "text-5xl",
   };
 
   // Use the configured white-label asset first. WooChat keeps its supplied
@@ -120,7 +125,7 @@ export function WooChatLogo({
         <img
           src={imageLogoUrl}
           alt={brand.brandName}
-          className={cn("object-contain", imgSizeMap[size])}
+          className={cn("object-contain w-auto", imgSizeMap[size], imageClassName)}
         />
       </div>
     );

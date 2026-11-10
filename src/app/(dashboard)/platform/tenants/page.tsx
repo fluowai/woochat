@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { createClient } from "@/lib/supabase/client";
-import { ShieldAlert, Clock, ArrowLeft, Building, Building2, Users, Search, RefreshCw, Smartphone } from "lucide-react";
+import { ShieldAlert, Clock, ArrowLeft, Building, Building2, Users, Search, RefreshCw, Smartphone, KeyRound } from "lucide-react";
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -22,11 +22,23 @@ interface TenantItem {
 }
 
 export default function PlatformTenantsPage() {
-  const { isMegaAdmin, loading: authLoading } = useAuth();
+  const { isMegaAdmin, loading: authLoading, enterTenant } = useAuth();
   const supabase = createClient();
   const [loading, setLoading] = useState(true);
   const [tenants, setTenants] = useState<TenantItem[]>([]);
   const [search, setSearch] = useState("");
+  const [enteringId, setEnteringId] = useState<string | null>(null);
+
+  const handleEnterTenant = async (id: string, name: string) => {
+    try {
+      setEnteringId(id);
+      await enterTenant(id, name);
+    } catch (err) {
+      console.error("[PlatformTenantsPage] enterTenant error:", err);
+    } finally {
+      setEnteringId(null);
+    }
+  };
 
   const loadTenants = async () => {
     setLoading(true);
@@ -175,15 +187,31 @@ export default function PlatformTenantsPage() {
                       <span>Criada em: {t.createdAt}</span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-4 text-xs text-muted-foreground shrink-0">
-                    <span className="flex items-center gap-1">
-                      <Smartphone className="h-3.5 w-3.5 text-primary" />
-                      {t.channelsCount} canal
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Users className="h-3.5 w-3.5 text-blue-500" />
-                      {t.usersCount} usuário
-                    </span>
+                  <div className="flex items-center gap-4 shrink-0">
+                    <div className="hidden sm:flex items-center gap-4 text-xs text-muted-foreground">
+                      <span className="flex items-center gap-1">
+                        <Smartphone className="h-3.5 w-3.5 text-primary" />
+                        {t.channelsCount} canal
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <Users className="h-3.5 w-3.5 text-blue-500" />
+                        {t.usersCount} usuário
+                      </span>
+                    </div>
+                    <Button
+                      size="sm"
+                      onClick={() => handleEnterTenant(t.id, t.name)}
+                      disabled={enteringId === t.id}
+                      className="h-8 gap-1.5 bg-amber-500 hover:bg-amber-600 text-white font-medium text-xs px-3 shadow-xs cursor-pointer"
+                      title={`Entrar na conta de ${t.name} (Chave de Acesso Administrativo)`}
+                    >
+                      {enteringId === t.id ? (
+                        <Clock className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <KeyRound className="h-3.5 w-3.5" />
+                      )}
+                      <span>Acessar</span>
+                    </Button>
                   </div>
                 </div>
               ))}

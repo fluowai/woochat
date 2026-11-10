@@ -39,8 +39,9 @@ yarn-error.log*
 # vercel
 .vercel
 
-# Local orchestration state and browser test artifacts
+# Local orchestration state, scratch scripts, and browser test artifacts
 .omx/
+scratch/
 login-cookie-test.txt
 
 # typescript

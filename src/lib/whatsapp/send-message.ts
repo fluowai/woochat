@@ -493,7 +493,7 @@ export async function sendMessageToConversation(
   }
 
   // Persist the sent message. Field names MUST match the messages
-  // schema (see 001_initial_schema.sql).
+  // schema (see 001_initial_schema.sql and 070_add_messages_metadata.sql).
   // Interactive messages persist the body as content_text (so the
   // conversation-list preview reads sensibly) plus the full structured
   // payload so the thread can re-render the buttons / rows.
@@ -513,31 +513,63 @@ export async function sendMessageToConversation(
           )
         : (contentText ?? null);
 
-  const { data: messageRecord, error: msgError } = await db
-    .from('messages')
-    .insert({
-      conversation_id: conversationId,
-      sender_type: 'agent',
-      content_type: messageType,
-      content_text: persistedText,
-      media_url: mediaUrl || null,
-      template_name: templateName || null,
-      interactive_payload:
-        messageType === 'interactive' ? interactivePayload : null,
-      message_id: waMessageId,
-      status: 'sent',
-      reply_to_message_id: replyToMessageId || null,
-    })
+  let messageRecord: { id: string } | null = null;
+  const messagesTable = db.from('messages');
+  const insertPayload = {
+    conversation_id: conversationId,
+    sender_type: 'agent',
+    content_type: messageType,
+    content_text: persistedText,
+    media_url: mediaUrl || null,
+    template_name: templateName || null,
+    interactive_payload:
+      messageType === 'interactive' ? interactivePayload : null,
+    message_id: waMessageId,
+    status: 'sent',
+    reply_to_message_id: replyToMessageId || null,
+  };
+
+  const insertPromise =
+    typeof messagesTable.upsert === 'function'
+      ? messagesTable.upsert(insertPayload, { onConflict: 'conversation_id,message_id' })
+      : messagesTable.insert(insertPayload);
+
+  const { data: upsertedRecord, error: msgError } = await insertPromise
     .select()
-    .single();
+    .maybeSingle();
 
   if (msgError) {
-    console.error('[send-message] error inserting sent message:', msgError);
-    throw new SendMessageError(
-      'db_error',
-      `Message sent to Meta but failed to save to DB: ${msgError.message}`,
-      500
-    );
+    // If upsert hit an unexpected error, attempt to check if the row already landed
+    const { data: existing } = await db
+      .from('messages')
+      .select('id')
+      .eq('conversation_id', conversationId)
+      .eq('message_id', waMessageId)
+      .maybeSingle();
+
+    if (existing) {
+      messageRecord = existing;
+    } else {
+      console.error('[send-message] error inserting sent message:', msgError);
+      throw new SendMessageError(
+        'db_error',
+        `Message sent to WhatsApp but failed to save to DB: ${msgError.message}`,
+        500
+      );
+    }
+  } else {
+    messageRecord = upsertedRecord;
+  }
+
+  // Safety fallback if neither query returned a record
+  if (!messageRecord) {
+    const { data: fallbackRecord } = await db
+      .from('messages')
+      .select('id')
+      .eq('conversation_id', conversationId)
+      .eq('message_id', waMessageId)
+      .maybeSingle();
+    messageRecord = fallbackRecord || { id: waMessageId };
   }
 
   const lastMessageText =

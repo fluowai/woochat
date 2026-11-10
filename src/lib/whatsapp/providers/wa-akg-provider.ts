@@ -71,10 +71,6 @@ function resolveSessionId(args: { phoneNumberId?: string; accessToken?: string }
   if (args.phoneNumberId?.startsWith('session_')) {
     return args.phoneNumberId;
   }
-  const digits = (args.phoneNumberId || '').replace(/\D/g, '');
-  if (digits === '554888003260') {
-    return 'session_629b94f7';
-  }
   return args.phoneNumberId || 'default';
 }
 
