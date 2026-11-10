@@ -36,33 +36,45 @@ const ROLE_CHIP: Record<
   AccountRole,
   { icon: typeof Crown; labelKey: string; className: string }
 > = {
+  mega_admin: {
+    icon: Shield,
+    labelKey: "roleMegaAdmin",
+    className: "border-purple-500/40 bg-purple-500/10 text-purple-700 dark:text-purple-300",
+  },
+  reseller_admin: {
+    icon: Crown,
+    labelKey: "roleResellerAdmin",
+    className: "border-blue-500/40 bg-blue-500/10 text-blue-700 dark:text-blue-300",
+  },
+  company_admin: {
+    icon: Shield,
+    labelKey: "roleCompanyAdmin",
+    className: "border-primary/40 bg-primary/10 text-primary",
+  },
   owner: {
     icon: Crown,
     labelKey: "roleOwner",
-    // Amber: scarce, immutable, "the boss" — gets visual emphasis.
-    className:
-      "border-amber-500/40 bg-amber-500/10 text-amber-300",
+    className: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300",
   },
   admin: {
     icon: Shield,
     labelKey: "roleAdmin",
-    // Primary-tinted: significant but not as scarce as owner.
-    className:
-      "border-primary/40 bg-primary/10 text-primary",
+    className: "border-primary/40 bg-primary/10 text-primary",
+  },
+  supervisor: {
+    icon: UserCog,
+    labelKey: "roleSupervisor",
+    className: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
   },
   agent: {
     icon: UserCog,
     labelKey: "roleAgent",
-    // Neutral slate: the operational default.
-    className:
-      "border-border bg-muted text-foreground",
+    className: "border-border bg-muted text-foreground",
   },
   viewer: {
     icon: User,
     labelKey: "roleViewer",
-    // Muted slate: read-only role; visually quieter than agent.
-    className:
-      "border-border bg-card text-muted-foreground",
+    className: "border-border bg-card text-muted-foreground",
   },
 };
 import {

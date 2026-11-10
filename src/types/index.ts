@@ -57,8 +57,155 @@ export interface Account {
   name: string;
   /** auth.users.id of the immutable owner. */
   owner_user_id: string;
+  reseller_id?: string | null;
+  account_type?: "saas_master" | "reseller" | "company";
+  status?: "active" | "suspended" | "grace_period";
+  plan_id?: string;
+  max_agents?: number;
+  max_channels?: number;
+  monthly_ai_token_budget?: number;
+  monthly_voice_minutes_budget?: number;
   created_at: string;
   updated_at: string;
+}
+
+// ============================================================
+// Wootech CRM Enterprise Extensions (060_wootech_roles_and_resellers.sql)
+// ============================================================
+
+export interface Reseller {
+  id: string;
+  name: string;
+  slug: string;
+  domain?: string | null;
+  logo_url?: string | null;
+  favicon_url?: string | null;
+  primary_color: string;
+  status: "active" | "suspended" | "trial";
+  max_companies: number;
+  max_agents: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Department {
+  id: string;
+  account_id: string;
+  name: string;
+  description?: string | null;
+  routing_strategy: "round_robin" | "least_active" | "manual" | "broadcast";
+  sla_minutes: number;
+  business_hours?: Record<string, unknown>;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DepartmentMember {
+  id: string;
+  department_id: string;
+  user_id: string;
+  is_active: boolean;
+  priority: number;
+  created_at: string;
+}
+
+export interface TelephonyExtension {
+  id: string;
+  account_id: string;
+  user_id?: string | null;
+  extension_number: string;
+  sip_username: string;
+  sip_password?: string | null;
+  sip_domain: string;
+  caller_id?: string | null;
+  webrtc_enabled: boolean;
+  status: "offline" | "available" | "busy" | "paused";
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CallSession {
+  id: string;
+  account_id: string;
+  user_id?: string | null;
+  contact_id?: string | null;
+  department_id?: string | null;
+  caller_number: string;
+  callee_number: string;
+  direction: "inbound" | "outbound";
+  provider: "sip" | "wacalls" | "meta";
+  status:
+    | "initiated"
+    | "ringing"
+    | "answered"
+    | "held"
+    | "transferring"
+    | "ended"
+    | "failed"
+    | "busy"
+    | "no_answer";
+  started_at: string;
+  answered_at?: string | null;
+  ended_at?: string | null;
+  duration_seconds: number;
+  recording_url?: string | null;
+  transcription?: string | null;
+  outcome?: string | null;
+  notes?: string | null;
+  created_at: string;
+}
+
+export interface DialerCampaign {
+  id: string;
+  account_id: string;
+  department_id?: string | null;
+  name: string;
+  status: "draft" | "running" | "paused" | "completed" | "canceled";
+  dialer_mode: "manual" | "click_to_call" | "progressive";
+  script_content?: string | null;
+  max_attempts: number;
+  retry_interval_minutes: number;
+  total_leads: number;
+  completed_leads: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DialerLead {
+  id: string;
+  campaign_id: string;
+  contact_id?: string | null;
+  phone: string;
+  name?: string | null;
+  custom_data?: Record<string, unknown>;
+  status:
+    | "pending"
+    | "calling"
+    | "completed"
+    | "busy"
+    | "no_answer"
+    | "opt_out"
+    | "failed";
+  attempts_count: number;
+  assigned_user_id?: string | null;
+  last_call_at?: string | null;
+  next_attempt_at?: string | null;
+  result_outcome?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AuditEvent {
+  id: string;
+  account_id?: string | null;
+  user_id?: string | null;
+  action: string;
+  entity_type: string;
+  entity_id?: string | null;
+  payload?: Record<string, unknown>;
+  ip_address?: string | null;
+  created_at: string;
 }
 
 /**
@@ -660,6 +807,145 @@ export interface Automation {
   updated_at: string;
 }
 
+// ============================================================
+// Wootech CRM Enterprise Extensions (060_wootech_roles_and_resellers.sql)
+// ============================================================
+
+export interface Reseller {
+  id: string;
+  name: string;
+  slug: string;
+  domain?: string | null;
+  logo_url?: string | null;
+  favicon_url?: string | null;
+  primary_color: string;
+  status: "active" | "suspended" | "trial";
+  max_companies: number;
+  max_agents: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Department {
+  id: string;
+  account_id: string;
+  name: string;
+  description?: string | null;
+  routing_strategy: "round_robin" | "least_active" | "manual" | "broadcast";
+  sla_minutes: number;
+  business_hours?: Record<string, unknown>;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DepartmentMember {
+  id: string;
+  department_id: string;
+  user_id: string;
+  is_active: boolean;
+  priority: number;
+  created_at: string;
+}
+
+export interface TelephonyExtension {
+  id: string;
+  account_id: string;
+  user_id?: string | null;
+  extension_number: string;
+  sip_username: string;
+  sip_password?: string | null;
+  sip_domain: string;
+  caller_id?: string | null;
+  webrtc_enabled: boolean;
+  status: "offline" | "available" | "busy" | "paused";
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CallSession {
+  id: string;
+  account_id: string;
+  user_id?: string | null;
+  contact_id?: string | null;
+  department_id?: string | null;
+  caller_number: string;
+  callee_number: string;
+  direction: "inbound" | "outbound";
+  provider: "sip" | "wacalls" | "meta";
+  status:
+    | "initiated"
+    | "ringing"
+    | "answered"
+    | "held"
+    | "transferring"
+    | "ended"
+    | "failed"
+    | "busy"
+    | "no_answer";
+  started_at: string;
+  answered_at?: string | null;
+  ended_at?: string | null;
+  duration_seconds: number;
+  recording_url?: string | null;
+  transcription?: string | null;
+  outcome?: string | null;
+  notes?: string | null;
+  created_at: string;
+}
+
+export interface DialerCampaign {
+  id: string;
+  account_id: string;
+  department_id?: string | null;
+  name: string;
+  status: "draft" | "running" | "paused" | "completed" | "canceled";
+  dialer_mode: "manual" | "click_to_call" | "progressive";
+  script_content?: string | null;
+  max_attempts: number;
+  retry_interval_minutes: number;
+  total_leads: number;
+  completed_leads: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DialerLead {
+  id: string;
+  campaign_id: string;
+  contact_id?: string | null;
+  phone: string;
+  name?: string | null;
+  custom_data?: Record<string, unknown>;
+  status:
+    | "pending"
+    | "calling"
+    | "completed"
+    | "busy"
+    | "no_answer"
+    | "opt_out"
+    | "failed";
+  attempts_count: number;
+  assigned_user_id?: string | null;
+  last_call_at?: string | null;
+  next_attempt_at?: string | null;
+  result_outcome?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AuditEvent {
+  id: string;
+  account_id?: string | null;
+  user_id?: string | null;
+  action: string;
+  entity_type: string;
+  entity_id?: string | null;
+  payload?: Record<string, unknown>;
+  ip_address?: string | null;
+  created_at: string;
+}
+
 export interface AutomationStep {
   id: string;
   automation_id: string;
@@ -711,4 +997,143 @@ export interface QuickReply {
   interactive_payload?: InteractiveMessagePayload | null;
   created_at: string;
   updated_at: string;
+}
+
+// ============================================================
+// Wootech CRM Enterprise Extensions (060_wootech_roles_and_resellers.sql)
+// ============================================================
+
+export interface Reseller {
+  id: string;
+  name: string;
+  slug: string;
+  domain?: string | null;
+  logo_url?: string | null;
+  favicon_url?: string | null;
+  primary_color: string;
+  status: "active" | "suspended" | "trial";
+  max_companies: number;
+  max_agents: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Department {
+  id: string;
+  account_id: string;
+  name: string;
+  description?: string | null;
+  routing_strategy: "round_robin" | "least_active" | "manual" | "broadcast";
+  sla_minutes: number;
+  business_hours?: Record<string, unknown>;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DepartmentMember {
+  id: string;
+  department_id: string;
+  user_id: string;
+  is_active: boolean;
+  priority: number;
+  created_at: string;
+}
+
+export interface TelephonyExtension {
+  id: string;
+  account_id: string;
+  user_id?: string | null;
+  extension_number: string;
+  sip_username: string;
+  sip_password?: string | null;
+  sip_domain: string;
+  caller_id?: string | null;
+  webrtc_enabled: boolean;
+  status: "offline" | "available" | "busy" | "paused";
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CallSession {
+  id: string;
+  account_id: string;
+  user_id?: string | null;
+  contact_id?: string | null;
+  department_id?: string | null;
+  caller_number: string;
+  callee_number: string;
+  direction: "inbound" | "outbound";
+  provider: "sip" | "wacalls" | "meta";
+  status:
+    | "initiated"
+    | "ringing"
+    | "answered"
+    | "held"
+    | "transferring"
+    | "ended"
+    | "failed"
+    | "busy"
+    | "no_answer";
+  started_at: string;
+  answered_at?: string | null;
+  ended_at?: string | null;
+  duration_seconds: number;
+  recording_url?: string | null;
+  transcription?: string | null;
+  outcome?: string | null;
+  notes?: string | null;
+  created_at: string;
+}
+
+export interface DialerCampaign {
+  id: string;
+  account_id: string;
+  department_id?: string | null;
+  name: string;
+  status: "draft" | "running" | "paused" | "completed" | "canceled";
+  dialer_mode: "manual" | "click_to_call" | "progressive";
+  script_content?: string | null;
+  max_attempts: number;
+  retry_interval_minutes: number;
+  total_leads: number;
+  completed_leads: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DialerLead {
+  id: string;
+  campaign_id: string;
+  contact_id?: string | null;
+  phone: string;
+  name?: string | null;
+  custom_data?: Record<string, unknown>;
+  status:
+    | "pending"
+    | "calling"
+    | "completed"
+    | "busy"
+    | "no_answer"
+    | "opt_out"
+    | "failed";
+  attempts_count: number;
+  assigned_user_id?: string | null;
+  last_call_at?: string | null;
+  next_attempt_at?: string | null;
+  result_outcome?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AuditEvent {
+  id: string;
+  account_id?: string | null;
+  user_id?: string | null;
+  action: string;
+  entity_type: string;
+  entity_id?: string | null;
+  payload?: Record<string, unknown>;
+  ip_address?: string | null;
+  created_at: string;
 }
