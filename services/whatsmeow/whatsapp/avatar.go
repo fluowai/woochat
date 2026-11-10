@@ -26,7 +26,7 @@ func (m *WhatsAppManager) FetchAndStoreLeadAvatar(ctx context.Context, jid types
 	ctxTimeout, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 
-	picInfo, err := m.Client.GetProfilePictureInfo(jid, &whatsmeow.GetProfilePictureParams{
+	picInfo, err := m.Client.GetProfilePictureInfo(ctxTimeout, jid, &whatsmeow.GetProfilePictureParams{
 		Preview: false,
 	})
 	if err != nil {

@@ -2,6 +2,19 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-10 — Correção do Build e Dockerfile do Serviço Whatsmeow (`ghcr.io/fluowai/whatsmeow:latest`)
+
+- **Causa raiz do erro no Portainer (`ghcr.io/fluowai/whatsmeow:latest: not found`)**:
+  - `services/whatsmeow/go.mod` apontava para uma revisão inexistente de `go.mau.fi/whatsmeow` (`v0.0.0-20241026135609-b68c34f3780e`), faltava `go.sum`, `services/whatsmeow/Dockerfile` executava `go mod tidy` antes de `COPY . .` (removendo dependências do `go.mod` antes da cópia dos arquivos `.go`), e o código Go tinha incompatibilidades de import/assinatura com o `whatsmeow` atual.
+- **Correções Realizadas**:
+  1. `services/whatsmeow/go.mod` e `services/whatsmeow/go.sum`: atualizada dependência para `go.mau.fi/whatsmeow v0.0.0-20261110152934-c88388f983b4` (Go `1.26.0`) e gerado `go.sum` via `go mod tidy`.
+  2. `services/whatsmeow/Dockerfile`: atualizada imagem base para `golang:1.26-alpine`, copiando `go.mod` e `go.sum` e executando `go mod download` antes de `COPY . .`.
+  3. `services/whatsmeow/whatsapp/events.go`: corrigido import para `go.mau.fi/whatsmeow/types/events`.
+  4. `services/whatsmeow/whatsapp/{avatar,client,media,phone,sender}.go`: atualizadas chamadas para receber `context.Context` (`sqlstore.New`, `GetFirstDevice`, `Logout`, `GetProfilePictureInfo`, `Download`, `IsOnWhatsApp`, `SendChatPresence`), `aud.GetPTT()` e removidos imports não utilizados.
+  5. `services/whatsmeow/db/db.go`: adicionado helper `formatE164` local ao pacote `db` para corrigir `undefined: FormatE164`.
+- **Validação**:
+  - `go vet ./...` e `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-w -s"` concluídos com código `0`.
+
 ## 2026-11-10 — Diagnóstico e Correção de Autenticação (`/api/auth/login`), Proteção de Rotas e Tipagem
 
 - **Diagnóstico de login (`opauloargolo@gmail.com`)**:

@@ -1,13 +1,13 @@
 # Multi-stage build for Whatsmeow Engine
-FROM golang:1.24-alpine AS builder
+FROM golang:1.26-alpine AS builder
 
 WORKDIR /build
 
 RUN apk add --no-cache git ca-certificates tzdata
 
-COPY go.mod ./
-# Download dependencies
-RUN go mod tidy && go mod download
+COPY go.mod go.sum ./
+# Download dependencies using pinned go.sum
+RUN go mod download
 
 COPY . .
 

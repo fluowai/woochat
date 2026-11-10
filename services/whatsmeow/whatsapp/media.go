@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 
-	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 )
 
@@ -17,7 +16,7 @@ func (m *WhatsAppManager) ProcessIncomingMedia(ctx context.Context, msg *waE2E.M
 
 	if img := msg.GetImageMessage(); img != nil {
 		mediaType = "image"
-		data, err := m.Client.Download(img)
+		data, err := m.Client.Download(ctx, img)
 		if err != nil {
 			return "", mediaType, fmt.Errorf("failed to download image: %w", err)
 		}
@@ -28,13 +27,13 @@ func (m *WhatsAppManager) ProcessIncomingMedia(ctx context.Context, msg *waE2E.M
 
 	if aud := msg.GetAudioMessage(); aud != nil {
 		mediaType = "audio"
-		data, err := m.Client.Download(aud)
+		data, err := m.Client.Download(ctx, aud)
 		if err != nil {
 			return "", mediaType, fmt.Errorf("failed to download audio: %w", err)
 		}
 		ext := ".ogg"
 		contentType := "audio/ogg"
-		if aud.GetPtt() {
+		if aud.GetPTT() {
 			contentType = "audio/ogg; codecs=opus"
 		}
 		filename := fmt.Sprintf("%s%s", messageId, ext)
@@ -44,7 +43,7 @@ func (m *WhatsAppManager) ProcessIncomingMedia(ctx context.Context, msg *waE2E.M
 
 	if vid := msg.GetVideoMessage(); vid != nil {
 		mediaType = "video"
-		data, err := m.Client.Download(vid)
+		data, err := m.Client.Download(ctx, vid)
 		if err != nil {
 			return "", mediaType, fmt.Errorf("failed to download video: %w", err)
 		}
@@ -55,7 +54,7 @@ func (m *WhatsAppManager) ProcessIncomingMedia(ctx context.Context, msg *waE2E.M
 
 	if doc := msg.GetDocumentMessage(); doc != nil {
 		mediaType = "document"
-		data, err := m.Client.Download(doc)
+		data, err := m.Client.Download(ctx, doc)
 		if err != nil {
 			return "", mediaType, fmt.Errorf("failed to download document: %w", err)
 		}
@@ -69,7 +68,7 @@ func (m *WhatsAppManager) ProcessIncomingMedia(ctx context.Context, msg *waE2E.M
 
 	if stk := msg.GetStickerMessage(); stk != nil {
 		mediaType = "sticker"
-		data, err := m.Client.Download(stk)
+		data, err := m.Client.Download(ctx, stk)
 		if err != nil {
 			return "", mediaType, fmt.Errorf("failed to download sticker: %w", err)
 		}

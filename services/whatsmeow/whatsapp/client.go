@@ -6,11 +6,9 @@ import (
 	"fmt"
 	"log"
 	"sync"
-	"time"
 
 	"github.com/skip2/go-qrcode"
 	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	waLog "go.mau.fi/whatsmeow/util/log"
 
@@ -36,7 +34,7 @@ type WhatsAppManager struct {
 func NewWhatsAppManager(cfg *config.Config, minioService *storage.MinioService, dbService *db.DBService) (*WhatsAppManager, error) {
 	dbLogger := waLog.Stdout("Database", "WARN", true)
 
-	container, err := sqlstore.New("postgres", cfg.DatabaseURL, dbLogger)
+	container, err := sqlstore.New(context.Background(), "postgres", cfg.DatabaseURL, dbLogger)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize sqlstore: %w", err)
 	}
@@ -62,7 +60,7 @@ func (m *WhatsAppManager) StartSession(ctx context.Context) error {
 	m.mu.Unlock()
 
 	// Get or create device
-	deviceStore, err := m.Container.GetFirstDevice()
+	deviceStore, err := m.Container.GetFirstDevice(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to get first device: %w", err)
 	}
@@ -197,7 +195,7 @@ func (m *WhatsAppManager) Logout(ctx context.Context) error {
 
 	if m.Client != nil {
 		if m.Client.IsConnected() {
-			_ = m.Client.Logout()
+			_ = m.Client.Logout(ctx)
 		}
 		m.Client.Disconnect()
 	}

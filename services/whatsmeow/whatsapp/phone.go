@@ -81,7 +81,7 @@ func ResolveCanonicalJID(ctx context.Context, client *whatsmeow.Client, phoneOrJ
 	}
 
 	// Query WhatsApp servers
-	resp, err := client.IsOnWhatsApp(variants)
+	resp, err := client.IsOnWhatsApp(ctx, variants)
 	if err == nil && len(resp) > 0 {
 		for _, item := range resp {
 			if item.IsIn && !item.JID.IsEmpty() {

@@ -221,7 +221,7 @@ func (s *DBService) InsertMessage(ctx context.Context, conversationId, messageId
 
 // UpsertConnectedChannel registers or updates the connected WhatsApp channel
 func (s *DBService) UpsertConnectedChannel(ctx context.Context, accountId, phone, name string) error {
-	cleanPhone := FormatE164(phone)
+	cleanPhone := formatE164(phone)
 	channelName := name
 	if channelName == "" {
 		channelName = fmt.Sprintf("WhatsApp (%s)", cleanPhone)
@@ -254,4 +254,21 @@ func pqStringArray(arr []string) string {
 		escaped = append(escaped, fmt.Sprintf(`"%s"`, strings.ReplaceAll(s, `"`, `\"`)))
 	}
 	return "{" + strings.Join(escaped, ",") + "}"
+}
+
+func formatE164(phone string) string {
+	var b strings.Builder
+	for _, r := range phone {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	digits := b.String()
+	if digits == "" {
+		return ""
+	}
+	if (len(digits) == 10 || len(digits) == 11) && !strings.HasPrefix(digits, "55") {
+		digits = "55" + digits
+	}
+	return "+" + digits
 }

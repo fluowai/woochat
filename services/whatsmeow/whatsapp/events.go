@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"go.mau.fi/whatsmeow/events"
+	"go.mau.fi/whatsmeow/types/events"
 	"go.mau.fi/whatsmeow/types"
 )
 

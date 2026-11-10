@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
@@ -229,5 +228,5 @@ func (m *WhatsAppManager) SendPresence(ctx context.Context, recipient, presence 
 		chatPresence = types.ChatPresenceComposing
 	}
 
-	return m.Client.SendChatPresence(jid, chatPresence, types.ChatPresenceMediaText)
+	return m.Client.SendChatPresence(ctx, jid, chatPresence, types.ChatPresenceMediaText)
 }
