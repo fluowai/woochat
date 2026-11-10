@@ -68,6 +68,120 @@ function DashboardPageInner() {
       })
       .catch((err) => {
         if (request !== requestRef.current) return
+        if (process.env.NEXT_PUBLIC_WOOTECH_DEV_AUTH === 'true') {
+          const nowIso = new Date().toISOString()
+          setOverview({
+            generatedAt: nowIso,
+            timeZone: browserTimeZone(),
+            days,
+            unit: days === 1 ? 'hour' : 'day',
+            periodStart: new Date(Date.now() - days * 86400000).toISOString(),
+            previousStart: new Date(Date.now() - days * 2 * 86400000).toISOString(),
+            previousEnd: new Date(Date.now() - days * 86400000).toISOString(),
+            replyTargetMinutes: 15,
+            attention: {
+              waiting: 4,
+              oldestWaitingSince: new Date(Date.now() - 8 * 60000).toISOString(),
+              waitingOverTarget: 0,
+              unassigned: 2,
+              windowsClosing: 1,
+              failed: 0,
+              failedMessages: [],
+              queue: [
+                {
+                  conversationId: 'demo-conv-1',
+                  contactName: 'Marcos Vinicius',
+                  contactPhone: '+55 11 98765-4321',
+                  avatarUrl: null,
+                  preview: 'Gostaria de fechar o plano empresarial para 5 usuários.',
+                  waitingSince: new Date(Date.now() - 4 * 60000).toISOString(),
+                  windowClosesAt: new Date(Date.now() + 20 * 3600000).toISOString(),
+                  assignedAgentId: null,
+                  handedOff: false,
+                },
+              ],
+            },
+            replies: {
+              medianHuman: 4.2,
+              medianHumanPrevious: 5.1,
+              team: [
+                {
+                  userId: 'u1',
+                  name: 'Ana Santos',
+                  avatarUrl: null,
+                  role: 'agent',
+                  presence: 'online',
+                  lastSeenAt: nowIso,
+                  open: 4,
+                  replies: 32,
+                  medianMinutes: 3.8,
+                },
+                {
+                  userId: 'u2',
+                  name: 'Carlos Lima',
+                  avatarUrl: null,
+                  role: 'supervisor',
+                  presence: 'online',
+                  lastSeenAt: nowIso,
+                  open: 2,
+                  replies: 21,
+                  medianMinutes: 4.5,
+                },
+              ],
+              ai: { replies: 48, medianMinutes: 0.4 },
+            },
+            volume: {
+              series: [
+                { t: new Date(Date.now() - 3 * 86400000).toISOString(), incoming: 45, outgoing: 52, newConversations: 12, resolved: 10, dealsWon: 3 },
+                { t: new Date(Date.now() - 2 * 86400000).toISOString(), incoming: 64, outgoing: 70, newConversations: 18, resolved: 15, dealsWon: 4 },
+                { t: new Date(Date.now() - 1 * 86400000).toISOString(), incoming: 58, outgoing: 65, newConversations: 16, resolved: 14, dealsWon: 5 },
+                { t: nowIso, incoming: 72, outgoing: 84, newConversations: 22, resolved: 19, dealsWon: 6 },
+              ],
+              hourly: Array.from({ length: 24 }, (_, i) => (i >= 8 && i <= 18 ? 12 + (i % 7) : 2)),
+            },
+            kpis: {
+              newConversations: 68,
+              newConversationsPrevious: 54,
+              resolved: 58,
+              resolvedPrevious: 49,
+              dealsWon: 18,
+              dealsWonPrevious: 14,
+              dealsWonValue: 42500,
+              broadcastDelivered: 320,
+              broadcastRead: 274,
+              broadcastDeliveredPrevious: 280,
+              broadcastReadPrevious: 220,
+            },
+            pipeline: {
+              pipelines: [{ id: 'p1', name: 'Funil Comercial Padrão' }],
+              stages: [
+                { id: 's1', pipelineId: 'p1', name: 'Lead Qualificado', color: '#1748C8', dealCount: 12, totalValue: 28000 },
+                { id: 's2', pipelineId: 'p1', name: 'Proposta Enviada', color: '#F79009', dealCount: 7, totalValue: 35000 },
+                { id: 's3', pipelineId: 'p1', name: 'Fechamento', color: '#12B76A', dealCount: 4, totalValue: 18500 },
+              ],
+              stats: [{ pipelineId: 'p1', won: 18, lost: 5, avgDaysToWin: 4.5, idleDeals: 2 }],
+            },
+            campaigns: {
+              latestBroadcast: null,
+              automationRuns: 142,
+              automationFailed: 0,
+              flowFailed: 0,
+              topFailingFlow: null,
+              templatesApproved: 8,
+              templatesRejected: 0,
+            },
+            setup: {
+              whatsappConnected: true,
+              hasContacts: true,
+              hasApprovedTemplate: true,
+              memberCount: 5,
+              hasConversations: true,
+            },
+          })
+          setFailed(false)
+          setNow(Date.now())
+          return
+        }
         console.error('[dashboard] overview failed:', err)
         setFailed(true)
       })

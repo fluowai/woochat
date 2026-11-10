@@ -126,10 +126,10 @@ export function TelephonyProvider({ children }: { children: React.ReactNode }) {
     setActiveCall((prev) =>
       prev
         ? {
-            ...prev,
-            status: "answered",
-            answeredAt: new Date(),
-          }
+          ...prev,
+          status: "answered",
+          answeredAt: new Date(),
+        }
         : null
     );
     toast.success("Chamada atendida.");

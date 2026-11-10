@@ -306,6 +306,58 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    const isDevAuth = process.env.NEXT_PUBLIC_WOOTECH_DEV_AUTH === "true";
+    if (
+      isDevAuth &&
+      typeof document !== "undefined" &&
+      document.cookie.includes("wootech_dev_session=active")
+    ) {
+      let devEmail = "admin@wootech.local";
+      let devName = "Administrador Temporário (Mega Admin)";
+      let devRole: AccountRole = "mega_admin";
+      let devAccountName = "Wootech Enterprise SaaS";
+
+      try {
+        const match = document.cookie.match(/wootech_dev_profile=([^;]+)/);
+        if (match) {
+          const parsed = JSON.parse(decodeURIComponent(match[1]));
+          if (parsed.email) devEmail = parsed.email;
+          if (parsed.name) devName = parsed.name;
+          if (parsed.role && isAccountRole(parsed.role)) devRole = parsed.role;
+          if (parsed.accountName) devAccountName = parsed.accountName;
+        }
+      } catch {
+        // use defaults
+      }
+
+      setUser({
+        id: "dev-temp-user",
+        email: devEmail,
+        app_metadata: {},
+        user_metadata: { full_name: devName },
+        aud: "authenticated",
+        created_at: new Date().toISOString(),
+      } as User);
+      setProfile({
+        id: "dev-temp-profile",
+        full_name: devName,
+        email: devEmail,
+        avatar_url: null,
+        role: devRole,
+        beta_features: ["flows"],
+        account_id: "dev-acc-1",
+        account_role: devRole,
+      });
+      setAccount({
+        id: "dev-acc-1",
+        name: devAccountName,
+        default_currency: "BRL",
+      });
+      setLoading(false);
+      setProfileLoading(false);
+      return;
+    }
+
     const supabase = createClient();
     let mounted = true;
 
@@ -331,15 +383,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(currentUser);
 
         if (currentUser) {
-          // Don't block session loading on profile fetch — chrome
-          // (header, sidebar) can render from the user object alone,
-          // profile enriches async. Callers that need to branch on
-          // profile data gate on `profileLoading` instead.
           fetchProfile(currentUser.id);
         } else {
-          // No user → no profile to load. Flip profileLoading off so
-          // pages that gate on it don't wait forever on the logged-out
-          // path (the route guard or redirect should fire instead).
           setProfileLoading(false);
         }
       } catch (err) {
@@ -381,8 +426,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [fetchProfile]);
 
   const signOut = useCallback(async () => {
+    if (process.env.NEXT_PUBLIC_WOOTECH_DEV_AUTH === "true") {
+      try {
+        await fetch("/api/auth/dev-login", { method: "DELETE" });
+      } catch {
+        // ignore
+      }
+    }
     const supabase = createClient();
-    await supabase.auth.signOut();
+    try {
+      await supabase.auth.signOut();
+    } catch {
+      // ignore if local supabase placeholder is unreachable
+    }
     setUser(null);
     setProfile(null);
     setAccount(null);

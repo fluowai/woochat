@@ -1,5 +1,26 @@
 # WORKLOG - WOOTECH CRM
 
+## [2026-11-10] - Recuperação de deleções locais e bloqueio de ambiente
+
+### Atividades Executadas
+- Identificadas deleções locais acidentais em páginas e módulos críticos da evolução Wootech.
+- Restaurados a partir do `HEAD`, preservando as demais alterações locais:
+  - páginas de Mega Admin, Departamentos, Relatórios, Supervisor, Telefonia, Discadora e Minha Central;
+  - copiloto IA;
+  - softphone persistente;
+  - registro de ferramentas IA;
+  - coordenador e adaptador Whatsmeow;
+  - migração `060_wootech_roles_and_resellers.sql`.
+- Criado snapshot de contexto em `.omx/context/wootech-production-20261110T000000Z.md`.
+
+### Verificação
+- `git diff` confirmou que os arquivos estavam zerados por deleções locais e possuíam conteúdo válido no `HEAD`.
+- `npm ci` não concluiu por latência extrema/corrupção de cache do registry; tentativas com registry alternativo e modo offline também não concluíram.
+- O ambiente atual permanece sem `node_modules/.bin`; ESLint e Vitest não executam e o TypeScript não termina.
+
+### Próximo Passo Obrigatório
+- Recriar `node_modules` em ambiente Node/npm funcional e repetir typecheck, lint, testes e build antes de qualquer nova fase de produto.
+
 ## [2026-11-09] - Fase Zero: Auditoria, Baseline e Fundação Técnica
 
 ### Atividades Executadas

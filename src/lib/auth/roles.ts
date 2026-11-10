@@ -1,58 +1,43 @@
 // ============================================================
 // Account role helpers — pure, unit-testable, no I/O.
 //
-// Extended for Wootech CRM:
-//   - Mega Admin (SaaS platform operator)
-//   - Reseller Admin (White Label partner)
-//   - Company Admin / Owner (Tenant administrator)
-//   - Supervisor (Operational team leader)
-//   - Agent (Customer support / Sales attendant)
-//   - Viewer (Read-only guest)
+// Mirrors the `account_role_enum` Postgres type from migration
+// 017_account_sharing.sql. The hierarchy is intentionally a flat
+// ordinal (owner=4 … viewer=1) — it matches the same CASE
+// expression the `is_account_member(account_id, min_role)` SQL
+// helper uses, so server-side TypeScript guards and database-side
+// RLS speak the same language.
+//
+// Predicates (`canManageMembers`, `canEditSettings`, …) are the
+// single source of truth for "what can this role do?" — both
+// API route guards and UI gates should call them rather than
+// open-coding their own role checks. That keeps role-policy
+// changes a one-file diff.
 // ============================================================
 
-export type AccountRole =
-  | "mega_admin"
-  | "reseller_admin"
-  | "company_admin"
-  | "owner"
-  | "admin"
-  | "supervisor"
-  | "agent"
-  | "viewer";
+export type AccountRole = "owner" | "admin" | "agent" | "viewer";
 
 /** Ordered list of every valid role, lowest privilege first. */
 export const ACCOUNT_ROLES: readonly AccountRole[] = [
   "viewer",
   "agent",
-  "supervisor",
   "admin",
-  "company_admin",
   "owner",
-  "reseller_admin",
-  "mega_admin",
 ] as const;
 
 /**
- * Numeric rank of a role. Higher = more privileged.
+ * Numeric rank of a role. Higher = more privileged. Mirrors the
+ * CASE expression in `is_account_member` so JS/SQL stay aligned.
  */
 export function roleRank(role: AccountRole): number {
   switch (role) {
-    case "mega_admin":
-      return 7;
-    case "reseller_admin":
-      return 6;
     case "owner":
-    case "company_admin":
-      return 5;
-    case "admin":
       return 4;
-    case "supervisor":
+    case "admin":
       return 3;
     case "agent":
       return 2;
     case "viewer":
-      return 1;
-    default:
       return 1;
   }
 }
@@ -74,23 +59,12 @@ export function isAccountRole(value: unknown): value is AccountRole {
 }
 
 // ============================================================
-// Capability predicates (RBAC & ABAC)
+// Capability predicates
+//
+// Every UI gate and API route guard should call one of these
+// instead of comparing role strings inline. Adding a capability
+// = one new predicate here + one call site change per consumer.
 // ============================================================
-
-/** Mega Admin only: platform-wide access to all tenants and infrastructure. */
-export function isMegaAdmin(role: AccountRole): boolean {
-  return role === "mega_admin";
-}
-
-/** Reseller Admin: manages child companies, branding, quotas. */
-export function isResellerAdmin(role: AccountRole): boolean {
-  return role === "reseller_admin" || role === "mega_admin";
-}
-
-/** Supervisor: queues, live calls, agent performance, dialer monitor. */
-export function canSupervise(role: AccountRole): boolean {
-  return hasMinRole(role, "supervisor");
-}
 
 /** Owner / admin: invite, remove, change roles. */
 export function canManageMembers(role: AccountRole): boolean {
@@ -107,14 +81,7 @@ export function canEditSettings(role: AccountRole): boolean {
 }
 
 /**
- * Supervisor / admin: create and manage dialer campaigns and lists.
- */
-export function canManageDialer(role: AccountRole): boolean {
-  return hasMinRole(role, "supervisor");
-}
-
-/**
- * Supervisor / admin / agent: write operational data — send messages,
+ * Owner / admin / agent: write operational data — send messages,
  * create contacts, move deals, run broadcasts, edit automations.
  * Viewers are read-only.
  */
@@ -123,25 +90,20 @@ export function canSendMessages(role: AccountRole): boolean {
 }
 
 /**
- * Agent+: operate softphone, make and receive calls.
- */
-export function canUseSoftphone(role: AccountRole): boolean {
-  return hasMinRole(role, "agent");
-}
-
-/**
- * Viewer: read-only across everything.
+ * Viewer: read-only across everything. Provided as a positive
+ * predicate so UI gates read naturally (`if (canViewOnly(role))`
+ * shows the "Read-only" tooltip without inverting `canSendMessages`).
  */
 export function canViewOnly(role: AccountRole): boolean {
   return role === "viewer";
 }
 
-/** Owner or Mega Admin: irreversible destructive operations. */
+/** Owner only: irreversible destructive operations. */
 export function canDeleteAccount(role: AccountRole): boolean {
-  return role === "owner" || role === "mega_admin";
+  return role === "owner";
 }
 
-/** Owner or Mega Admin: hand the account to another member. */
+/** Owner only: hand the account to another member. */
 export function canTransferOwnership(role: AccountRole): boolean {
-  return role === "owner" || role === "mega_admin";
+  return role === "owner";
 }

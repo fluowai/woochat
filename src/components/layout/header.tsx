@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
-import { LogOut, Menu, Phone, Settings as SettingsIcon, User } from "lucide-react";
-import { useTelephony } from "@/lib/telephony/telephony-context";
+import { LogOut, Menu, Settings as SettingsIcon, User } from "lucide-react";
 import {
   Avatar,
   AvatarFallback,
@@ -50,7 +49,6 @@ export function Header({ onOpenSidebar }: HeaderProps) {
   const t = useTranslations("Header");
   const pathname = usePathname();
   const { profile, signOut } = useAuth();
-  const { openSoftphone, activeCall } = useTelephony();
   const titleKey = getPageTitleKey(pathname);
 
   const initial =
@@ -76,24 +74,6 @@ export function Header({ onOpenSidebar }: HeaderProps) {
       </div>
 
       <div className="flex items-center gap-1 sm:gap-2">
-        {/* Softphone Launcher */}
-        <button
-          type="button"
-          onClick={() => openSoftphone()}
-          aria-label="Abrir Softphone"
-          title="Abrir Softphone Wootech"
-          className={`flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors ${
-            activeCall
-              ? "bg-emerald-500 text-white animate-pulse"
-              : "border border-border bg-card text-foreground hover:bg-muted"
-          }`}
-        >
-          <Phone className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">
-            {activeCall ? "Chamada Ativa" : "Telefonia"}
-          </span>
-        </button>
-
         <ModeToggle />
 
         <DropdownMenu>

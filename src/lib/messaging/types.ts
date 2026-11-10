@@ -46,3 +46,4 @@ export interface MessagingAdapter {
   verifyWebhookSignature(headers: Headers, rawBody: string): Promise<boolean>;
   normalizeEvent(rawEvent: Record<string, unknown>): NormalizedInboundMessage | null;
 }
+

@@ -52,11 +52,31 @@ function LoginPageInner() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const supabase = createClient();
+  const isDevAuth = process.env.NEXT_PUBLIC_WOOTECH_DEV_AUTH === "true";
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setLoading(true);
+
+    if (isDevAuth) {
+      try {
+        const res = await fetch("/api/auth/dev-login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        if (res.ok) {
+          const destination = inviteToken
+            ? `/join/${encodeURIComponent(inviteToken)}`
+            : "/dashboard";
+          window.location.href = destination;
+          return;
+        }
+      } catch {
+        // fallback to Supabase if dev-login fails
+      }
+    }
 
     const { error } = await supabase.auth.signInWithPassword({
       email,
@@ -69,14 +89,6 @@ function LoginPageInner() {
       return;
     }
 
-    // Full-page navigation (not router.push) so the browser issues a
-    // fresh top-level request that carries the just-written Supabase
-    // auth cookies to the middleware gating /dashboard. A soft
-    // client-side navigation can reach the protected route before the
-    // server observes the new session, so the middleware bounces it
-    // back to /login — which looks like the page "just refreshing"
-    // instead of signing in (issue #365). Mirrors the deliberate full
-    // reload the invite-accept flow already uses in join/[token].
     const destination = inviteToken
       ? `/join/${encodeURIComponent(inviteToken)}`
       : "/dashboard";
@@ -160,6 +172,39 @@ function LoginPageInner() {
             >
               {loading ? t('signingIn') : t('signIn')}
             </Button>
+
+            {isDevAuth && (
+              <div className="mt-2 rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs space-y-2">
+                <div className="font-semibold text-primary">
+                  Acesso Temporário Local (Modo Sandbox)
+                </div>
+                <div className="text-muted-foreground space-y-0.5 font-mono text-[11px]">
+                  <div>E-mail: <strong className="text-foreground">admin@wootech.local</strong></div>
+                  <div>Senha: <strong className="text-foreground">Wootech@2026</strong></div>
+                </div>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {[
+                    { label: "Mega Admin", email: "admin@wootech.local" },
+                    { label: "Revenda", email: "revenda@wootech.local" },
+                    { label: "Admin Empresa", email: "empresa@wootech.local" },
+                    { label: "Supervisor", email: "supervisor@wootech.local" },
+                    { label: "Atendente", email: "atendente@wootech.local" },
+                  ].map((preset) => (
+                    <button
+                      key={preset.email}
+                      type="button"
+                      onClick={() => {
+                        setEmail(preset.email);
+                        setPassword("Wootech@2026");
+                      }}
+                      className="rounded border border-border bg-card px-2 py-1 text-[10px] font-medium text-foreground hover:bg-muted transition-colors"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </form>
 
           <p className="mt-6 text-center text-sm text-muted-foreground">

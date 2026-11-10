@@ -49,3 +49,4 @@ O container possui healthcheck nativo configurado:
 - Retentativas: 3
 - Comando: checagem HTTP em `http://localhost:3000`
 - Status no Portainer: `healthy`
+

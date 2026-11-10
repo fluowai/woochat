@@ -68,3 +68,4 @@ export class MetaCloudApiAdapter implements MessagingAdapter {
     }
   }
 }
+
