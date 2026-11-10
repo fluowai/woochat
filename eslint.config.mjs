@@ -28,6 +28,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Legacy mirror folder and local scratch scripts:
+    "wacrm-main/**",
+    "scratch/**",
     // Vendored minified opus-recorder encoder worker (served statically).
     "public/opus/**",
   ]),

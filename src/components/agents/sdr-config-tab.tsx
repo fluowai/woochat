@@ -417,11 +417,10 @@ export function SdrConfigTab() {
               <div className="p-3.5 rounded-lg border bg-muted/30 space-y-3 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold">BANT Score:</span>
-                  <span className={`font-bold px-2 py-0.5 rounded ${
-                    simResult.bant_score >= 70
+                  <span className={`font-bold px-2 py-0.5 rounded ${simResult.bant_score >= 70
                       ? 'bg-emerald-500/15 text-emerald-600'
                       : 'bg-amber-500/15 text-amber-600'
-                  }`}>
+                    }`}>
                     {simResult.bant_score} / 100
                   </span>
                 </div>
@@ -450,7 +449,7 @@ export function SdrConfigTab() {
                 <div>
                   <span className="font-semibold block mb-1">Resposta do Agente SDR:</span>
                   <div className="p-2.5 rounded bg-background border text-foreground italic">
-                    "{simResult.reply_text}"
+                    &ldquo;{simResult.reply_text}&rdquo;
                   </div>
                 </div>
               </div>

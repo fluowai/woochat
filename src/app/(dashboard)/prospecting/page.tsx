@@ -127,7 +127,7 @@ export default function ProspectingPage() {
             }
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     }
   }, [tab, loadLeads, selectedCadenceId]);
 
@@ -614,11 +614,10 @@ export default function ProspectingPage() {
                       {cnpjResult.cnpj}
                     </span>
                     <span
-                      className={`text-xs px-2 py-0.5 rounded font-semibold ${
-                        cnpjResult.situacaoCadastral === 'ATIVA'
+                      className={`text-xs px-2 py-0.5 rounded font-semibold ${cnpjResult.situacaoCadastral === 'ATIVA'
                           ? 'bg-emerald-500/10 text-emerald-600'
                           : 'bg-rose-500/10 text-rose-600'
-                      }`}
+                        }`}
                     >
                       {cnpjResult.situacaoCadastral}
                     </span>
@@ -819,7 +818,7 @@ export default function ProspectingPage() {
               </div>
             ) : leads.length === 0 ? (
               <div className="p-12 text-center text-muted-foreground text-sm">
-                Nenhum lead encontrado. Use a aba "Google Maps" ou "Importar Planilha" para adicionar contatos.
+                Nenhum lead encontrado. Use a aba &ldquo;Google Maps&rdquo; ou &ldquo;Importar Planilha&rdquo; para adicionar contatos.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -883,13 +882,12 @@ export default function ProspectingPage() {
                         <td className="py-3 px-3">
                           {lead.score !== null && lead.score !== undefined ? (
                             <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold ${
-                                lead.score_tier === 'A'
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold ${lead.score_tier === 'A'
                                   ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20'
                                   : lead.score_tier === 'B'
-                                  ? 'bg-amber-500/10 text-amber-600 border border-amber-500/20'
-                                  : 'bg-rose-500/10 text-rose-600 border border-rose-500/20'
-                              }`}
+                                    ? 'bg-amber-500/10 text-amber-600 border border-amber-500/20'
+                                    : 'bg-rose-500/10 text-rose-600 border border-rose-500/20'
+                                }`}
                             >
                               Tier {lead.score_tier || 'C'} ({lead.score} pts)
                             </span>
