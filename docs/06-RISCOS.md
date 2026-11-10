@@ -10,3 +10,4 @@
 | **R-06** | Violação da LGPD no armazenamento de gravações de chamadas e histórico | Jurídico / Regulatório | Crítico | Baixa | Consentimento explícito informado via URA ("Esta chamada está sendo gravada para fins de qualidade"); expurgo automático de dados baseado em política de retenção configurável (ex: 90, 180 ou 365 dias). |
 | **R-07** | Conflito de versão em atualizações do Next.js 16 / React 19 | Técnico | Médio | Média | Fixar versões estritas no `package.json`, executar testes com Vitest e Playwright antes de qualquer merge na branch principal. |
 | **R-08** | Inadimplência de revendas ou empresas clientes | Comercial | Médio | Média | Módulo de bloqueio automático de tenant por inadimplência com status de leitura apenas (`grace period`) antes do encerramento da conta. |
+

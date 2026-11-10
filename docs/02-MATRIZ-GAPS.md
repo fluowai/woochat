@@ -99,3 +99,4 @@
 - **Existente / Adaptar Imediato:** 14 telas (acelerador chave do projeto)
 - **Criar (Novos Módulos Especializados):** 37 telas (Mega Admin, Revenda, Telefonia/Discadora, Supervisor e Central do Atendente)
 - **Bloqueadas:** 0
+

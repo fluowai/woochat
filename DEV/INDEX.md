@@ -16,3 +16,5 @@ Este diretório armazena a documentação durável e memória compacta do projet
 - [docs/07-BACKLOG.md](../docs/07-BACKLOG.md) - Backlog priorizado por fases e critérios de aceite.
 - [docs/08-PLANO-MIGRACAO.md](../docs/08-PLANO-MIGRACAO.md) - Plano de migração reversível.
 - [docs/09-TESTES.md](../docs/09-TESTES.md) - Matriz e pirâmide de testes.
+- [docs/10-PORTAINER-DEPLOY.md](../docs/10-PORTAINER-DEPLOY.md) - Guia de deploy em produção via Portainer e Docker.
+

@@ -55,3 +55,4 @@
 - **Contexto:** O Wootech CRM precisa ter a identidade corporativa padrão (#1748C8, #101828, #F6F8FC, #FFFFFF, #12B76A, Inter) e permitir que revendas apliquem seu próprio logotipo, nome e cores primárias via CSS Variables injetadas no header da resposta.
 - **Decisão:** Mapear os tokens no Tailwind v4 (`globals.css`) consumindo variáveis CSS injetáveis (`--primary`, `--primary-foreground`, `--brand-logo-url`).
 - **Consequências:** Customização instantânea por revenda sem recompilação do frontend.
+

@@ -132,3 +132,4 @@
 - **Critérios de Aceite:**
   - Testes unitários e de integração passando 100%.
   - Deploy reproduzível com um único comando `docker compose up -d`.
+

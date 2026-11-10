@@ -37,3 +37,4 @@
 1. Os tokens de cores em `src/app/globals.css` são atualizados para os valores corporativos do Wootech CRM.
 2. As classes semânticas (`bg-primary`, `text-primary`, `bg-background`) passam a refletir o novo padrão visual instantaneamente em todas as telas existentes, sem necessidade de editar manualmente cada componente React.
 3. A barra de navegação passa a inspecionar as permissões do usuário logado e exibe seções contextuais de acordo com o papel.
+

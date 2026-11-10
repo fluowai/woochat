@@ -116,3 +116,4 @@
    - Dock de Softphone persistente e Telephony Manager desacoplado.
    - Motor de Discadora com regras de proteção e auditoria.
    - Orquestrador de Agentes IA com ferramentas auditadas.
+

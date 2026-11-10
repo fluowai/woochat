@@ -8,17 +8,26 @@ import { useAuth } from "@/hooks/use-auth";
 import { useTotalUnread } from "@/hooks/use-total-unread";
 import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
 import {
+  Activity,
+  BarChart3,
   Bell,
   Bot,
+  Building2,
   Crown,
   GitBranch,
+  Globe,
+  Headphones,
   LayoutDashboard,
   LogOut,
   MessageSquare,
+  PhoneCall,
   Radio,
+  Send,
   Settings,
   Shield,
+  ShieldAlert,
   User,
+  UserCheck,
   UserCog,
   Users,
   UsersRound,
@@ -94,26 +103,32 @@ interface NavItem {
   href: string;
   labelKey: string;
   icon: typeof LayoutDashboard;
-  /**
-   * When true, the nav row renders a small "Beta" chip after the label.
-   * Purely informational — doesn't affect routing or access.
-   */
   beta?: boolean;
+  minRole?: AccountRole;
 }
 
 const navItems: NavItem[] = [
+  { href: "/my-desk", labelKey: "myDesk", icon: UserCheck },
   { href: "/dashboard", labelKey: "dashboard", icon: LayoutDashboard },
   { href: "/inbox", labelKey: "inbox", icon: MessageSquare },
-  { href: "/notifications", labelKey: "notifications", icon: Bell },
   { href: "/contacts", labelKey: "contacts", icon: Users },
   { href: "/pipelines", labelKey: "pipelines", icon: GitBranch },
-  { href: "/broadcasts", labelKey: "broadcasts", icon: Radio },
+  { href: "/telephony", labelKey: "telephony", icon: PhoneCall },
+  { href: "/dialer", labelKey: "dialer", icon: Radio },
+  { href: "/my-dialer", labelKey: "myDialer", icon: Headphones },
+  { href: "/departments", labelKey: "departments", icon: Building2 },
+  { href: "/supervisor", labelKey: "supervisor", icon: Activity },
+  { href: "/reports", labelKey: "reports", icon: BarChart3 },
+  { href: "/agents", labelKey: "aiAgents", icon: Bot },
   { href: "/automations", labelKey: "automations", icon: Zap },
   { href: "/flows", labelKey: "flows", icon: Workflow, beta: true },
-  { href: "/agents", labelKey: "aiAgents", icon: Bot },
+  { href: "/broadcasts", labelKey: "broadcasts", icon: Send },
+  { href: "/reseller", labelKey: "reseller", icon: Globe },
+  { href: "/admin", labelKey: "megaAdmin", icon: ShieldAlert },
 ];
 
 const bottomNavItems = [
+  { href: "/notifications", labelKey: "notifications", icon: Bell },
   { href: "/settings", labelKey: "settings", icon: Settings },
 ];
 

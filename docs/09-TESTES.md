@@ -36,3 +36,4 @@ graph TD
 - **Gate 2 (CRM & Inbox):** Fluxos de atendimento e Kanban validados com 100% de integridade referencial.
 - **Gate 3 (Telefonia & Softphone):** Estado do softphone preservado durante roteamento e logs de chamadas registrados.
 - **Gate 4 (Mega Admin & Revenda):** Testes de bloqueio entre tenants aprovados.
+

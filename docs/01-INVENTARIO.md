@@ -83,3 +83,4 @@
 2. O sistema de Kanban já trata estados de vendas e negociação com dados em tempo real.
 3. O editor de fluxos e regras atende perfeitamente ao núcleo de automações empresariais.
 4. A base vetorial em PostgreSQL (pgvector) já fornece o alicerce para RAG dos Agentes de IA.
+

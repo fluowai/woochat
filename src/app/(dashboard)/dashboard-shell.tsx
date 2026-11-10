@@ -14,6 +14,9 @@ import { BrowserNotificationsListener } from "@/components/notifications/browser
 // itself can stay a server component and export metadata (noindex) —
 // client components can't export Next's metadata object.
 
+import { TelephonyProvider } from "@/lib/telephony/telephony-context";
+import { SoftphoneDock } from "@/components/telephony/softphone-dock";
+
 function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();
@@ -62,6 +65,8 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           {children}
         </main>
       </div>
+      {/* Persistent global softphone dock across all dashboard routes */}
+      <SoftphoneDock />
     </div>
   );
 }
@@ -69,7 +74,9 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
     <AuthProvider>
-      <DashboardShellInner>{children}</DashboardShellInner>
+      <TelephonyProvider>
+        <DashboardShellInner>{children}</DashboardShellInner>
+      </TelephonyProvider>
     </AuthProvider>
   );
 }

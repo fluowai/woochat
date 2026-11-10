@@ -33,3 +33,4 @@ graph TD
 - **Inbox & Chat:** Comunicação bidirecional com a Meta WhatsApp Cloud API. Webhook com validação criptográfica HMAC-SHA256 (`src/lib/whatsapp/webhook-signature.ts`).
 - **Automações:** Árvores lógicas acionadas por gatilhos de mensagens recebidas ou mudanças de status (`src/lib/automations/engine.ts`).
 - **Agentes de IA:** Resposta automática assistida por RAG (`src/lib/ai/knowledge.ts`) com busca por similaridade de cosseno em pgvector.
+

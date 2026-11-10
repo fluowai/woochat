@@ -105,3 +105,4 @@ graph TD
 - Suporte a múltiplos provedores (OpenAI, Anthropic, Gemini, modelos locais via Ollama/vLLM).
 - RAG multi-tenant com filtragem de documentos no pgvector via `tenant_id`.
 - Function Calling / Tool Calling seguro: cada ferramenta executada pelo agente passa pela verificação do motor de permissões do usuário que delegou a ação, com registro obrigatório de auditoria (`audit_events`).
+
