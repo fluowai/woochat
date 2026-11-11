@@ -304,6 +304,13 @@ function InboxPageInner() {
           prev.map((m) => (m.id === newMsg.id ? { ...m, ...newMsg } : m))
         );
       }
+
+      if (event.eventType === "DELETE") {
+        const deletedId = event.old?.id;
+        if (deletedId) {
+          setMessages((prev) => prev.filter((m) => m.id !== deletedId));
+        }
+      }
     },
     [activeConversation, hydrateConversation]
   );
@@ -369,6 +376,18 @@ function InboxPageInner() {
           setActiveConversation((prev) =>
             prev ? { ...prev, ...conv } : prev
           );
+        }
+      }
+
+      if (event.eventType === "DELETE") {
+        const deletedId = event.old?.id;
+        if (deletedId) {
+          setConversations((prev) => prev.filter((c) => c.id !== deletedId));
+          if (activeConversation?.id === deletedId) {
+            setActiveConversation(null);
+            setActiveContact(null);
+            setMessages([]);
+          }
         }
       }
     },
@@ -458,15 +477,15 @@ function InboxPageInner() {
           .eq("conversation_id", convId)
           .order("created_at", { ascending: true });
 
-        if (!error && data && data.length > 0) {
+        if (!error && data) {
           setMessages((prev) => {
             const persistedOnly = prev.filter((m) => !m.id.startsWith("temp-"));
             if (data.length === persistedOnly.length) {
-              const anyStatusChanged = data.some((fresh, idx) => {
+              const anyStatusOrIdChanged = data.some((fresh, idx) => {
                 const old = persistedOnly[idx];
-                return old && old.status !== fresh.status;
+                return !old || old.id !== fresh.id || old.status !== fresh.status;
               });
-              if (!anyStatusChanged) return prev;
+              if (!anyStatusOrIdChanged) return prev;
             }
 
             const tempMsgs = prev.filter((m) => m.id.startsWith("temp-"));
@@ -649,6 +668,86 @@ function InboxPageInner() {
     [activeConversation]
   );
 
+  const handleDeleteConversations = useCallback(
+    async (ids: string[], deleteAll: boolean) => {
+      const res = await fetch("/api/inbox/conversations/bulk-delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conversationIds: ids, deleteAll }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || "Falha ao excluir conversas.");
+        throw new Error(json.error || "Falha ao excluir conversas.");
+      }
+
+      const idSet = new Set(ids);
+      setConversations((prev) =>
+        deleteAll ? [] : prev.filter((c) => !idSet.has(c.id))
+      );
+
+      if (activeConversation && (deleteAll || idSet.has(activeConversation.id))) {
+        setActiveConversation(null);
+        setActiveContact(null);
+        setMessages([]);
+        router.replace("/inbox", { scroll: false });
+      }
+
+      toast.success(
+        `${json.deletedCount ?? ids.length} conversa(s) excluída(s) com sucesso.`
+      );
+    },
+    [activeConversation, router]
+  );
+
+  const handleDeleteMessages = useCallback(
+    async (conversationId: string, messageIds: string[], deleteAll: boolean) => {
+      const res = await fetch("/api/inbox/messages/bulk-delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conversationId, messageIds, deleteAll }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || "Falha ao excluir mensagens.");
+        throw new Error(json.error || "Falha ao excluir mensagens.");
+      }
+
+      const idSet = new Set(messageIds);
+      if (activeConversation?.id === conversationId) {
+        setMessages((prev) =>
+          deleteAll ? [] : prev.filter((m) => !idSet.has(m.id))
+        );
+        setActiveConversation((prev) =>
+          prev
+            ? {
+                ...prev,
+                last_message_text: json.lastMessageText ?? undefined,
+                last_message_at: json.lastMessageAt ?? undefined,
+              }
+            : prev
+        );
+      }
+
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === conversationId
+            ? {
+                ...c,
+                last_message_text: json.lastMessageText ?? undefined,
+                last_message_at: json.lastMessageAt ?? undefined,
+              }
+            : c
+        )
+      );
+
+      toast.success(
+        `${json.deletedCount ?? messageIds.length} mensagem(ns) excluída(s) com sucesso.`
+      );
+    },
+    [activeConversation?.id]
+  );
+
   // On mobile (<lg) we show a SINGLE pane — either the list or the
   // thread — rather than cramming both side-by-side. Selecting a
   // conversation slides the thread in; the thread's back button pops
@@ -691,6 +790,7 @@ function InboxPageInner() {
             onSelect={handleSelectConversation}
             conversations={conversations}
             onConversationsLoaded={handleConversationsLoaded}
+            onDeleteConversations={handleDeleteConversations}
             resyncToken={resyncToken}
           />
         </div>
@@ -720,6 +820,7 @@ function InboxPageInner() {
             onUpdateMessage={handleUpdateMessage}
             onStatusChange={handleStatusChange}
             onAssignChange={handleAssignChange}
+            onDeleteMessages={handleDeleteMessages}
             onBack={handleCloseConversation}
             resyncToken={resyncToken}
             onRefresh={handleManualRefresh}

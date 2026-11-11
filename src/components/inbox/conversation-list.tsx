@@ -9,11 +9,21 @@ import {
 } from "@/lib/inbox/conversations";
 import { cn } from "@/lib/utils";
 import type { Conversation, ConversationStatus, Tag } from "@/types";
-import { Search, ChevronDown, X, Clock, MessageSquare, Users } from "lucide-react";
+import { Search, ChevronDown, X, Clock, MessageSquare, Users, CheckSquare, Trash2, Loader2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { computeSlaStatus } from "@/lib/routing/round-robin";
 import { useTranslations } from "next-intl";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -28,6 +38,7 @@ interface ConversationListProps {
   onSelect: (conversation: Conversation) => void;
   conversations: Conversation[];
   onConversationsLoaded: (conversations: Conversation[]) => void;
+  onDeleteConversations?: (ids: string[], deleteAll: boolean) => Promise<void>;
   /**
    * Increment to force the fetch effect below to refire. The parent
    * bumps this on realtime reconnect / tab visibility → visible so the
@@ -53,9 +64,14 @@ export function ConversationList({
   onSelect,
   conversations,
   onConversationsLoaded,
+  onDeleteConversations,
   resyncToken = 0,
 }: ConversationListProps) {
   const t = useTranslations("Inbox.conversationList");
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   
   const FILTER_OPTIONS: { label: string; value: InboxFilter }[] = useMemo(() => [
     { label: t("filterAll"), value: "all" },
@@ -438,7 +454,68 @@ export function ConversationList({
               </DropdownMenuContent>
             </DropdownMenu>
           )}
+
+          {onDeleteConversations && filtered.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectionMode((prev) => {
+                  if (prev) setSelectedIds(new Set());
+                  return !prev;
+                });
+              }}
+              className={cn(
+                "ml-auto inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs transition-colors",
+                selectionMode
+                  ? "bg-primary/15 text-primary font-medium"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              )}
+              title="Selecionar conversas para exclusão em massa"
+            >
+              <CheckSquare className="h-3.5 w-3.5" />
+              <span>{selectionMode ? "Cancelar" : "Selecionar"}</span>
+            </button>
+          )}
         </div>
+
+        {selectionMode && onDeleteConversations && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-xs">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const allFilteredSelected =
+                    filtered.length > 0 && filtered.every((c) => selectedIds.has(c.id));
+                  if (allFilteredSelected) {
+                    setSelectedIds(new Set());
+                  } else {
+                    setSelectedIds(new Set(filtered.map((c) => c.id)));
+                  }
+                }}
+                className="font-medium text-primary hover:underline"
+              >
+                {filtered.length > 0 && filtered.every((c) => selectedIds.has(c.id))
+                  ? "Desmarcar todas"
+                  : `Selecionar todas (${filtered.length})`}
+              </button>
+              <span className="text-muted-foreground">
+                • {selectedIds.size} selecionada(s)
+              </span>
+            </div>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={selectedIds.size === 0 || deleting}
+              onClick={() => setConfirmDeleteOpen(true)}
+              className="h-7 px-2.5 text-xs"
+            >
+              <Trash2 className="mr-1 h-3.5 w-3.5" />
+              Excluir ({selectedIds.size})
+            </Button>
+          </div>
+        )}
 
         {hasContactFilters && (
           <div className="flex flex-wrap items-center gap-1">
@@ -500,6 +577,16 @@ export function ConversationList({
                 key={conv.id}
                 conversation={conv}
                 isActive={conv.id === activeConversationId}
+                selectionMode={selectionMode}
+                selected={selectedIds.has(conv.id)}
+                onToggleSelect={(id) => {
+                  setSelectedIds((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(id)) next.delete(id);
+                    else next.add(id);
+                    return next;
+                  });
+                }}
                 onSelect={handleSelect}
                 t={t}
               />
@@ -507,6 +594,58 @@ export function ConversationList({
           </div>
         )}
       </ScrollArea>
+
+      <Dialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
+        <DialogContent className="sm:max-w-md p-6">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <Trash2 className="h-5 w-5" />
+              Excluir conversas selecionadas?
+            </DialogTitle>
+            <DialogDescription>
+              Você está prestes a excluir <strong>{selectedIds.size}</strong> conversa(s) e todas as suas mensagens do sistema e do banco de dados. Esta ação não pode ser desfeita.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={deleting}
+              onClick={() => setConfirmDeleteOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deleting}
+              onClick={async () => {
+                if (!onDeleteConversations || selectedIds.size === 0) return;
+                setDeleting(true);
+                try {
+                  const ids = Array.from(selectedIds);
+                  const isAllAccount =
+                    chatTab === "all" &&
+                    filter === "all" &&
+                    !search.trim() &&
+                    selectedTagIds.length === 0 &&
+                    selectedCompany === null &&
+                    ids.length === conversations.length;
+                  await onDeleteConversations(ids, isAllAccount);
+                  setSelectedIds(new Set());
+                  setSelectionMode(false);
+                  setConfirmDeleteOpen(false);
+                } finally {
+                  setDeleting(false);
+                }
+              }}
+            >
+              {deleting && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+              Excluir permanentemente
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -514,6 +653,9 @@ export function ConversationList({
 interface ConversationItemProps {
   conversation: Conversation;
   isActive: boolean;
+  selectionMode?: boolean;
+  selected?: boolean;
+  onToggleSelect?: (id: string) => void;
   onSelect: (conversation: Conversation) => void;
   t: ReturnType<typeof useTranslations>;
 }
@@ -521,6 +663,9 @@ interface ConversationItemProps {
 function ConversationItem({
   conversation,
   isActive,
+  selectionMode = false,
+  selected = false,
+  onToggleSelect,
   onSelect,
   t,
 }: ConversationItemProps) {
@@ -532,8 +677,12 @@ function ConversationItem({
   const initials = displayName.charAt(0).toUpperCase();
 
   const handleClick = useCallback(() => {
+    if (selectionMode && onToggleSelect) {
+      onToggleSelect(conversation.id);
+      return;
+    }
     onSelect(conversation);
-  }, [onSelect, conversation]);
+  }, [selectionMode, onToggleSelect, onSelect, conversation]);
 
   const timeAgo = conversation.last_message_at
     ? formatDistanceToNow(new Date(conversation.last_message_at), {
@@ -550,9 +699,19 @@ function ConversationItem({
       onClick={handleClick}
       className={cn(
         "flex w-full items-start gap-3 px-3 py-3 text-left transition-colors hover:bg-muted/50",
-        isActive && "border-l-2 border-primary bg-muted/70"
+        isActive && !selectionMode && "border-l-2 border-primary bg-muted/70",
+        selectionMode && selected && "bg-primary/5"
       )}
     >
+      {selectionMode && (
+        <div className="pt-2.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+          <Checkbox
+            checked={selected}
+            onCheckedChange={() => onToggleSelect?.(conversation.id)}
+            aria-label={`Selecionar ${displayName}`}
+          />
+        </div>
+      )}
       {/* Avatar */}
       <div
         className={cn(

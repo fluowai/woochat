@@ -2,6 +2,20 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-11 — Exclusão em Massa de Mensagens e Conversas no Inbox (Front + Banco)
+
+- **Backend**:
+  1. `src/app/api/inbox/messages/bulk-delete/route.ts`: endpoint `POST` protegido por `requireRole('agent')` e escopo `account_id`, suportando exclusão por `messageIds` em lotes de 200 ou `deleteAll: true` para apagar todas as mensagens da conversa e recalcular `conversations.last_message_text` / `last_message_at`.
+  2. `src/app/api/inbox/conversations/bulk-delete/route.ts`: endpoint `POST` protegido por `requireRole('agent')` e escopo `account_id`, suportando exclusão em lotes de conversas selecionadas ou `deleteAll: true` para excluir todas as conversas e suas mensagens no Supabase.
+- **Frontend**:
+  1. `src/components/inbox/conversation-list.tsx`: modo "Selecionar" com botão **Selecionar todas**, checkboxes por conversa, barra de exclusão em massa e modal `<Dialog>` de confirmação.
+  2. `src/components/inbox/message-thread.tsx`: modo "Selecionar" no cabeçalho do chat com botão **Selecionar todas**, checkboxes em cada mensagem, barra de ação e modal `<Dialog>` de confirmação.
+  3. `src/app/(dashboard)/inbox/page.tsx`: integração com ambos os endpoints atualizando estado local instantaneamente, suporte a eventos `DELETE` no Realtime (`handleMessageEvent` e `handleConversationEvent`) e correção do polling para sincronizar threads esvaziadas.
+- **Validação**:
+  - `npx vitest run src/app/api/inbox/bulk-delete.test.ts src/lib/inbox/conversations.test.ts`: 2 arquivos / 10 testes aprovados.
+  - `npx eslint` nos 6 arquivos alterados/criados: 0 erros (3 warnings pré-existentes).
+  - `npx tsc --noEmit`: 0 erros em `src/`.
+
 ## 2026-11-11 — Popups Centralizados Ricos (Cadências, Contatos, Tarefas, Negócios) & Módulo Campanhas com IA
 
 - **Popups Centralizados & Mais Informativos**:

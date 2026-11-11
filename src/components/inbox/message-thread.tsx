@@ -29,11 +29,23 @@ import {
   PanelRightClose,
   PhoneCall,
   Users,
+  CheckSquare,
+  Trash2,
+  Loader2,
 } from "lucide-react";
 import { format, isToday, isYesterday, differenceInHours } from "date-fns";
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { WaCallsManager } from "@/lib/calls/wacalls-client";
 import {
   DropdownMenu,
@@ -78,6 +90,11 @@ interface MessageThreadProps {
     conversationId: string,
     assignedAgentId: string | null,
   ) => void;
+  onDeleteMessages?: (
+    conversationId: string,
+    messageIds: string[],
+    deleteAll: boolean,
+  ) => Promise<void>;
   /**
    * On mobile, the thread is shown full-screen with the conversation list
    * hidden. This callback lets the page deselect the active conversation
@@ -167,6 +184,7 @@ export function MessageThread({
   onUpdateMessage,
   onStatusChange,
   onAssignChange,
+  onDeleteMessages,
   onBack,
   resyncToken = 0,
   onRefresh,
@@ -186,6 +204,17 @@ export function MessageThread({
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [reactions, setReactions] = useState<MessageReaction[]>([]);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedMsgIds, setSelectedMsgIds] = useState<Set<string>>(new Set());
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deletingMsgs, setDeletingMsgs] = useState(false);
+
+  // Reset message selection when switching conversations
+  useEffect(() => {
+    setSelectionMode(false);
+    setSelectedMsgIds(new Set());
+    setConfirmDeleteOpen(false);
+  }, [conversation?.id]);
   // Purely visual spin state for the manual-refresh button. The actual
   // refetch is fire-and-forget through `onRefresh` (which bumps the
   // parent's resyncToken); the 700ms spin is just feedback so the click
@@ -1062,6 +1091,31 @@ export function MessageThread({
             </button>
           )}
 
+          {onDeleteMessages && messages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectionMode((prev) => {
+                  if (prev) setSelectedMsgIds(new Set());
+                  return !prev;
+                });
+              }}
+              aria-label="Selecionar mensagens"
+              title="Selecionar mensagens para exclusão em massa"
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors",
+                selectionMode
+                  ? "border-destructive/40 bg-destructive/10 text-destructive font-medium"
+                  : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              <CheckSquare className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">
+                {selectionMode ? "Cancelar seleção" : "Selecionar"}
+              </span>
+            </button>
+          )}
+
           {/* Status dropdown */}
           <DropdownMenu>
             <DropdownMenuTrigger className={cn(
@@ -1154,6 +1208,65 @@ export function MessageThread({
         </div>
       </div>
 
+      {/* Bulk message selection toolbar */}
+      {selectionMode && onDeleteMessages && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-xs">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                const selectable = messages.filter((m) => !m.id.startsWith("temp-"));
+                const allSelected =
+                  selectable.length > 0 &&
+                  selectable.every((m) => selectedMsgIds.has(m.id));
+                if (allSelected) {
+                  setSelectedMsgIds(new Set());
+                } else {
+                  setSelectedMsgIds(new Set(selectable.map((m) => m.id)));
+                }
+              }}
+              className="font-semibold text-primary hover:underline"
+            >
+              {messages.length > 0 &&
+              messages
+                .filter((m) => !m.id.startsWith("temp-"))
+                .every((m) => selectedMsgIds.has(m.id))
+                ? "Desmarcar todas"
+                : `Selecionar todas (${messages.filter((m) => !m.id.startsWith("temp-")).length})`}
+            </button>
+            <span className="text-foreground font-medium">
+              {selectedMsgIds.size} selecionada(s)
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setSelectionMode(false);
+                setSelectedMsgIds(new Set());
+              }}
+              className="h-7 px-2.5 text-xs"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={selectedMsgIds.size === 0 || deletingMsgs}
+              onClick={() => setConfirmDeleteOpen(true)}
+              className="h-7 px-2.5 text-xs"
+            >
+              <Trash2 className="mr-1 h-3.5 w-3.5" />
+              Excluir ({selectedMsgIds.size})
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Messages Area */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4">
         {loading ? (
@@ -1193,8 +1306,6 @@ export function MessageThread({
                         }
                       : null;
                     const msgReactions = reactionsByMessageId.get(msg.id);
-                    // Toggle is computed at the call site — `msgReactions`
-                    // and `user?.id` are already in scope, no extra hook.
                     const handlePillToggle = (emoji: string) => {
                       const own = msgReactions?.find(
                         (r) =>
@@ -1204,24 +1315,57 @@ export function MessageThread({
                       const next = own?.emoji === emoji ? "" : emoji;
                       void postReaction(msg.id, next);
                     };
+
+                    const isSelectable = selectionMode && !msg.id.startsWith("temp-");
+                    const isChecked = selectedMsgIds.has(msg.id);
+                    const toggleMsg = () => {
+                      if (!isSelectable) return;
+                      setSelectedMsgIds((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(msg.id)) next.delete(msg.id);
+                        else next.add(msg.id);
+                        return next;
+                      });
+                    };
+
                     return (
-                      <MessageActions
+                      <div
                         key={msg.id}
-                        message={msg}
-                        onReply={() => handleStartReply(msg)}
-                        onReact={(emoji) => {
-                          if (emoji) void postReaction(msg.id, emoji);
-                        }}
+                        onClick={isSelectable ? toggleMsg : undefined}
+                        className={cn(
+                          "flex items-center gap-2.5 rounded-lg transition-colors",
+                          isSelectable && "cursor-pointer px-2 py-1 hover:bg-muted/40",
+                          isSelectable && isChecked && "bg-primary/10 ring-1 ring-primary/30",
+                        )}
                       >
-                        <MessageBubble
-                          message={msg}
-                          reply={reply}
-                          reactions={msgReactions}
-                          currentUserId={user?.id}
-                          onToggleReaction={handlePillToggle}
-                          onOpenMedia={handleMediaChange}
-                        />
-                      </MessageActions>
+                        {isSelectable && (
+                          <div onClick={(e) => e.stopPropagation()} className="shrink-0">
+                            <Checkbox
+                              checked={isChecked}
+                              onCheckedChange={toggleMsg}
+                              aria-label="Selecionar mensagem"
+                            />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <MessageActions
+                            message={msg}
+                            onReply={() => handleStartReply(msg)}
+                            onReact={(emoji) => {
+                              if (emoji) void postReaction(msg.id, emoji);
+                            }}
+                          >
+                            <MessageBubble
+                              message={msg}
+                              reply={reply}
+                              reactions={msgReactions}
+                              currentUserId={user?.id}
+                              onToggleReaction={handlePillToggle}
+                              onOpenMedia={handleMediaChange}
+                            />
+                          </MessageActions>
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
@@ -1230,6 +1374,54 @@ export function MessageThread({
           </div>
         )}
       </div>
+
+      {/* Bulk Delete Messages Confirmation Dialog */}
+      <Dialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
+        <DialogContent className="sm:max-w-md p-6">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <Trash2 className="h-5 w-5" />
+              Excluir mensagens selecionadas?
+            </DialogTitle>
+            <DialogDescription>
+              Você está prestes a excluir <strong>{selectedMsgIds.size}</strong> mensagem(ns) desta conversa tanto da tela quanto do banco de dados. Esta ação é permanente.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={deletingMsgs}
+              onClick={() => setConfirmDeleteOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deletingMsgs}
+              onClick={async () => {
+                if (!onDeleteMessages || !conversation || selectedMsgIds.size === 0) return;
+                setDeletingMsgs(true);
+                try {
+                  const ids = Array.from(selectedMsgIds);
+                  const persistedCount = messages.filter((m) => !m.id.startsWith("temp-")).length;
+                  const deleteAll = persistedCount > 0 && ids.length >= persistedCount;
+                  await onDeleteMessages(conversation.id, ids, deleteAll);
+                  setSelectedMsgIds(new Set());
+                  setSelectionMode(false);
+                  setConfirmDeleteOpen(false);
+                } finally {
+                  setDeletingMsgs(false);
+                }
+              }}
+            >
+              {deletingMsgs && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+              Excluir permanentemente
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* AI auto-reply banner — take over an active bot, or resume it
           after a handoff. Renders nothing unless the account has

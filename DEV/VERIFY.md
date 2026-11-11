@@ -1,5 +1,13 @@
 # DEV/VERIFY.md — verificação
 
+## Exclusão em Massa de Mensagens e Conversas no Inbox (2026-11-11)
+
+| Gate | Comando | Resultado |
+|---|---|---|
+| Testes Inbox & Bulk Delete | `npx vitest run src/app/api/inbox/bulk-delete.test.ts src/lib/inbox/conversations.test.ts` | ✅ 2 arquivos / 10 testes aprovados |
+| Lint (escopo) | `npx eslint src/app/api/inbox/messages/bulk-delete/route.ts ... "src/app/(dashboard)/inbox/page.tsx"` | ✅ 0 erros (3 warnings pré-existentes) |
+| Typecheck (`src/`) | `npx tsc --noEmit \| Select-String -Pattern "^src/"` | ✅ 0 erros em `src/` |
+
 ## Popups Centralizados & Módulo Campanhas com IA (2026-11-11)
 
 | Gate | Comando | Resultado |
