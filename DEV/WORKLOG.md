@@ -2,6 +2,35 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-11 — Gestão de Usuários Diretos (Sem Revenda), Venda de Planos e Acesso de Suporte via Chave (Mega Admin)
+
+- **Solicitação**:
+  - Tela de criação/gestão no Mega Admin exibindo os usuários com botão em formato de chave para logar na conta do cliente para suporte, além de aba dedicada para criar usuários normais sem revenda e vender/atribuir planos diretamente.
+- **Implementações**:
+  1. `src/lib/saas/subscriptions.ts` (`assignPlanToAccount`): suporte a `periodDays` configurável e normalização do `planCode`.
+  2. `src/lib/platform/plan-quotas.ts` (`checkAccountQuota`): leitura do `plan_id` via `subscriptions` (`active`/`trial`) em vez de coluna inexistente `accounts.plan_id`.
+  3. `src/app/api/account/impersonate/route.ts`: alinhamento dos registros de `audit_log` nas ações `enter`/`exit` para `actor_id`, `actor_role` e `details`.
+  4. `src/app/api/platform/plans/route.ts`: novo endpoint `GET` para listar planos ativos e limites para `mega_admin`.
+  5. `src/app/api/platform/tenants/route.ts`: remoção do campo inexistente `accounts.slug`; enriquecimento do `GET` com dados do proprietário (`ownerName`, `ownerEmail`), lista de usuários (`users`), origem (`isDirect`), e assinatura (`subscription`); adição de `POST` (criação de usuário normal sem revenda via `auth.admin.createUser`, ajuste de conta/segmento/seeding e venda inicial de plano em `subscriptions`) e `PATCH` (venda/troca/renovação de plano e status).
+  6. `src/components/platform/types.ts`, `src/components/platform/create-direct-user-dialog.tsx`, `src/components/platform/manage-tenant-plan-dialog.tsx`: modais de criação de usuário normal com plano e de venda/alteração de plano.
+  7. `src/app/(dashboard)/platform/tenants/page.tsx`, `src/app/(dashboard)/platform/resellers/page.tsx`, `src/app/(dashboard)/platform/page.tsx`, `messages/{pt,en,es,ko}.json`: tela unificada com abas (**Usuários Normais (Sem Revenda)**, **Revendas & Clientes**, **Todas as Contas**), exibição dos usuários, botão de chave (`KeyRound`) para login de suporte (`enterTenant`) e atalhos de navegação.
+- **Validação**:
+  - `npx vitest run src/app/api/platform/tenants/route.test.ts src/app/api/account/impersonate/route.test.ts src/lib/saas/saas.test.ts`: 3 arquivos / 15 testes aprovados.
+  - `npm run typecheck`: 0 erros.
+  - `npx eslint` nos arquivos alterados/criados: 0 erros.
+
+## 2026-11-10 — Acesso Administrativo a Revendas e Contas para Suporte (Impersonation Completa)
+
+- **Solicitação**:
+  - Permitir que o administrador acesse tanto **Revendas** quanto **Contas/Empresas** para prestar suporte, garantindo que ao logar a sessão entre efetivamente na revenda ou conta selecionada.
+- **Implementações**:
+  1. `src/lib/resellers/impersonation.ts`, `src/lib/resellers/auth.ts`, `src/lib/resellers/server.ts`: suporte server-side ao cookie `HttpOnly` `woodesk_impersonate_reseller` validado para `mega_admin`, permitindo que `/api/reseller/*` (`portal`, `companies`, `branding`, `infra`, `license`, `stack`) opere no contexto da revenda selecionada.
+  2. `src/app/api/account/impersonate/route.ts`: novas ações `enter_reseller` e `exit_reseller` com auditoria.
+  3. `src/app/api/platform/tenants/route.ts` & `src/app/(dashboard)/platform/tenants/page.tsx`: listagem administrativa via service role (contornando RLS de `accounts`) para exibir todas as contas da plataforma e exibir feedback de erro no acesso.
+  4. `src/app/api/reseller/portal/route.ts` & `src/app/(dashboard)/reseller/page.tsx`: carregamento do portal da revenda via API autenticada com suporte a impersonation.
+  5. `src/components/platform/resellers-panel.tsx`: botão **Acessar** em cada revenda para entrar no portal da revenda alvo.
+  6. `src/hooks/use-auth.tsx`, `src/app/(dashboard)/dashboard-shell.tsx`, `src/components/layout/sidebar.tsx`: `enterReseller` / `exitReseller`, preservação do `originalAccountId` ao alternar contas, navegação com `window.location.assign(...)` para recarregar 100% do estado dentro da conta/revenda selecionada e banner/botão de retorno no topo e sidebar.
+
 ## 2026-11-10 — Correção do Workflow `deploy-portainer.yml` (Raiz vs `wacrm-main/`) que Impedia Login de `opauloargolo@gmail.com` em Produção
 
 - **Causa raiz**:

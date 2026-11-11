@@ -2,10 +2,11 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { toast } from 'sonner';
-import { Building2, CheckCircle2, AlertTriangle, XCircle, RefreshCw, Layers } from 'lucide-react';
+import { Building2, CheckCircle2, AlertTriangle, XCircle, RefreshCw, KeyRound, Clock } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useAuth } from '@/hooks/use-auth';
 import { CreateResellerDialog } from './create-reseller-dialog';
 
 interface ResellerItem {
@@ -21,8 +22,21 @@ interface ResellerItem {
 }
 
 export function ResellersPanel({ canManage = false }: { canManage?: boolean }) {
+  const { enterReseller } = useAuth();
   const [resellers, setResellers] = useState<ResellerItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [enteringId, setEnteringId] = useState<string | null>(null);
+
+  const handleEnterReseller = async (reseller: ResellerItem) => {
+    try {
+      setEnteringId(reseller.id);
+      await enterReseller(reseller.id, reseller.name);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Não foi possível acessar o portal da revenda.');
+    } finally {
+      setEnteringId(null);
+    }
+  };
 
   const loadResellers = useCallback(async () => {
     setLoading(true);
@@ -163,14 +177,30 @@ export function ResellersPanel({ canManage = false }: { canManage?: boolean }) {
                     </div>
 
                     {canManage && (
-                      <Button
-                        variant={isActive ? 'destructive' : 'outline'}
-                        size="sm"
-                        onClick={() => toggleStatus(r)}
-                        className="text-xs"
-                      >
-                        {isActive ? 'Suspender' : 'Ativar'}
-                      </Button>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          onClick={() => handleEnterReseller(r)}
+                          disabled={enteringId === r.id}
+                          className="h-8 gap-1.5 bg-amber-500 hover:bg-amber-600 text-white font-medium text-xs px-3 shadow-xs cursor-pointer"
+                          title={`Acessar portal da revenda ${r.name} (Suporte)`}
+                        >
+                          {enteringId === r.id ? (
+                            <Clock className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <KeyRound className="h-3.5 w-3.5" />
+                          )}
+                          <span>Acessar</span>
+                        </Button>
+                        <Button
+                          variant={isActive ? 'destructive' : 'outline'}
+                          size="sm"
+                          onClick={() => toggleStatus(r)}
+                          className="text-xs"
+                        >
+                          {isActive ? 'Suspender' : 'Ativar'}
+                        </Button>
+                      </div>
                     )}
                   </div>
                 </div>

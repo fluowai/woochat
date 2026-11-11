@@ -57,20 +57,23 @@ export async function checkAccountQuota(
 ): Promise<QuotaCheckResult> {
   const supabase = getSupabaseAdmin();
 
-  // 1. Resolve account's plan limits
+  // 1. Resolve account's plan limits via active/trial subscription
   let limits = { ...DEFAULT_PLAN_QUOTAS };
 
-  const { data: account } = await supabase
-    .from('accounts')
-    .select('plan_id')
-    .eq('id', accountId)
+  const { data: subscription } = await supabase
+    .from('subscriptions')
+    .select('plan_id, status')
+    .eq('account_id', accountId)
     .maybeSingle();
 
-  if (account?.plan_id) {
+  if (
+    subscription?.plan_id &&
+    (subscription.status === 'active' || subscription.status === 'trial')
+  ) {
     const { data: planLimit } = await supabase
       .from('plan_limits')
       .select('max_prospecting_leads_month, max_cadences, max_daily_outbound_emails, allow_ai_sdr')
-      .eq('plan_id', account.plan_id)
+      .eq('plan_id', subscription.plan_id)
       .maybeSingle();
 
     if (planLimit) {

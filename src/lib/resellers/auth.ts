@@ -1,5 +1,7 @@
 import { ForbiddenError, UnauthorizedError } from '@/lib/auth/account';
 import { createClient } from '@/lib/supabase/server';
+import { resellerAdminClient } from './admin-client';
+import { resolveImpersonatedResellerId } from './impersonation';
 
 export interface ResellerSuperAdminContext {
   userId: string;
@@ -15,6 +17,22 @@ export async function requireResellerSuperAdmin(): Promise<ResellerSuperAdminCon
   } = await supabase.auth.getUser();
   if (userErr || !user) {
     throw new UnauthorizedError();
+  }
+
+  const impersonatedResellerId = await resolveImpersonatedResellerId(user.id);
+  if (impersonatedResellerId) {
+    const admin = resellerAdminClient();
+    const { data: reseller } = await admin
+      .from('resellers')
+      .select('id')
+      .eq('id', impersonatedResellerId)
+      .maybeSingle();
+
+    if (!reseller) {
+      throw new ForbiddenError('Revenda alvo não encontrada.');
+    }
+
+    return { userId: user.id, resellerId: reseller.id };
   }
 
   const { data, error } = await supabase

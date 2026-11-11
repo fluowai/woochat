@@ -1,5 +1,13 @@
 # DEV/VERIFY.md — verificação
 
+## Usuários Diretos, Venda de Planos e Acesso via Chave — Mega Admin (2026-11-11)
+
+| Gate | Comando | Resultado |
+|---|---|---|
+| Testes API & SaaS | `npx vitest run src/app/api/platform/tenants/route.test.ts src/app/api/account/impersonate/route.test.ts src/lib/saas/saas.test.ts` | ✅ 3 arquivos / 15 testes aprovados |
+| Typecheck | `npm run typecheck` | ✅ 0 erros |
+| Lint (escopo) | `npx eslint src/app/api/platform/tenants/route.ts ... src/app/(dashboard)/platform/page.tsx` | ✅ 0 erros |
+
 ## Fase 4 — Correção de Motores WhatsApp & Idempotência (2026-11-09)
 
 | Gate | Comando | Resultado |

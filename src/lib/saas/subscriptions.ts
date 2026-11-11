@@ -72,25 +72,30 @@ export async function assignPlanToAccount(
   accountId: string,
   planCode: string,
   status: SubscriptionStatus = 'active',
+  periodDays: number = 30,
 ): Promise<boolean> {
+  const normalizedCode = planCode.trim().toLowerCase()
   const { data: plan, error: planErr } = await supabase
     .from('plans')
     .select('id')
-    .eq('code', planCode)
+    .eq('code', normalizedCode)
     .single()
 
   if (planErr || !plan) {
     throw new Error(`Plan with code '${planCode}' not found.`)
   }
 
+  const safePeriodDays = Math.max(1, Math.min(3650, Math.floor(periodDays || 30)))
+  const nowMs = Date.now()
+
   const { error } = await supabase.from('subscriptions').upsert(
     {
       account_id: accountId,
       plan_id: plan.id,
       status,
-      current_period_start: new Date().toISOString(),
-      current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-      updated_at: new Date().toISOString(),
+      current_period_start: new Date(nowMs).toISOString(),
+      current_period_end: new Date(nowMs + safePeriodDays * 24 * 60 * 60 * 1000).toISOString(),
+      updated_at: new Date(nowMs).toISOString(),
     },
     { onConflict: 'account_id' },
   )

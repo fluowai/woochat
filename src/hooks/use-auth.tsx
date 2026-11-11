@@ -160,10 +160,16 @@ interface AuthContextValue {
   landingRoute: string;
   /** Impersonation / tenant access state. */
   impersonation: ImpersonationState;
+  /** Reseller impersonation state (Mega Admin entering a reseller portal). */
+  resellerImpersonation: ResellerImpersonationState;
   /** Enter a client/tenant account as administrator. */
   enterTenant: (targetAccountId: string, targetAccountName: string) => Promise<void>;
   /** Exit client account and return to management (Platform or Reseller). */
   exitTenant: () => Promise<void>;
+  /** Enter a reseller organization portal as Mega Admin for support. */
+  enterReseller: (targetResellerId: string, targetResellerName: string) => Promise<void>;
+  /** Exit reseller portal and return to Platform management. */
+  exitReseller: () => Promise<void>;
 }
 
 export interface ImpersonationState {
@@ -173,6 +179,12 @@ export interface ImpersonationState {
   originalContext: ActiveContext;
   targetAccountId: string | null;
   targetAccountName: string | null;
+}
+
+export interface ResellerImpersonationState {
+  isImpersonating: boolean;
+  targetResellerId: string | null;
+  targetResellerName: string | null;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -229,7 +241,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             };
           }
         }
-      } catch {}
+      } catch { }
     }
     return {
       isImpersonating: false,
@@ -238,6 +250,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       originalContext: "platform",
       targetAccountId: null,
       targetAccountName: null,
+    };
+  });
+  const [resellerImpersonation, setResellerImpersonation] = useState<ResellerImpersonationState>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const stored = localStorage.getItem("woodesk_reseller_impersonation");
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (parsed?.targetResellerId) {
+            return {
+              isImpersonating: true,
+              targetResellerId: parsed.targetResellerId,
+              targetResellerName: parsed.targetResellerName || "Revenda",
+            };
+          }
+        }
+      } catch { }
+    }
+    return {
+      isImpersonating: false,
+      targetResellerId: null,
+      targetResellerName: null,
     };
   });
   // Why the account/role couldn't be established, when it couldn't.
@@ -254,7 +288,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (typeof window !== "undefined") {
       try {
         localStorage.setItem("woodesk_active_context", newContext);
-      } catch {}
+      } catch { }
     }
   }, []);
 
@@ -387,6 +421,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             .select("role, reseller_id, resellers(id, name)")
             .eq("user_id", userId)
             .maybeSingle();
+          let storedResellerImp: { targetResellerId?: string; targetResellerName?: string } | null = null;
+          if (typeof window !== "undefined") {
+            try {
+              const raw = localStorage.getItem("woodesk_reseller_impersonation");
+              if (raw) storedResellerImp = JSON.parse(raw);
+            } catch { }
+          }
+
           let superAdm = resMember?.role === "super_admin";
 
           // Em stack White-Label, administradores da conta operam como Super Admin da revenda
@@ -396,8 +438,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             }
           }
 
+          const hasResellerImpersonation = Boolean(mega && storedResellerImp?.targetResellerId);
+          if (hasResellerImpersonation) {
+            superAdm = true;
+          }
+
           setIsSuperAdmin(superAdm);
-          if (resMember) {
+          if (hasResellerImpersonation && storedResellerImp?.targetResellerId) {
+            setReseller({
+              id: storedResellerImp.targetResellerId,
+              name: storedResellerImp.targetResellerName || "Revenda Parceira",
+              role: "super_admin",
+            });
+          } else if (resMember) {
             const rData = resMember.resellers as unknown as { id?: string; name?: string } | Array<{ id?: string; name?: string }> | null;
             const rObj = Array.isArray(rData) ? rData[0] : rData;
             setReseller({
@@ -418,6 +471,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const savedContext = typeof window !== "undefined" ? localStorage.getItem("woodesk_active_context") as ActiveContext | null : null;
           if (hasImpersonation) {
             setActiveContextState("company");
+          } else if (hasResellerImpersonation) {
+            setActiveContextState("reseller");
           } else if (mega) {
             setActiveContextState("platform");
           } else if (superAdm) {
@@ -572,9 +627,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     disableMockMode();
     const supabase = createClient();
     try {
+      await fetch("/api/account/impersonate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "exit_reseller" }),
+      });
+    } catch { }
+    try {
       await supabase.auth.signOut();
     } catch {
       // Ignore Supabase network errors in mock mode
+    }
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.removeItem("woodesk_impersonation");
+        localStorage.removeItem("woodesk_reseller_impersonation");
+        localStorage.removeItem("woodesk_active_context");
+      } catch { }
     }
     setUser(null);
     setProfile(null);
@@ -642,11 +711,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           throw new Error(data.error || "Não foi possível acessar a conta do cliente.");
         }
 
-        const origContext: ActiveContext = isMegaAdmin ? "platform" : "reseller";
+        const origContext: ActiveContext = resellerImpersonation.isImpersonating
+          ? "reseller"
+          : isMegaAdmin
+            ? "platform"
+            : "reseller";
+        const preservedOrigAccountId =
+          impersonation.isImpersonating && impersonation.originalAccountId
+            ? impersonation.originalAccountId
+            : data.originalAccountId || account?.id || null;
+        const preservedOrigRole =
+          impersonation.isImpersonating && impersonation.originalAccountRole
+            ? impersonation.originalAccountRole
+            : data.originalAccountRole || profile?.account_role || "owner";
+
         const impState: ImpersonationState = {
           isImpersonating: true,
-          originalAccountId: data.originalAccountId || account?.id || null,
-          originalAccountRole: data.originalAccountRole || profile?.account_role || "owner",
+          originalAccountId: preservedOrigAccountId,
+          originalAccountRole: preservedOrigRole,
           originalContext: origContext,
           targetAccountId,
           targetAccountName: data.targetAccount?.name || targetAccountName,
@@ -657,7 +739,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           try {
             localStorage.setItem("woodesk_impersonation", JSON.stringify(impState));
             localStorage.setItem("woodesk_active_context", "company");
-          } catch {}
+          } catch { }
+          window.location.assign("/dashboard");
+          return;
         }
         setActiveContextState("company");
 
@@ -672,14 +756,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw err;
       }
     },
-    [account?.id, profile?.account_role, isMegaAdmin, user, fetchProfile, router]
+    [
+      account?.id,
+      profile?.account_role,
+      isMegaAdmin,
+      resellerImpersonation.isImpersonating,
+      impersonation.isImpersonating,
+      impersonation.originalAccountId,
+      impersonation.originalAccountRole,
+      user,
+      fetchProfile,
+      router,
+    ]
   );
 
   const exitTenant = useCallback(async () => {
     try {
       const origAccountId = impersonation.originalAccountId;
       const origRole = impersonation.originalAccountRole || "owner";
-      const origContext = impersonation.originalContext || (isMegaAdmin ? "platform" : "reseller");
+      const origContext =
+        impersonation.originalContext ||
+        (resellerImpersonation.isImpersonating ? "reseller" : isMegaAdmin ? "platform" : "reseller");
 
       if (origAccountId) {
         const res = await fetch("/api/account/impersonate", {
@@ -707,11 +804,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       };
 
       setImpersonation(emptyImpState);
+      const returnRoute = origContext === "platform" ? "/platform/tenants" : "/reseller";
       if (typeof window !== "undefined") {
         try {
           localStorage.removeItem("woodesk_impersonation");
           localStorage.setItem("woodesk_active_context", origContext);
-        } catch {}
+        } catch { }
+        window.location.assign(returnRoute);
+        return;
       }
       setActiveContextState(origContext);
 
@@ -720,12 +820,84 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await fetchProfile(user.id);
       }
 
-      router.push(origContext === "platform" ? "/platform/tenants" : "/reseller");
+      router.push(returnRoute);
     } catch (err) {
       console.error("[AuthProvider] exitTenant error:", err);
       throw err;
     }
-  }, [impersonation, isMegaAdmin, user, fetchProfile, router]);
+  }, [impersonation, resellerImpersonation.isImpersonating, isMegaAdmin, user, fetchProfile, router]);
+
+  const enterReseller = useCallback(
+    async (targetResellerId: string, targetResellerName: string) => {
+      try {
+        const res = await fetch("/api/account/impersonate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "enter_reseller", targetResellerId }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || "Não foi possível acessar o portal da revenda.");
+        }
+
+        const nextState: ResellerImpersonationState = {
+          isImpersonating: true,
+          targetResellerId,
+          targetResellerName: data.targetReseller?.name || targetResellerName,
+        };
+
+        setResellerImpersonation(nextState);
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.setItem("woodesk_reseller_impersonation", JSON.stringify(nextState));
+            localStorage.setItem("woodesk_active_context", "reseller");
+          } catch { }
+          window.location.assign("/reseller");
+          return;
+        }
+        setActiveContextState("reseller");
+        router.push("/reseller");
+      } catch (err) {
+        console.error("[AuthProvider] enterReseller error:", err);
+        throw err;
+      }
+    },
+    [router]
+  );
+
+  const exitReseller = useCallback(async () => {
+    try {
+      const res = await fetch("/api/account/impersonate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "exit_reseller" }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        console.warn("[AuthProvider] exitReseller API warning:", data.error);
+      }
+
+      setResellerImpersonation({
+        isImpersonating: false,
+        targetResellerId: null,
+        targetResellerName: null,
+      });
+
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.removeItem("woodesk_reseller_impersonation");
+          localStorage.setItem("woodesk_active_context", "platform");
+        } catch { }
+        window.location.assign("/platform/resellers");
+        return;
+      }
+      setActiveContextState("platform");
+      router.push("/platform/resellers");
+    } catch (err) {
+      console.error("[AuthProvider] exitReseller error:", err);
+      throw err;
+    }
+  }, [router]);
 
   // Signed out is not a broken account — the shell redirects to /login
   // before anything reads this.
@@ -760,8 +932,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         userLevel,
         landingRoute,
         impersonation,
+        resellerImpersonation,
         enterTenant,
         exitTenant,
+        enterReseller,
+        exitReseller,
         ...derived,
       }}
     >
@@ -789,7 +964,7 @@ export function useAuth(): AuthContextValue {
       signOut: async () => {
         window.location.href = "/login";
       },
-      refreshProfile: async () => {},
+      refreshProfile: async () => { },
       account: null,
       defaultCurrency: DEFAULT_CURRENCY,
       // Outside the provider there is nothing to resolve yet — 'loading'
@@ -809,7 +984,7 @@ export function useAuth(): AuthContextValue {
       isSuperAdmin: false,
       reseller: null,
       activeContext: "company",
-      switchContext: () => {},
+      switchContext: () => { },
       userLevel: "operator",
       landingRoute: "/inbox",
       impersonation: {
@@ -820,8 +995,15 @@ export function useAuth(): AuthContextValue {
         targetAccountId: null,
         targetAccountName: null,
       },
-      enterTenant: async () => {},
-      exitTenant: async () => {},
+      resellerImpersonation: {
+        isImpersonating: false,
+        targetResellerId: null,
+        targetResellerName: null,
+      },
+      enterTenant: async () => { },
+      exitTenant: async () => { },
+      enterReseller: async () => { },
+      exitReseller: async () => { },
     };
   }
   return ctx;

@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
+import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
-import { getUserReseller, listResellerCompanies } from "@/lib/resellers/resellers";
 import type { Reseller, ResellerManagedCompany, ResellerMember } from "@/lib/resellers/types";
 import {
   Building,
@@ -31,7 +30,6 @@ import { CreateCompanyDialog } from "@/components/reseller/create-company-dialog
 export default function ResellerPortalPage() {
   const t = useTranslations("Reseller.page");
   const { user, enterTenant } = useAuth();
-  const supabase = createClient();
 
   const [loading, setLoading] = useState(true);
   const [partner, setPartner] = useState<{
@@ -46,6 +44,7 @@ export default function ResellerPortalPage() {
       setEnteringId(id);
       await enterTenant(id, name);
     } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Não foi possível acessar a conta.");
       console.error("[ResellerPortalPage] enterTenant error:", err);
     } finally {
       setEnteringId(null);
@@ -56,17 +55,27 @@ export default function ResellerPortalPage() {
     if (!user) return;
     setLoading(true);
 
-    const res = await getUserReseller(supabase, user.id);
-    if (res) {
-      setPartner(res);
-      const list = await listResellerCompanies(supabase, res.reseller.id);
-      setCompanies(list);
-    } else {
+    try {
+      const res = await fetch("/api/reseller/portal", { cache: "no-store" });
+      if (!res.ok) {
+        setPartner(null);
+        setCompanies([]);
+      } else {
+        const data = (await res.json()) as {
+          reseller: Reseller;
+          membership: ResellerMember;
+          companies: ResellerManagedCompany[];
+        };
+        setPartner({ reseller: data.reseller, membership: data.membership });
+        setCompanies(data.companies ?? []);
+      }
+    } catch {
       setPartner(null);
+      setCompanies([]);
     }
 
     setLoading(false);
-  }, [user, supabase]);
+  }, [user]);
 
   useEffect(() => {
     loadData();

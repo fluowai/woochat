@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { RESELLER_IMPERSONATION_COOKIE } from "@/lib/resellers/impersonation";
 
 export async function POST(request: Request) {
   try {
@@ -17,6 +18,7 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => null)) as {
       action?: string;
       targetAccountId?: string;
+      targetResellerId?: string;
       originalAccountId?: string;
       originalAccountRole?: string;
     } | null;
@@ -124,9 +126,12 @@ export async function POST(request: Request) {
       try {
         await adminDb.from("audit_log").insert({
           account_id: targetAccountId,
-          user_id: user.id,
+          actor_id: user.id,
+          actor_role: isMegaAdmin ? "mega_admin" : "super_admin",
           action: "account_impersonation_start",
-          metadata: {
+          target_type: "account",
+          target_id: targetAccountId,
+          details: {
             actor_user_id: user.id,
             target_account_id: targetAccountId,
             target_account_name: targetAccount.name,
@@ -180,9 +185,12 @@ export async function POST(request: Request) {
       try {
         await adminDb.from("audit_log").insert({
           account_id: originalAccountId,
-          user_id: user.id,
+          actor_id: user.id,
+          actor_role: isMegaAdmin ? "mega_admin" : "super_admin",
           action: "account_impersonation_exit",
-          metadata: {
+          target_type: "account",
+          target_id: originalAccountId,
+          details: {
             actor_user_id: user.id,
             restored_account_id: originalAccountId,
           },
@@ -197,8 +205,94 @@ export async function POST(request: Request) {
       });
     }
 
+    // Action: ENTER RESELLER ORGANIZATION (MEGA ADMIN ONLY)
+    if (action === "enter_reseller") {
+      if (!isMegaAdmin) {
+        return NextResponse.json(
+          { error: "Apenas Mega Admins podem acessar portais de revendas." },
+          { status: 403 }
+        );
+      }
+
+      const targetResellerId = body?.targetResellerId;
+      if (!targetResellerId) {
+        return NextResponse.json(
+          { error: "ID da revenda de destino não fornecido." },
+          { status: 400 }
+        );
+      }
+
+      const { data: targetReseller, error: resErr } = await adminDb
+        .from("resellers")
+        .select("id, name, slug, status")
+        .eq("id", targetResellerId)
+        .maybeSingle();
+
+      if (resErr || !targetReseller) {
+        return NextResponse.json(
+          { error: "Revenda não encontrada." },
+          { status: 404 }
+        );
+      }
+
+      try {
+        await adminDb.from("audit_log").insert({
+          actor_id: user.id,
+          actor_role: "mega_admin",
+          action: "reseller_impersonation_start",
+          target_id: targetReseller.id,
+          target_type: "reseller",
+          meta: {
+            target_reseller_id: targetReseller.id,
+            target_reseller_name: targetReseller.name,
+          },
+        });
+      } catch (logErr) {
+        console.warn("[impersonate] reseller audit log warning:", logErr);
+      }
+
+      const res = NextResponse.json({
+        success: true,
+        targetReseller: {
+          id: targetReseller.id,
+          name: targetReseller.name,
+        },
+      });
+      res.cookies.set(RESELLER_IMPERSONATION_COOKIE, targetReseller.id, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 8,
+        secure: process.env.NODE_ENV === "production",
+      });
+      return res;
+    }
+
+    // Action: EXIT RESELLER ORGANIZATION
+    if (action === "exit_reseller") {
+      try {
+        await adminDb.from("audit_log").insert({
+          actor_id: user.id,
+          actor_role: isMegaAdmin ? "mega_admin" : "super_admin",
+          action: "reseller_impersonation_exit",
+        });
+      } catch (logErr) {
+        console.warn("[impersonate] reseller exit audit log warning:", logErr);
+      }
+
+      const res = NextResponse.json({ success: true });
+      res.cookies.set(RESELLER_IMPERSONATION_COOKIE, "", {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 0,
+        secure: process.env.NODE_ENV === "production",
+      });
+      return res;
+    }
+
     return NextResponse.json(
-      { error: "Ação inválida. Use 'enter' ou 'exit'." },
+      { error: "Ação inválida. Use 'enter', 'exit', 'enter_reseller' ou 'exit_reseller'." },
       { status: 400 }
     );
   } catch (err) {

@@ -141,19 +141,22 @@ export function Sidebar({
     canEditSettings,
     signOut,
     impersonation,
+    resellerImpersonation,
     exitTenant,
+    exitReseller,
   } = useAuth();
   const totalUnread = useTotalUnread();
   const unreadNotifications = useUnreadNotifications();
 
   const effectiveContext = useMemo(() => {
     if (impersonation.isImpersonating) return "company";
+    if (resellerImpersonation.isImpersonating) return "reseller";
     if (pathname.startsWith("/platform") && isMegaAdmin) return "platform";
     if (pathname.startsWith("/reseller") && isSuperAdmin) return "reseller";
     if (isMegaAdmin) return "platform";
     if (isSuperAdmin) return "reseller";
     return activeContext;
-  }, [impersonation.isImpersonating, pathname, isMegaAdmin, isSuperAdmin, activeContext]);
+  }, [impersonation.isImpersonating, resellerImpersonation.isImpersonating, pathname, isMegaAdmin, isSuperAdmin, activeContext]);
 
   const visibleNavItems = useMemo(() => {
     const items: Array<{
@@ -353,6 +356,30 @@ export function Sidebar({
               >
                 <ArrowLeft className="size-3.5" />
                 <span>Voltar para Gestão</span>
+              </button>
+            )}
+          </div>
+        ) : resellerImpersonation.isImpersonating ? (
+          <div className={cn("transition-all duration-300", collapsed ? "p-1.5" : "px-3 pt-3 pb-1")}>
+            {collapsed ? (
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={exitReseller}
+                  title="Sair da revenda e voltar para a Plataforma"
+                  className="flex size-9 items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:bg-amber-500 hover:text-white transition-all shadow-xs"
+                >
+                  <ArrowLeft className="size-4" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={exitReseller}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500 hover:text-white transition-all shadow-xs"
+              >
+                <ArrowLeft className="size-3.5" />
+                <span>Voltar para Plataforma</span>
               </button>
             )}
           </div>
