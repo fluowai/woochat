@@ -2,6 +2,20 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-11 — Correção da Conexão WhatsApp via QR Code (Whatsmeow / Modal WooHub)
+
+- **Causa raiz**:
+  1. `services/whatsmeow/whatsapp/client.go` (`StartSession`): recebia `r.Context()` (cancelado assim que o HTTP retornava) ou timeout de 30s (`main.go`) e repassava para `client.GetQRChannel(ctx)`, cancelando o canal de pareamento logo após emitir o primeiro QR code.
+  2. `services/whatsmeow/whatsapp/client.go` (`GetStatus`): considerava `m.Client.IsConnected()` como `"connected"` mesmo sem `m.Client.Store.ID != nil` (durante o pareamento QR, o WebSocket Noise já fica conectado), fazendo `/api/sessions/{id}/qr` parar de devolver o QR code.
+  3. `src/app/api/whatsapp/instances/route.ts` (`POST`): disparava `/api/sessions` e `/api/sessions/{id}/start` em sequência sem deduplicação e checava `sData?.status === 'CONNECTED'` em maiúsculo.
+  4. `src/components/settings/wa-akg-connect-modal.tsx`: ao expirar o contador de 45s ou receber `disconnected` sem QR no polling, não solicitava novo QR (`fetchSession(true)`).
+- **Correções**:
+  - `services/whatsmeow/whatsapp/client.go`, `services/whatsmeow/whatsapp/events.go`, `services/whatsmeow/main.go`: contexto dedicado de longa duração para `GetQRChannel`, mutex `startMu`, espera breve pelo 1º QR, verificação de `Store.ID != nil` em `GetStatus`, tratamento de `PairSuccess`/`Disconnected`/`LoggedOut`.
+  - `src/app/api/whatsapp/instances/route.ts` & `src/components/settings/wa-akg-connect-modal.tsx`: normalização case-insensitive de status exigindo identidade (`me`/`phone`), aproveitamento imediato do QR retornado por `/api/sessions`, e renovação automática de QR expirado no modal.
+- **Validação**:
+  - `go vet ./...` e `go build ./...` em `services/whatsmeow`: 0 erros.
+  - `npx eslint src/app/api/whatsapp/instances/route.ts src/components/settings/wa-akg-connect-modal.tsx`: 0 erros.
+
 ## 2026-11-11 — Gestão de Usuários Diretos (Sem Revenda), Venda de Planos e Acesso de Suporte via Chave (Mega Admin)
 
 - **Solicitação**:

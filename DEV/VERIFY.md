@@ -1,5 +1,12 @@
 # DEV/VERIFY.md — verificação
 
+## Conexão WhatsApp QR Code — Whatsmeow & Instâncias (2026-11-11)
+
+| Gate | Comando | Resultado |
+|---|---|---|
+| Go Vet & Build | `cd services/whatsmeow ; go vet ./... ; go build ./...` | ✅ 0 erros |
+| Lint (escopo) | `npx eslint src/app/api/whatsapp/instances/route.ts src/components/settings/wa-akg-connect-modal.tsx` | ✅ 0 erros (7 warnings pré-existentes) |
+
 ## Usuários Diretos, Venda de Planos e Acesso via Chave — Mega Admin (2026-11-11)
 
 | Gate | Comando | Resultado |

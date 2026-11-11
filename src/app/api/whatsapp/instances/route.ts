@@ -175,11 +175,14 @@ export async function GET(req: NextRequest) {
         engineOnline = true;
         const resJson = await sessionRes.json().catch(() => ({}));
         const sData = resJson?.data || resJson;
-        const sStatus = sData?.status; // e.g. "CONNECTED", "WORKING", "SCAN_QR", "STOPPED"
+        const sStatus = typeof sData?.status === 'string' ? sData.status.toUpperCase() : '';
+        const hasIdentity = Boolean(sData?.me?.id || sData?.phone);
 
-        if (sStatus === 'CONNECTED' || sStatus === 'WORKING' || sData?.me) {
+        if ((sStatus === 'CONNECTED' || sStatus === 'WORKING') && hasIdentity) {
           status = 'connected';
-          const detectedPhone = sData?.me?.id ? sData.me.id.split('@')[0].split(':')[0] : null;
+          const detectedPhone = sData?.me?.id
+            ? sData.me.id.split('@')[0].split(':')[0]
+            : sData?.phone || null;
           if (detectedPhone) {
             phone = detectedPhone.startsWith('+') ? detectedPhone : `+${detectedPhone}`;
             // Sync to whatsapp_channels if not already connected
@@ -200,19 +203,25 @@ export async function GET(req: NextRequest) {
               console.warn('[WA instances] Upsert exception:', e);
             }
           }
-        } else if (sStatus === 'STOPPED') {
-          // If stopped, trigger start in the background to bring Baileys alive
-          fetch(`${baseUrl}/api/sessions/${sessionId}/start`, {
-            method: 'POST',
-            headers: { 'X-API-Key': apiKey },
-          }).catch(() => {});
-        } else if (sStatus === 'SCAN_QR') {
-          if (status !== 'connected') status = 'scan_qr';
+        } else if (sStatus === 'STOPPED' || sStatus === 'DISCONNECTED') {
+          if (!connectedChannel) status = 'disconnected';
+          if (sStatus === 'STOPPED') {
+            fetch(`${baseUrl}/api/sessions/${sessionId}/start`, {
+              method: 'POST',
+              headers: { 'X-API-Key': apiKey },
+            }).catch(() => {});
+          }
+        } else if (sStatus === 'SCAN_QR' || sStatus === 'CONNECTING') {
+          status = 'scan_qr';
+          const inlineQr = sData?.base64 || sData?.qrCode || sData?.qr || null;
+          if (inlineQr) {
+            qrCode = await formatQrToDataUrl(inlineQr);
+          }
         }
       }
 
-      // 2. Fetch QR code if not already connected
-      if (status !== 'connected') {
+      // 2. Fetch QR code if not already connected and no inline QR yet
+      if (status !== 'connected' && !qrCode) {
         const qrRes = await fetch(`${baseUrl}/api/sessions/${sessionId}/qr`, {
           headers: { 'X-API-Key': apiKey },
           signal: AbortSignal.timeout(8000),
@@ -220,7 +229,7 @@ export async function GET(req: NextRequest) {
         if (qrRes.ok) {
           engineOnline = true;
           const qrData = await qrRes.json().catch(() => null);
-          const raw = qrData?.base64 || qrData?.qr || qrData?.qrCode || qrData?.data || null;
+          const raw = qrData?.base64 || qrData?.qrCode || qrData?.qr || qrData?.data || null;
           if (raw) {
             qrCode = await formatQrToDataUrl(raw);
           }
@@ -451,9 +460,7 @@ export async function POST(req: NextRequest) {
     let connectedPhone: string | null = null;
 
     try {
-      // Step A: Ensure session is registered in WooHub.
-      // POST /api/sessions creates the session. If it already exists (409 or 500 Unique constraint),
-      // that is expected and safe to ignore.
+      // Step A: Ensure session is registered and started in Whatsmeow/WooHub.
       try {
         const createRes = await fetch(`${baseUrl}/api/sessions`, {
           method: 'POST',
@@ -465,32 +472,61 @@ export async function POST(req: NextRequest) {
             sessionId,
             name: sessionName,
           }),
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.timeout(10000),
         });
         if (createRes.ok) {
           engineOnline = true;
+          const createData = await createRes.json().catch(() => null);
+          const createStatus =
+            typeof createData?.status === 'string' ? createData.status.toUpperCase() : '';
+          if (
+            (createStatus === 'CONNECTED' || createStatus === 'WORKING') &&
+            (createData?.me?.id || createData?.phone)
+          ) {
+            isConnected = true;
+            const detected = createData?.me?.id
+              ? createData.me.id.split('@')[0].split(':')[0]
+              : createData?.phone;
+            if (detected) {
+              connectedPhone = detected.startsWith('+') ? detected : `+${detected}`;
+            }
+          } else {
+            const rawCreateQr =
+              createData?.base64 || createData?.qrCode || createData?.qr || null;
+            if (rawCreateQr) {
+              qrCode = await formatQrToDataUrl(rawCreateQr);
+            }
+          }
         } else if (createRes.status === 401) {
           engineError = 'WooHub API: Não autorizado (verifique a API Key).';
         }
       } catch {}
 
-      // Step B: Start or revive the Baileys session
-      try {
-        const startRes = await fetch(`${baseUrl}/api/sessions/${sessionId}/start`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-API-Key': apiKey,
-          },
-          signal: AbortSignal.timeout(8000),
-        });
-        if (startRes.ok) {
-          engineOnline = true;
-        }
-      } catch {}
+      // Step B: Start or revive session only if Step A didn't already return QR or connected state
+      if (!isConnected && !qrCode) {
+        try {
+          const startRes = await fetch(`${baseUrl}/api/sessions/${sessionId}/start`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-API-Key': apiKey,
+            },
+            signal: AbortSignal.timeout(10000),
+          });
+          if (startRes.ok) {
+            engineOnline = true;
+            const startData = await startRes.json().catch(() => null);
+            const rawStartQr =
+              startData?.base64 || startData?.qrCode || startData?.qr || null;
+            if (rawStartQr) {
+              qrCode = await formatQrToDataUrl(rawStartQr);
+            }
+          }
+        } catch {}
+      }
 
       // Step C: Poll for session status and QR code (up to 4 attempts with short backoff)
-      for (let attempt = 0; attempt < 4; attempt++) {
+      for (let attempt = 0; attempt < 4 && !qrCode && !isConnected; attempt++) {
         // Check session details
         try {
           const detailRes = await fetch(`${baseUrl}/api/sessions/${sessionId}`, {
@@ -501,16 +537,20 @@ export async function POST(req: NextRequest) {
             engineOnline = true;
             const detailData = await detailRes.json().catch(() => ({}));
             const sData = detailData?.data || detailData;
-            if (sData?.status === 'CONNECTED' || sData?.status === 'WORKING' || sData?.me) {
+            const sStatus = typeof sData?.status === 'string' ? sData.status.toUpperCase() : '';
+            if ((sStatus === 'CONNECTED' || sStatus === 'WORKING') && (sData?.me || sData?.phone)) {
               isConnected = true;
-              const detectedPhone = sData?.me?.id ? sData.me.id.split('@')[0].split(':')[0] : null;
+              const detectedPhone = sData?.me?.id
+                ? sData.me.id.split('@')[0].split(':')[0]
+                : sData?.phone || null;
               if (detectedPhone) {
                 connectedPhone = detectedPhone.startsWith('+') ? detectedPhone : `+${detectedPhone}`;
               }
               break;
             }
-            if (sData?.qr) {
-              qrCode = await formatQrToDataUrl(sData.qr);
+            const inlineQr = sData?.base64 || sData?.qrCode || sData?.qr || null;
+            if (inlineQr) {
+              qrCode = await formatQrToDataUrl(inlineQr);
               break;
             }
           }
@@ -525,7 +565,7 @@ export async function POST(req: NextRequest) {
           if (qrRes.ok) {
             engineOnline = true;
             const qrData = await qrRes.json().catch(() => null);
-            const raw = qrData?.base64 || qrData?.qr || qrData?.qrCode || qrData?.data || null;
+            const raw = qrData?.base64 || qrData?.qrCode || qrData?.qr || qrData?.data || null;
             if (raw) {
               qrCode = await formatQrToDataUrl(raw);
               break;

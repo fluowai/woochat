@@ -123,6 +123,10 @@ export function WaAkgConnectModal({
             clearInterval(interval);
           } else if (data.qrCode && data.qrCode !== qrCode) {
             setQrCode(data.qrCode);
+            setCountdown(45);
+          } else if (data.status === "disconnected" && !data.qrCode) {
+            // QR expired on engine; silently request a fresh session QR
+            fetchSession(true);
           }
         }
       } catch {
@@ -131,7 +135,7 @@ export function WaAkgConnectModal({
     }, 3000);
 
     return () => clearInterval(interval);
-  }, [open, status, qrCode, onConnected]);
+  }, [open, status, qrCode, onConnected, fetchSession]);
 
   // Countdown timer for QR expiration
   useEffect(() => {
@@ -139,7 +143,7 @@ export function WaAkgConnectModal({
     const timer = setInterval(() => {
       setCountdown((c) => {
         if (c <= 1) {
-          fetchSession(false);
+          fetchSession(true);
           return 45;
         }
         return c - 1;

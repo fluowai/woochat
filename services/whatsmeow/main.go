@@ -48,9 +48,7 @@ func main() {
 		go func() {
 			time.Sleep(1 * time.Second)
 			log.Println("[Main] Auto-starting WhatsApp session...")
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
-			if err := waMgr.StartSession(ctx); err != nil {
+			if err := waMgr.StartSession(context.Background()); err != nil {
 				log.Printf("[Main] StartSession initial notice: %v", err)
 			}
 		}()

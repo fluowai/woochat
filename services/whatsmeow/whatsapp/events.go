@@ -22,25 +22,60 @@ type WebhookPayload struct {
 // EventHandler handles all incoming events from Whatsmeow
 func (m *WhatsAppManager) EventHandler(rawEvt interface{}) {
 	switch evt := rawEvt.(type) {
+	case *events.PairSuccess:
+		log.Printf("[Whatsmeow] PairSuccess for JID: %s", evt.ID.String())
+		m.mu.Lock()
+		m.activePhone = FormatE164(evt.ID.User)
+		m.currentQR = ""
+		m.qrDataURL = ""
+		m.qrActive = false
+		m.status = "connecting"
+		m.mu.Unlock()
+
 	case *events.Connected:
 		log.Println("[Whatsmeow] Connected to WhatsApp network")
 		m.mu.Lock()
-		m.status = "connected"
 		if m.Client != nil && m.Client.Store.ID != nil {
+			m.status = "connected"
 			m.activePhone = FormatE164(m.Client.Store.ID.User)
 		}
+		activePhone := m.activePhone
 		m.mu.Unlock()
 
-		go func() {
-			acctId, _ := m.DB.ResolveAccountId(context.Background())
-			_ = m.DB.UpsertConnectedChannel(context.Background(), acctId, m.activePhone, "")
-		}()
+		if activePhone != "" {
+			go func(p string) {
+				acctId, _ := m.DB.ResolveAccountId(context.Background())
+				_ = m.DB.UpsertConnectedChannel(context.Background(), acctId, p, "")
+			}(activePhone)
+		}
+
+	case *events.Disconnected:
+		log.Println("[Whatsmeow] Disconnected from WhatsApp network")
+		m.mu.Lock()
+		if m.Client == nil || m.Client.Store.ID == nil {
+			m.status = "disconnected"
+			m.qrActive = false
+			m.currentQR = ""
+			m.qrDataURL = ""
+		}
+		m.mu.Unlock()
 
 	case *events.LoggedOut:
 		log.Printf("[Whatsmeow] Session logged out: %v", evt.Reason)
 		m.mu.Lock()
+		if m.qrCancel != nil {
+			m.qrCancel()
+			m.qrCancel = nil
+		}
+		m.qrActive = false
 		m.status = "disconnected"
 		m.activePhone = ""
+		m.currentQR = ""
+		m.qrDataURL = ""
+		if m.Client != nil {
+			m.Client.Disconnect()
+			m.Client = nil
+		}
 		m.mu.Unlock()
 
 	case *events.Message:

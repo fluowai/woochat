@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"sync"
+	"time"
 
 	"github.com/skip2/go-qrcode"
 	"go.mau.fi/whatsmeow"
@@ -24,7 +25,10 @@ type WhatsAppManager struct {
 	Storage   *storage.MinioService
 	DB        *db.DBService
 
+	startMu     sync.Mutex
 	mu          sync.RWMutex
+	qrCancel    context.CancelFunc
+	qrActive    bool
 	currentQR   string
 	qrDataURL   string
 	status      string // "connected", "scan_qr", "disconnected", "connecting"
@@ -52,12 +56,38 @@ func NewWhatsAppManager(cfg *config.Config, minioService *storage.MinioService, 
 
 // StartSession initializes the device and client connection
 func (m *WhatsAppManager) StartSession(ctx context.Context) error {
-	m.mu.Lock()
-	if m.Client != nil && m.Client.IsConnected() {
+	m.startMu.Lock()
+	defer m.startMu.Unlock()
+
+	m.mu.RLock()
+	existingClient := m.Client
+	qrActive := m.qrActive
+	hasQR := m.qrDataURL != ""
+	prevCancel := m.qrCancel
+	m.mu.RUnlock()
+
+	if existingClient != nil {
+		// Already paired and connected
+		if existingClient.Store.ID != nil && existingClient.IsConnected() {
+			return nil
+		}
+		// Already actively waiting for QR scan with a live QR channel
+		if existingClient.Store.ID == nil && qrActive && hasQR && existingClient.IsConnected() {
+			return nil
+		}
+		// Otherwise tear down stale/expired client before starting a fresh session
+		if prevCancel != nil {
+			prevCancel()
+		}
+		existingClient.Disconnect()
+		m.mu.Lock()
+		m.Client = nil
+		m.qrCancel = nil
+		m.qrActive = false
+		m.currentQR = ""
+		m.qrDataURL = ""
 		m.mu.Unlock()
-		return nil
 	}
-	m.mu.Unlock()
 
 	// Get or create device
 	deviceStore, err := m.Container.GetFirstDevice(ctx)
@@ -79,22 +109,47 @@ func (m *WhatsAppManager) StartSession(ctx context.Context) error {
 	m.mu.Unlock()
 
 	if client.Store.ID == nil {
-		// Device is not paired yet. Generate QR code
+		// Device is not paired yet. Use a long-lived background context for QR pairing
+		// so the HTTP request completing does NOT cancel GetQRChannel.
+		qrCtx, qrCancel := context.WithCancel(context.Background())
+
 		m.mu.Lock()
 		m.status = "scan_qr"
+		m.qrCancel = qrCancel
+		m.qrActive = true
 		m.mu.Unlock()
 
-		qrChan, err := client.GetQRChannel(ctx)
+		qrChan, err := client.GetQRChannel(qrCtx)
 		if err != nil {
+			qrCancel()
+			m.mu.Lock()
+			m.qrActive = false
+			m.qrCancel = nil
+			m.status = "disconnected"
+			m.mu.Unlock()
 			return fmt.Errorf("failed to get QR channel: %w", err)
 		}
 
 		err = client.Connect()
 		if err != nil {
+			qrCancel()
+			m.mu.Lock()
+			m.qrActive = false
+			m.qrCancel = nil
+			m.status = "disconnected"
+			m.mu.Unlock()
 			return fmt.Errorf("failed to connect: %w", err)
 		}
 
-		go m.handleQRStream(qrChan)
+		firstQRReady := make(chan struct{})
+		go m.handleQRStream(qrChan, qrCancel, firstQRReady)
+
+		// Wait briefly for the first QR code to arrive so the initial response already includes it
+		select {
+		case <-firstQRReady:
+		case <-ctx.Done():
+		case <-time.After(3 * time.Second):
+		}
 	} else {
 		// Already paired device
 		phone := client.Store.ID.User
@@ -106,6 +161,9 @@ func (m *WhatsAppManager) StartSession(ctx context.Context) error {
 		err = client.Connect()
 		if err != nil {
 			log.Printf("[Whatsmeow] Connect error: %v", err)
+			m.mu.Lock()
+			m.status = "disconnected"
+			m.mu.Unlock()
 			return err
 		}
 
@@ -116,16 +174,25 @@ func (m *WhatsAppManager) StartSession(ctx context.Context) error {
 		log.Printf("[Whatsmeow] Reconnected session with phone: %s", m.activePhone)
 
 		// Sync with database whatsapp_channels
-		go func() {
+		go func(activePhone string) {
 			acctId, _ := m.DB.ResolveAccountId(context.Background())
-			_ = m.DB.UpsertConnectedChannel(context.Background(), acctId, m.activePhone, fmt.Sprintf("WhatsApp (%s)", m.activePhone))
-		}()
+			_ = m.DB.UpsertConnectedChannel(context.Background(), acctId, activePhone, fmt.Sprintf("WhatsApp (%s)", activePhone))
+		}(m.activePhone)
 	}
 
 	return nil
 }
 
-func (m *WhatsAppManager) handleQRStream(qrChan <-chan whatsmeow.QRChannelItem) {
+func (m *WhatsAppManager) handleQRStream(qrChan <-chan whatsmeow.QRChannelItem, qrCancel context.CancelFunc, firstQRReady chan struct{}) {
+	defer qrCancel()
+	signaled := false
+	signalReady := func() {
+		if !signaled {
+			signaled = true
+			close(firstQRReady)
+		}
+	}
+
 	for item := range qrChan {
 		switch item.Event {
 		case "code":
@@ -140,37 +207,74 @@ func (m *WhatsAppManager) handleQRStream(qrChan <-chan whatsmeow.QRChannelItem) 
 			m.currentQR = item.Code
 			m.qrDataURL = dataURL
 			m.status = "scan_qr"
+			m.qrActive = true
 			m.mu.Unlock()
+			signalReady()
 
 		case "success":
 			log.Println("[Whatsmeow] Successfully paired QR code!")
 			m.mu.Lock()
 			m.currentQR = ""
 			m.qrDataURL = ""
+			m.qrActive = false
+			m.qrCancel = nil
 			m.status = "connected"
 			if m.Client != nil && m.Client.Store.ID != nil {
 				m.activePhone = FormatE164(m.Client.Store.ID.User)
 			}
+			activePhone := m.activePhone
 			m.mu.Unlock()
+			signalReady()
 
 			// Sync with DB
-			go func() {
-				acctId, _ := m.DB.ResolveAccountId(context.Background())
-				_ = m.DB.UpsertConnectedChannel(context.Background(), acctId, m.activePhone, fmt.Sprintf("WhatsApp (%s)", m.activePhone))
-			}()
+			if activePhone != "" {
+				go func(p string) {
+					acctId, _ := m.DB.ResolveAccountId(context.Background())
+					_ = m.DB.UpsertConnectedChannel(context.Background(), acctId, p, fmt.Sprintf("WhatsApp (%s)", p))
+				}(activePhone)
+			}
 
 		case "timeout":
 			log.Println("[Whatsmeow] QR code scan timed out")
 			m.mu.Lock()
+			m.qrActive = false
+			m.qrCancel = nil
+			m.currentQR = ""
+			m.qrDataURL = ""
 			if m.status != "connected" {
-				m.status = "scan_qr"
+				m.status = "disconnected"
 			}
+			client := m.Client
 			m.mu.Unlock()
+			if client != nil && client.Store.ID == nil {
+				client.Disconnect()
+			}
+			signalReady()
 
 		default:
-			log.Printf("[Whatsmeow] QR event: %s", item.Event)
+			log.Printf("[Whatsmeow] QR event: %s (err=%v)", item.Event, item.Error)
+			if item.Event == "error" || item.Error != nil {
+				m.mu.Lock()
+				m.qrActive = false
+				m.qrCancel = nil
+				m.currentQR = ""
+				m.qrDataURL = ""
+				if m.status != "connected" {
+					m.status = "disconnected"
+				}
+				m.mu.Unlock()
+				signalReady()
+			}
 		}
 	}
+
+	m.mu.Lock()
+	m.qrActive = false
+	if m.status != "connected" && m.currentQR == "" {
+		m.status = "disconnected"
+	}
+	m.mu.Unlock()
+	signalReady()
 }
 
 // GetStatus returns the current connection status, active phone, and QR code data URL
@@ -179,25 +283,42 @@ func (m *WhatsAppManager) GetStatus() (status, phone, qrDataURL, rawQR string) {
 	defer m.mu.RUnlock()
 
 	status = m.status
-	if m.Client != nil && m.Client.IsConnected() {
+	phone = m.activePhone
+
+	// Only report "connected" when the device is actually paired (Store.ID != nil) and connected.
+	// During QR pairing, client.IsConnected() is true on the Noise socket even before login!
+	if m.Client != nil && m.Client.Store.ID != nil && m.Client.IsConnected() {
 		status = "connected"
+		if phone == "" {
+			phone = FormatE164(m.Client.Store.ID.User)
+		}
 	} else if status == "connected" {
 		status = "disconnected"
 	}
 
-	return status, m.activePhone, m.qrDataURL, m.currentQR
+	return status, phone, m.qrDataURL, m.currentQR
 }
 
 // Logout unpairs the session and clears credentials
 func (m *WhatsAppManager) Logout(ctx context.Context) error {
+	m.startMu.Lock()
+	defer m.startMu.Unlock()
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	if m.qrCancel != nil {
+		m.qrCancel()
+		m.qrCancel = nil
+	}
+	m.qrActive = false
+
 	if m.Client != nil {
-		if m.Client.IsConnected() {
+		if m.Client.IsConnected() && m.Client.Store.ID != nil {
 			_ = m.Client.Logout(ctx)
 		}
 		m.Client.Disconnect()
+		m.Client = nil
 	}
 
 	m.status = "disconnected"
