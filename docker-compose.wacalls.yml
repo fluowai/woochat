@@ -1,0 +1,52 @@
+# ==============================================================================
+# WaCalls — Container Isolado de Ligações WhatsApp (Pure Go + WebRTC + MLow)
+# Baseado em: https://github.com/JotaDev66/WaCalls
+#
+# Completamente isolado do motor de mensagens WhatsApp (services/whatsmeow).
+# Armazena suas próprias sessões VoIP em /data/wacalls.db (SQLite pure-Go).
+#
+# Subir isolado:
+#   docker compose -f docker-compose.wacalls.yml up -d --build
+# ==============================================================================
+
+name: wacalls
+
+services:
+  wacalls:
+    build:
+      context: ./services/wacalls
+      dockerfile: Dockerfile
+    container_name: woodesk-wacalls
+    restart: unless-stopped
+    ports:
+      - '${WACALLS_PORT:-8080}:8080'
+      - '${WACALLS_ICE_PORT:-3478}:3478/udp'
+      - '${WACALLS_ICE_PORT:-3478}:3478/tcp'
+    environment:
+      - WACALLS_ADDR=:8080
+      - WACALLS_DB=/data/wacalls.db
+      - WACALLS_STATIC=/app/client/dist
+      - WACALLS_ICE_PORT=3478
+      - WACALLS_STUN_URLS=${WACALLS_STUN_URLS:-stun:stun.l.google.com:19302}
+      - WACALLS_PUBLIC_IP=${WACALLS_PUBLIC_IP:-127.0.0.1}
+      - API_KEY=${WACALLS_API_KEY:-}
+      - TZ=America/Sao_Paulo
+    volumes:
+      - wacalls-data:/data
+    networks:
+      - wacalls-isolated
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://localhost:8080/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  wacalls-isolated:
+    driver: bridge
+
+volumes:
+  wacalls-data:
+    name: wacalls-data
+

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { sendTemplateMessage } from '@/lib/whatsapp/meta-api'
+import { resolveProvider, type ProviderId } from '@/lib/whatsapp/providers'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import type { SendTimeParams } from '@/lib/whatsapp/template-send-builder'
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body'
@@ -55,6 +56,8 @@ interface BroadcastResult {
  */
 interface NewRecipient {
   phone: string
+  /** Resolved free-form text when sending a custom-text campaign. */
+  text?: string
   /** Body variable values, one per {{N}}. Legacy field. */
   params?: string[]
   /**
@@ -99,9 +102,13 @@ export async function POST(request: Request) {
       template_name,
       template_language,
       template_params,
+      mode,
+      custom_text,
     } = body
 
-    // Normalize to a list of {phone, params} regardless of shape.
+    const isCustomText = mode === 'custom_text' || (!!custom_text && !template_name)
+
+    // Normalize to a list of {phone, params, text} regardless of shape.
     let recipients: NewRecipient[]
     if (Array.isArray(newRecipients) && newRecipients.length > 0) {
       recipients = newRecipients
@@ -123,20 +130,52 @@ export async function POST(request: Request) {
       )
     }
 
-    if (!template_name) {
+    if (!isCustomText && !template_name) {
       return NextResponse.json(
         { error: t('broadcast.templateNameRequired') },
         { status: 400 }
       )
     }
 
-    const { data: config, error: configError } = await supabase
+    if (isCustomText && !custom_text && !recipients.some((r) => r.text?.trim())) {
+      return NextResponse.json(
+        { error: 'Texto da mensagem da campanha é obrigatório.' },
+        { status: 400 }
+      )
+    }
+
+    let { data: config } = await supabase
       .from('whatsapp_config')
       .select('*')
       .eq('account_id', accountId)
       .single()
 
-    if (configError || !config) {
+    if (!config) {
+      const { data: channel } = await supabase
+        .from('whatsapp_channels')
+        .select('*')
+        .eq('account_id', accountId)
+        .eq('connection_state', 'connected')
+        .maybeSingle()
+
+      if (channel) {
+        config = {
+          id: channel.id,
+          account_id: channel.account_id,
+          phone_number_id: channel.phone_number_id,
+          provider:
+            channel.provider === 'whatsmeow' ||
+            channel.provider === 'woohub' ||
+            channel.provider === 'woocalls' ||
+            channel.provider === 'wa-akg'
+              ? 'whatsmeow'
+              : channel.provider,
+          access_token: channel.access_token || 'whatsmeow-local',
+        }
+      }
+    }
+
+    if (!config) {
       return NextResponse.json(
         {
           error:
@@ -146,29 +185,38 @@ export async function POST(request: Request) {
       )
     }
 
-    const accessToken = decrypt(config.access_token)
+    let accessToken = ''
+    if (config.access_token) {
+      try {
+        accessToken = decrypt(config.access_token)
+      } catch {
+        accessToken = config.access_token
+      }
+    }
+
+    const activeProvider = resolveProvider((config.provider as ProviderId) || 'meta')
 
     // Load the template row once so sendTemplateMessage can build
-    // header + button components on each iteration. Loading inside
-    // the loop would N+1 against Supabase for every recipient.
-    // Guard against a malformed local row crashing every send in
-    // the loop with the same opaque TypeError — fail loudly once.
-    const resolvedTemplate = await resolveTemplateRow(
-      supabase,
-      accountId,
-      template_name,
-      template_language,
-    )
-    if (resolvedTemplate.malformed) {
-      return NextResponse.json(
-        {
-          error:
-            t('broadcast.templateMalformed'),
-        },
-        { status: 500 },
+    // header + button components on each iteration.
+    let resolvedTemplate: Awaited<ReturnType<typeof resolveTemplateRow>> | null = null
+    if (!isCustomText) {
+      resolvedTemplate = await resolveTemplateRow(
+        supabase,
+        accountId,
+        template_name,
+        template_language,
       )
+      if (resolvedTemplate.malformed) {
+        return NextResponse.json(
+          {
+            error:
+              t('broadcast.templateMalformed'),
+          },
+          { status: 500 },
+        )
+      }
     }
-    const templateRow = resolvedTemplate.row
+    const templateRow = resolvedTemplate?.row ?? null
 
     const results: BroadcastResult[] = []
     let sentCount = 0
@@ -195,17 +243,28 @@ export async function POST(request: Request) {
 
       for (const variant of variants) {
         try {
-          const result = await sendTemplateMessage({
-            phoneNumberId: config.phone_number_id,
-            accessToken,
-            to: variant,
-            templateName: template_name,
-            language: resolvedTemplate.language,
-            template: templateRow ?? undefined,
-            messageParams: recipient.messageParams,
-            params: recipient.params ?? [],
-          })
-          sentMessageId = result.messageId
+          if (isCustomText) {
+            const textBody = (recipient.text || String(custom_text || '')).trim()
+            const result = await activeProvider.sendText({
+              phoneNumberId: config.phone_number_id,
+              accessToken,
+              to: variant,
+              text: textBody,
+            })
+            sentMessageId = result.messageId
+          } else {
+            const result = await sendTemplateMessage({
+              phoneNumberId: config.phone_number_id,
+              accessToken,
+              to: variant,
+              templateName: template_name,
+              language: resolvedTemplate!.language,
+              template: templateRow ?? undefined,
+              messageParams: recipient.messageParams,
+              params: recipient.params ?? [],
+            })
+            sentMessageId = result.messageId
+          }
           lastError = null
           break
         } catch (error) {

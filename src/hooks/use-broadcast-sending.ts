@@ -34,18 +34,35 @@ export type VariableMapping =
   | { type: 'field'; value: string }
   | { type: 'custom_field'; value: string };
 
+export interface CampaignIntervals {
+  minDelaySec: number;
+  maxDelaySec: number;
+  batchSize: number;
+  batchPauseSec: number;
+  businessHoursStart?: string;
+  businessHoursEnd?: string;
+}
+
+export interface CampaignReplyAgentRef {
+  id: string;
+  name: string;
+  role?: string;
+  tone?: string;
+  prompt: string;
+  handoffRule?: string;
+  bookingUrl?: string;
+}
+
 interface BroadcastPayload {
   name: string;
-  template: MessageTemplate;
+  mode?: 'template' | 'custom_text';
+  template?: MessageTemplate | null;
+  customMessages?: string[];
   audience: AudienceConfig;
   variables: Record<string, VariableMapping>;
-  /**
-   * Media URL for an IMAGE/VIDEO/DOCUMENT header. Required at send
-   * time for media-header templates — Meta rejects the send without
-   * it. Passed through as `messageParams.headerMediaUrl`; the builder
-   * falls back to the template's stored URL only when this is empty.
-   */
   headerMediaUrl?: string;
+  intervals?: CampaignIntervals;
+  replyAgent?: CampaignReplyAgentRef | null;
 }
 
 interface UseBroadcastSendingReturn {
@@ -180,7 +197,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
    */
   async function upsertCsvContacts(
     supabase: ReturnType<typeof createClient>,
-    csvRows: { phone: string; name?: string }[],
+    csvRows: { phone: string; name?: string; company?: string; city?: string }[],
   ): Promise<Contact[]> {
     if (csvRows.length === 0) return [];
 
@@ -200,7 +217,10 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
     // (migration 022). Keyed on the raw string instead, "+1 555-0100"
     // and "15550100" survived as two rows and the insert below died on
     // a 23505, failing the whole broadcast.
-    const uniqueByKey = new Map<string, { phone: string; name?: string }>();
+    const uniqueByKey = new Map<
+      string,
+      { phone: string; name?: string; company?: string; city?: string }
+    >();
     for (const row of csvRows) {
       const key = normalizeKey(row.phone);
       if (key && !uniqueByKey.has(key)) uniqueByKey.set(key, row);
@@ -245,6 +265,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         account_id: accountId,
         phone: row.phone,
         name: row.name ?? null,
+        company: row.company ?? null,
       }));
 
     const INSERT_CHUNK = 200;
@@ -300,6 +321,27 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         throw new Error(t('noContactsForAudience'));
       }
 
+      const isCustomText =
+        payload.mode === 'custom_text' ||
+        (!payload.template && Array.isArray(payload.customMessages) && payload.customMessages.length > 0);
+      const customMessages = (payload.customMessages || [])
+        .map((m) => m.trim())
+        .filter(Boolean);
+
+      if (!isCustomText && !payload.template) {
+        throw new Error('Selecione um modelo ou escreva a mensagem da campanha.');
+      }
+      if (isCustomText && customMessages.length === 0) {
+        throw new Error('Escreva ao menos uma mensagem para a campanha.');
+      }
+
+      // Build lookup for city metadata when originating from prospecting
+      const prospectingCityByPhone = new Map<string, string>();
+      for (const p of payload.audience.prospectingContacts || []) {
+        const key = normalizeKey(p.phone);
+        if (key && p.city) prospectingCityByPhone.set(key, p.city);
+      }
+
       // ── Step 2: Create broadcast row ──────────────────────────────
       setProgress(10);
       const { data: broadcast, error: broadcastError } = await supabase
@@ -308,14 +350,18 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
           user_id: user.id,
           account_id: accountId,
           name: payload.name,
-          template_name: payload.template.name,
-          template_language: payload.template.language ?? 'en_US',
-          template_variables: payload.variables,
+          template_name: isCustomText ? 'custom_ai_campaign' : payload.template!.name,
+          template_language: isCustomText ? 'pt_BR' : (payload.template!.language ?? 'en_US'),
+          template_variables: isCustomText
+            ? { mode: 'custom_text', variations: customMessages }
+            : payload.variables,
           audience_filter: {
             type: payload.audience.type,
             tagIds: payload.audience.tagIds,
             customField: payload.audience.customField,
             excludeTagIds: payload.audience.excludeTagIds,
+            intervals: payload.intervals || null,
+            replyAgent: payload.replyAgent || null,
           },
           status: 'sending',
           total_recipients: contacts.length,
@@ -414,47 +460,81 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       const totalRecipients = recipients.length;
 
       // Media-header templates (image/video/document) require a media
-      // URL on every send. Collected in the personalize step and applied
-      // to all recipients; falls back to the template's stored URL on the
-      // server when omitted.
-      const headerType = payload.template.header_type;
+      // URL on every send.
+      const headerType = payload.template?.header_type;
       const isMediaHeader =
-        headerType === 'image' ||
-        headerType === 'video' ||
-        headerType === 'document';
+        !isCustomText &&
+        (headerType === 'image' ||
+          headerType === 'video' ||
+          headerType === 'document');
       const headerMediaUrl = payload.headerMediaUrl?.trim();
       const messageParams =
         isMediaHeader && headerMediaUrl ? { headerMediaUrl } : undefined;
 
-      for (let i = 0; i < recipients.length; i += SEND_BATCH_SIZE) {
-        const batch = recipients.slice(i, i + SEND_BATCH_SIZE);
+      const renderCustomMessage = (rawTemplate: string, contact?: Contact) => {
+        const fullName = (contact?.name || 'tudo bem').trim();
+        const firstName = fullName.split(/\s+/)[0] || fullName;
+        const company = (contact?.company || 'sua empresa').trim();
+        const phone = (contact?.phone || '').trim();
+        const city =
+          (phone ? prospectingCityByPhone.get(normalizeKey(phone)) : '') || 'sua região';
+
+        return rawTemplate
+          .replace(/\{\{\s*(nome|name|first_name)\s*\}\}/gi, firstName)
+          .replace(/\{\{\s*nome_completo\s*\}\}/gi, fullName)
+          .replace(/\{\{\s*(empresa|company)\s*\}\}/gi, company)
+          .replace(/\{\{\s*(cidade|city)\s*\}\}/gi, city)
+          .replace(/\{\{\s*(telefone|phone)\s*\}\}/gi, phone);
+      };
+
+      const minDelaySec = Math.max(0, payload.intervals?.minDelaySec ?? 0);
+      const maxDelaySec = Math.max(minDelaySec, payload.intervals?.maxDelaySec ?? minDelaySec);
+      const intervalBatchSize = Math.max(1, payload.intervals?.batchSize ?? SEND_BATCH_SIZE);
+      const batchPauseSec = Math.max(0, payload.intervals?.batchPauseSec ?? 0);
+
+      // In custom_text mode with human-paced intervals, send 1 recipient per request
+      // so the random delay applies between every message.
+      const effectiveBatchSize =
+        isCustomText && maxDelaySec > 0 ? 1 : SEND_BATCH_SIZE;
+
+      for (let i = 0; i < recipients.length; i += effectiveBatchSize) {
+        const batch = recipients.slice(i, i + effectiveBatchSize);
 
         const apiRecipients = batch
           .filter((r) => r.contact?.phone)
-          .map((r) => ({
-            phone: r.contact!.phone as string,
-            // Read back off the row rather than re-resolved, so this
-            // pass and any later resume send identical params.
-            params: Array.isArray(r.template_params) ? r.template_params : [],
-            ...(messageParams ? { messageParams } : {}),
-          }));
+          .map((r, offset) => {
+            const msgTemplate = customMessages[(i + offset) % Math.max(1, customMessages.length)] || '';
+            return {
+              phone: r.contact!.phone as string,
+              ...(isCustomText
+                ? { text: renderCustomMessage(msgTemplate, r.contact) }
+                : {
+                    params: Array.isArray(r.template_params) ? r.template_params : [],
+                    ...(messageParams ? { messageParams } : {}),
+                  }),
+            };
+          });
 
         if (apiRecipients.length === 0) continue;
 
         try {
-          // Send the batch, waiting out a 429 rather than writing the
-          // whole batch off as failed. Only 429 is replayed — see
-          // batchRetryDelayMs for why nothing else can be.
           let data: { error?: string; results?: BroadcastApiResult[] } = {};
           for (let attempt = 1; ; attempt++) {
             const res = await fetch('/api/whatsapp/broadcast', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                recipients: apiRecipients,
-                template_name: payload.template.name,
-                template_language: payload.template.language ?? 'en_US',
-              }),
+              body: JSON.stringify(
+                isCustomText
+                  ? {
+                      mode: 'custom_text',
+                      recipients: apiRecipients,
+                    }
+                  : {
+                      recipients: apiRecipients,
+                      template_name: payload.template!.name,
+                      template_language: payload.template!.language ?? 'en_US',
+                    }
+              ),
             });
 
             data = await res.json();
@@ -525,12 +605,21 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
           }
         }
 
+        const sentSoFar = i + batch.length;
         const progressPct =
-          30 + Math.round(((i + batch.length) / totalRecipients) * 60);
+          30 + Math.round((sentSoFar / totalRecipients) * 60);
         setProgress(progressPct);
 
-        if (i + SEND_BATCH_SIZE < recipients.length) {
-          await sleep(SEND_BATCH_DELAY_MS);
+        if (sentSoFar < recipients.length) {
+          if (batchPauseSec > 0 && sentSoFar % intervalBatchSize === 0) {
+            await sleep(batchPauseSec * 1000);
+          } else if (maxDelaySec > 0) {
+            const jitterSec =
+              minDelaySec + Math.random() * (maxDelaySec - minDelaySec);
+            await sleep(Math.round(jitterSec * 1000));
+          } else {
+            await sleep(SEND_BATCH_DELAY_MS);
+          }
         }
       }
 

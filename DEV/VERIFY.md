@@ -1,5 +1,13 @@
 # DEV/VERIFY.md — verificação
 
+## Popups Centralizados & Módulo Campanhas com IA (2026-11-11)
+
+| Gate | Comando | Resultado |
+|---|---|---|
+| Typecheck (`src/`) | `npm run typecheck` | ✅ 0 erros em `src/` (erros pré-existentes apenas em `scratch/wacalls-upstream/` e `services/wacalls/`) |
+| Testes (Campanhas, Tarefas, IA, Prospecção) | `npx vitest run src/lib/broadcast-audience.test.ts src/lib/tasks/tasks.test.ts src/lib/ai/auto-reply.test.ts src/lib/whatsapp/broadcast-core.test.ts src/lib/prospecting src/lib/integrations` | ✅ 9 arquivos / 78 testes aprovados |
+| Lint (escopo) | `npx eslint src/components/ui/dialog.tsx ... "src/app/(dashboard)/broadcasts/page.tsx"` | ✅ 0 erros (13 warnings pré-existentes) |
+
 ## Prospecção B2B — Maps Multi-Provedor & Bases Gratuitas da Receita Federal (2026-11-11)
 
 | Gate | Comando | Resultado |

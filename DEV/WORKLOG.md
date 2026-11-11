@@ -2,6 +2,24 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-11 — Popups Centralizados Ricos (Cadências, Contatos, Tarefas, Negócios) & Módulo Campanhas com IA
+
+- **Popups Centralizados & Mais Informativos**:
+  1. `src/components/ui/dialog.tsx`: corrigido padrão `sm:max-w-sm` → `sm:max-w-lg` para não espremer modais com `sm:max-w-2xl` / `sm:max-w-4xl` no desktop.
+  2. `src/app/(dashboard)/cadences/page.tsx`: modal de **Nova Cadência Multicanal** ampliado para `sm:max-w-4xl` centralizado com resumo da régua (etapas, duração, stop-on-reply), janela de horário comercial (`business_hours_start`/`end`) e flags de fim de semana/stop-on-reply.
+  3. `src/components/contacts/contact-form.tsx`: modal de **Contato** ampliado para `sm:max-w-2xl` em 2 colunas com Cargo, CNPJ, Cidade/UF, Origem e Observações iniciais (persistidas em `contact_notes`).
+  4. `src/app/(dashboard)/tasks/page.tsx`: formulário inline substituído por popup modal centralizado (`sm:max-w-2xl`) com Tipo de Atividade (`Follow-up`, `WhatsApp`, `Ligação`, `Reunião`, `E-mail`), atalhos de vencimento, vínculo a Contato, Negócio e Responsável, notas e cards KPI no topo.
+  5. `src/components/pipelines/deal-form.tsx`: `Sheet` lateral substituído por popup modal centralizado (`sm:max-w-2xl`) em 2 colunas com preview do contato selecionado, link para Inbox, `next_action_at`, previsão de fechamento, origem, responsável e notas.
+- **Disparos → Campanhas com IA, Listas (Upload & Prospectada), Intervalos e Agente de Resposta**:
+  1. `messages/pt.json` & `messages/en.json`: renomeado "Disparos" para **"Campanhas"** (`Campaigns` em EN) na navegação, cabeçalhos, dashboard e mensagens.
+  2. `src/app/api/broadcasts/ai-copy/route.ts`: geração de variações de mensagem para WhatsApp com IA (`loadAiConfig` / `tenant_integrations ai_provider` + fallback inteligente estruturado).
+  3. `src/app/api/campaigns/agents/route.ts` & `src/lib/ai/auto-reply.ts`: cadastro e listagem de **Agentes de IA de Atendimento** por conta e injeção automática do prompt/handoff do agente da campanha quando o lead responde no WhatsApp.
+  4. `src/lib/broadcast-audience.ts`, `src/components/broadcasts/step1-choose-template.tsx`, `step2-select-audience.tsx`, `step4-schedule-send.tsx`, `src/hooks/use-broadcast-sending.ts`, `src/app/api/whatsapp/broadcast/route.ts`, `src/app/(dashboard)/broadcasts/new/page.tsx`, `src/app/(dashboard)/broadcasts/page.tsx`: criação de campanha com mensagem personalizada por IA (variações A/B via WhatsApp conectado sem exigir template Meta), escolha de **Lista Prospectada** ou **Upload CSV/XLSX**, configuração de **intervalos entre envios** (`minDelaySec`..`maxDelaySec` + pausa por lote) e **popup para cadastrar/vincular Agente de Resposta** dentro da campanha.
+- **Validação**:
+  - `npm run typecheck`: 0 erros em `src/` (erros apenas nas pastas pré-existentes `scratch/wacalls-upstream/` e `services/wacalls/`).
+  - `npx vitest run src/lib/broadcast-audience.test.ts src/lib/tasks/tasks.test.ts src/lib/ai/auto-reply.test.ts src/lib/whatsapp/broadcast-core.test.ts src/lib/prospecting src/lib/integrations`: 9 arquivos / 78 testes aprovados.
+  - `npx eslint` nos 16 arquivos alterados/criados: 0 erros (13 warnings pré-existentes).
+
 ## 2026-11-11 — Prospecção B2B: Correção do Erro 500 + Fontes Gratuitas/Self-Hosted (Maps e Receita Federal)
 
 - **Causa raiz do 500**:

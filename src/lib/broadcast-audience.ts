@@ -11,11 +11,13 @@ export interface CustomFieldFilter {
   value: string;
 }
 
-export type AudienceType = 'all' | 'tags' | 'custom_field' | 'csv';
+export type AudienceType = 'all' | 'tags' | 'custom_field' | 'csv' | 'prospecting';
 
 export interface CsvAudienceRow {
   phone: string;
   name?: string;
+  company?: string;
+  city?: string;
 }
 
 export interface AudienceConfig {
@@ -23,6 +25,7 @@ export interface AudienceConfig {
   tagIds?: string[];
   customField?: CustomFieldFilter;
   csvContacts?: CsvAudienceRow[];
+  prospectingContacts?: CsvAudienceRow[];
   excludeTagIds?: string[];
 }
 
@@ -137,6 +140,10 @@ export async function resolveAudienceContacts(
     if (!audience.csvContacts) return [];
     return (await resolveCsv(audience.csvContacts)).filter(keep);
   }
+  if (audience.type === 'prospecting') {
+    if (!audience.prospectingContacts) return [];
+    return (await resolveCsv(audience.prospectingContacts)).filter(keep);
+  }
 
   const ids = await fetchAudienceContactIds(db, audience);
   if (!ids) return [];
@@ -152,6 +159,11 @@ export async function countAudience(
   if (audience.type === 'csv') {
     return audience.csvContacts && audience.csvContacts.length > 0
       ? audience.csvContacts.length
+      : null;
+  }
+  if (audience.type === 'prospecting') {
+    return audience.prospectingContacts && audience.prospectingContacts.length > 0
+      ? audience.prospectingContacts.length
       : null;
   }
 

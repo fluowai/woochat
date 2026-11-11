@@ -467,22 +467,42 @@ export default function CadencesPage() {
 
       {/* Cadence Editor Dialog */}
       <Dialog open={editorOpen} onOpenChange={setEditorOpen}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto p-6">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
+            <DialogTitle className="flex items-center gap-2 text-lg">
               <FastForward className="w-5 h-5 text-primary" />
-              {editingId ? 'Editar Cadência' : 'Nova Cadência Multicanal'}
+              {editingId ? 'Editar Cadência Multicanal' : 'Nova Cadência Multicanal'}
             </DialogTitle>
             <DialogDescription>
-              Configure os parâmetros da cadência e ordene as etapas de abordagem com intervalos em dias e horas.
+              Configure os parâmetros comerciais, janela de horário e ordene as etapas de abordagem com intervalos em dias e horas.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-5 py-3">
-            {/* Basic Info */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label>Nome da Cadência</Label>
+          <div className="space-y-6 py-2">
+            {/* Summary Pill Bar */}
+            <div className="grid grid-cols-3 gap-3 rounded-xl border bg-muted/30 p-3 text-xs">
+              <div>
+                <span className="text-muted-foreground block">Total de Etapas</span>
+                <span className="font-bold text-sm text-foreground">{steps.length} etapas</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block">Duração Total da Régua</span>
+                <span className="font-bold text-sm text-foreground">
+                  {steps.reduce((acc, s) => acc + (Number(s.delay_days) || 0), 0)} dias
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block">Parada Automática</span>
+                <span className="font-bold text-sm text-emerald-600">
+                  {cadenceSettings.stop_on_reply ? 'Ativa ao responder' : 'Manual'}
+                </span>
+              </div>
+            </div>
+
+            {/* Basic Info & Commercial Window */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="sm:col-span-2 space-y-1.5">
+                <Label>Nome da Cadência *</Label>
                 <Input
                   value={cadenceName}
                   onChange={(e) => setCadenceName(e.target.value)}
@@ -494,6 +514,7 @@ export default function CadencesPage() {
                 <Label>Limite Diário de Disparos</Label>
                 <Input
                   type="number"
+                  min={1}
                   value={cadenceSettings.daily_limit}
                   onChange={(e) =>
                     setCadenceSettings({
@@ -505,13 +526,66 @@ export default function CadencesPage() {
                 />
               </div>
 
-              <div className="sm:col-span-2 space-y-1.5">
+              <div className="sm:col-span-3 space-y-1.5">
                 <Label>Descrição / Objetivo Comercial</Label>
                 <Input
                   value={cadenceDesc}
                   onChange={(e) => setCadenceDesc(e.target.value)}
-                  placeholder="Ex: Contato com diretores e sócios identificados via Receita Federal"
+                  placeholder="Ex: Contato com diretores e sócios identificados via Receita Federal ou Google Maps"
                 />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs">Horário Inicial</Label>
+                <Input
+                  type="time"
+                  value={cadenceSettings.business_hours_start}
+                  onChange={(e) =>
+                    setCadenceSettings({
+                      ...cadenceSettings,
+                      business_hours_start: e.target.value || '08:00',
+                    })
+                  }
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs">Horário Final</Label>
+                <Input
+                  type="time"
+                  value={cadenceSettings.business_hours_end}
+                  onChange={(e) =>
+                    setCadenceSettings({
+                      ...cadenceSettings,
+                      business_hours_end: e.target.value || '18:00',
+                    })
+                  }
+                />
+              </div>
+
+              <div className="flex flex-col justify-end gap-2 pb-1 text-xs">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={cadenceSettings.stop_on_reply}
+                    onChange={(e) =>
+                      setCadenceSettings({ ...cadenceSettings, stop_on_reply: e.target.checked })
+                    }
+                    className="rounded border-border text-primary"
+                  />
+                  <span>Parar ao receber resposta (Stop-on-Reply)</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={cadenceSettings.send_weekends}
+                    onChange={(e) =>
+                      setCadenceSettings({ ...cadenceSettings, send_weekends: e.target.checked })
+                    }
+                    className="rounded border-border text-primary"
+                  />
+                  <span>Disparar aos finais de semana</span>
+                </label>
               </div>
             </div>
 

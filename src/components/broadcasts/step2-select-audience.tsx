@@ -1,11 +1,20 @@
 'use client';
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import * as XLSX from 'xlsx';
 import { createClient } from '@/lib/supabase/client';
-import { countAudience } from '@/lib/broadcast-audience';
+import {
+  countAudience,
+  type AudienceConfig,
+  type AudienceType,
+  type CsvAudienceRow,
+  type CustomFieldFilter,
+  type CustomFieldOperator,
+} from '@/lib/broadcast-audience';
 import { parseBroadcastCsv } from '@/lib/broadcast-csv';
 import { CustomField, Tag } from '@/types';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import {
   Users,
@@ -17,24 +26,21 @@ import {
   ArrowRight,
   ArrowLeft,
   X,
+  Compass,
+  Phone,
+  Search,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
-type AudienceType = 'all' | 'tags' | 'custom_field' | 'csv';
-type CustomFieldOperator = 'is' | 'is_not' | 'contains';
-
-interface CustomFieldFilter {
-  fieldId: string;
-  operator: CustomFieldOperator;
-  value: string;
-}
-
-interface AudienceConfig {
-  type: AudienceType;
-  tagIds?: string[];
-  customField?: CustomFieldFilter;
-  csvContacts?: { phone: string; name?: string }[];
-  excludeTagIds?: string[];
+interface ProspectingLeadItem {
+  id: string;
+  name: string;
+  trade_name?: string;
+  phone?: string;
+  city?: string;
+  state?: string;
+  source?: string;
+  status?: string;
 }
 
 interface Step2Props {
@@ -42,6 +48,16 @@ interface Step2Props {
   onUpdate: (audience: AudienceConfig) => void;
   onNext: () => void;
   onBack: () => void;
+}
+
+function normalizePhoneCandidate(raw: string): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (raw.trim().startsWith('+')) return `+${digits}`;
+  if ((digits.length === 10 || digits.length === 11) && !digits.startsWith('55')) {
+    return `+55${digits}`;
+  }
+  return `+${digits}`;
 }
 
 export function Step2SelectAudience({
@@ -65,6 +81,18 @@ export function Step2SelectAudience({
     icon: typeof Users;
   }[]>(() => [
     {
+      type: 'prospecting',
+      label: 'Lista Prospectada (Maps / CNPJ / Leads)',
+      description: 'Use os leads já capturados na aba Prospecção B2B com telefone.',
+      icon: Compass,
+    },
+    {
+      type: 'csv',
+      label: 'Upload de Lista (CSV / XLSX)',
+      description: 'Importe uma planilha Excel (.xlsx) ou CSV com telefones e nomes.',
+      icon: Upload,
+    },
+    {
       type: 'all',
       label: t('selectAudience.method.all'),
       description: t('selectAudience.allDescLoading'),
@@ -82,32 +110,28 @@ export function Step2SelectAudience({
       description: t('selectAudience.customFieldDesc'),
       icon: Filter,
     },
-    {
-      type: 'csv',
-      label: t('selectAudience.method.csv'),
-      description: t('selectAudience.csvDesc'),
-      icon: Upload,
-    },
   ], [t]);
+
   const [tags, setTags] = useState<Tag[]>([]);
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [loadingTags, setLoadingTags] = useState(false);
   const [loadingFields, setLoadingFields] = useState(false);
   const [estimatedCount, setEstimatedCount] = useState<number | null>(null);
   const [loadingCount, setLoadingCount] = useState(false);
-  // The picked file's name, shown back to the user. The parsed rows
-  // themselves live on `audience.csvContacts` (owned by the wizard) so
-  // they survive stepping forward and back.
+
+  // Prospecting leads state
+  const [prospectingLeads, setProspectingLeads] = useState<ProspectingLeadItem[]>([]);
+  const [loadingProspecting, setLoadingProspecting] = useState(false);
+  const [prospectingSearch, setProspectingSearch] = useState('');
+  const [selectedLeadIds, setSelectedLeadIds] = useState<Record<string, boolean>>({});
+
+  // File upload state
   const [pickedCsvName, setPickedCsvName] = useState<string | null>(null);
   const csvInputRef = useRef<HTMLInputElement>(null);
 
   const csvCount = audience.csvContacts?.length ?? 0;
-  // Only meaningful while the rows it produced are still in play —
-  // picking another audience type wipes `csvContacts`.
   const csvFileName = csvCount > 0 ? pickedCsvName : null;
 
-  // Tags are used both by the primary "Filter by Tags" audience type
-  // AND by the exclude-list below — so always load once on mount.
   useEffect(() => {
     async function fetchTags() {
       setLoadingTags(true);
@@ -122,7 +146,6 @@ export function Step2SelectAudience({
     fetchTags();
   }, []);
 
-  // Lazy-load custom fields only when that audience type is active.
   useEffect(() => {
     if (audience.type !== 'custom_field') return;
     async function fetchFields() {
@@ -141,6 +164,50 @@ export function Step2SelectAudience({
     fetchFields();
   }, [audience.type]);
 
+  // Load prospecting leads when 'prospecting' tab is active
+  useEffect(() => {
+    if (audience.type !== 'prospecting') return;
+    let cancelled = false;
+    (async () => {
+      setLoadingProspecting(true);
+      try {
+        const res = await fetch('/api/prospecting/leads?limit=200');
+        const json = await res.json();
+        if (!res.ok || cancelled) return;
+        const withPhone = ((json.leads || []) as ProspectingLeadItem[]).filter(
+          (l) => Boolean(l.phone && l.phone.replace(/\D/g, '').length >= 8)
+        );
+        setProspectingLeads(withPhone);
+        // Auto-select all leads with phone if none selected yet
+        if (withPhone.length > 0 && (!audience.prospectingContacts || audience.prospectingContacts.length === 0)) {
+          const allMap: Record<string, boolean> = {};
+          const mapped: CsvAudienceRow[] = [];
+          for (const l of withPhone) {
+            allMap[l.id] = true;
+            const phone = normalizePhoneCandidate(l.phone || '');
+            if (phone) {
+              mapped.push({
+                phone,
+                name: l.trade_name || l.name,
+                company: l.name,
+                city: l.city,
+              });
+            }
+          }
+          setSelectedLeadIds(allMap);
+          onUpdate({ ...audience, prospectingContacts: mapped });
+        }
+      } catch {
+        toast.error('Erro ao carregar leads prospectados.');
+      } finally {
+        if (!cancelled) setLoadingProspecting(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [audience.type]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const fetchEstimatedCount = useCallback(async () => {
     setLoadingCount(true);
     try {
@@ -150,6 +217,7 @@ export function Step2SelectAudience({
           tagIds: audience.tagIds,
           customField: audience.customField,
           csvContacts: audience.csvContacts,
+          prospectingContacts: audience.prospectingContacts,
           excludeTagIds: audience.excludeTagIds,
         }),
       );
@@ -163,6 +231,7 @@ export function Step2SelectAudience({
     audience.tagIds,
     audience.customField,
     audience.csvContacts,
+    audience.prospectingContacts,
     audience.excludeTagIds,
   ]);
 
@@ -170,9 +239,71 @@ export function Step2SelectAudience({
     fetchEstimatedCount();
   }, [fetchEstimatedCount]);
 
-  async function handleCsvChange(e: React.ChangeEvent<HTMLInputElement>) {
+  function syncProspectingSelection(nextMap: Record<string, boolean>) {
+    setSelectedLeadIds(nextMap);
+    const rows: CsvAudienceRow[] = [];
+    for (const l of prospectingLeads) {
+      if (!nextMap[l.id]) continue;
+      const phone = normalizePhoneCandidate(l.phone || '');
+      if (phone) {
+        rows.push({
+          phone,
+          name: l.trade_name || l.name,
+          company: l.name,
+          city: l.city,
+        });
+      }
+    }
+    onUpdate({ ...audience, prospectingContacts: rows });
+  }
+
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const selected = e.target.files?.[0];
     if (!selected) return;
+
+    const lowerName = selected.name.toLowerCase();
+    if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls')) {
+      try {
+        const buffer = await selected.arrayBuffer();
+        const workbook = XLSX.read(buffer, { type: 'array' });
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        const jsonRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+
+        const parsedContacts: CsvAudienceRow[] = [];
+        for (const r of jsonRows) {
+          const entries = Object.entries(r);
+          const phoneEntry = entries.find(([k]) =>
+            /tel|cel|whats|fone|phone|numero|número/i.test(k)
+          );
+          const nameEntry = entries.find(([k]) => /nome|name|contato/i.test(k));
+          const companyEntry = entries.find(([k]) => /empresa|company|fantasia|razao/i.test(k));
+          const cityEntry = entries.find(([k]) => /cidade|city|municipio/i.test(k));
+
+          const rawPhone = String(phoneEntry?.[1] || '').trim();
+          const phone = normalizePhoneCandidate(rawPhone);
+          if (phone.replace(/\D/g, '').length >= 10) {
+            parsedContacts.push({
+              phone,
+              name: String(nameEntry?.[1] || '').trim() || undefined,
+              company: String(companyEntry?.[1] || '').trim() || undefined,
+              city: String(cityEntry?.[1] || '').trim() || undefined,
+            });
+          }
+        }
+
+        if (parsedContacts.length === 0) {
+          toast.error('Nenhum telefone válido encontrado na planilha Excel.');
+          e.target.value = '';
+          return;
+        }
+        setPickedCsvName(selected.name);
+        onUpdate({ ...audience, csvContacts: parsedContacts });
+        toast.success(`${parsedContacts.length} contatos importados da planilha!`);
+      } catch {
+        toast.error('Falha ao ler arquivo Excel (.xlsx/.xls).');
+      }
+      return;
+    }
 
     const result = parseBroadcastCsv(await selected.text());
 
@@ -182,17 +313,12 @@ export function Step2SelectAudience({
           ? t('selectAudience.errorCsvMissingPhone')
           : t('selectAudience.errorCsvParse'),
       );
-      // Clear the input so re-picking the same corrected file still
-      // fires `change` (the browser suppresses it for an identical value).
       e.target.value = '';
       setPickedCsvName(null);
       onUpdate({ ...audience, csvContacts: undefined });
       return;
     }
 
-    // Rows without a leading `+` and country code were refused (issue
-    // #586). Say so, or a spreadsheet export that stripped the `+` looks
-    // like a mysteriously smaller audience.
     if (result.invalid > 0) {
       toast.warning(
         t('selectAudience.csvInvalidPhones', { count: result.invalid }),
@@ -228,6 +354,17 @@ export function Step2SelectAudience({
     onUpdate({ ...audience, customField: { ...prev, ...patch } });
   }
 
+  const filteredProspecting = prospectingLeads.filter((l) => {
+    if (!prospectingSearch.trim()) return true;
+    const term = prospectingSearch.toLowerCase();
+    return (
+      l.name?.toLowerCase().includes(term) ||
+      l.trade_name?.toLowerCase().includes(term) ||
+      l.city?.toLowerCase().includes(term) ||
+      l.phone?.includes(term)
+    );
+  });
+
   const isValid =
     audience.type === 'all' ||
     (audience.type === 'tags' && audience.tagIds && audience.tagIds.length > 0) ||
@@ -236,37 +373,41 @@ export function Step2SelectAudience({
       audience.customField.value.length > 0) ||
     (audience.type === 'csv' &&
       audience.csvContacts &&
-      audience.csvContacts.length > 0);
+      audience.csvContacts.length > 0) ||
+    (audience.type === 'prospecting' &&
+      audience.prospectingContacts &&
+      audience.prospectingContacts.length > 0);
 
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-semibold text-foreground">{t('selectAudience.title')}</h2>
+        <h2 className="text-lg font-semibold text-foreground">
+          Selecione a Lista / Público da Campanha
+        </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          {t('selectAudience.subtitle')}
+          Escolha uma lista prospectada no Maps/CNPJ, faça upload de planilha (CSV/XLSX) ou filtre seus contatos do CRM.
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {audienceOptions.map((option: { type: AudienceType; label: string; description: string; icon: typeof Users }) => {
+        {audienceOptions.map((option) => {
           const isSelected = audience.type === option.type;
           const Icon = option.icon;
           return (
             <button
               key={option.type}
+              type="button"
               onClick={() =>
                 onUpdate({
                   ...audience,
                   type: option.type,
-                  // Wipe shape fields from other types to avoid stale
-                  // config leaking across selections.
                   tagIds: option.type === 'tags' ? audience.tagIds : undefined,
                   customField:
-                    option.type === 'custom_field'
-                      ? audience.customField
-                      : undefined,
+                    option.type === 'custom_field' ? audience.customField : undefined,
                   csvContacts:
                     option.type === 'csv' ? audience.csvContacts : undefined,
+                  prospectingContacts:
+                    option.type === 'prospecting' ? audience.prospectingContacts : undefined,
                 })
               }
               className={`flex items-start gap-3 rounded-xl border p-4 text-left transition-all ${
@@ -295,6 +436,88 @@ export function Step2SelectAudience({
         })}
       </div>
 
+      {/* Lista Prospectada */}
+      {audience.type === 'prospecting' && (
+        <div className="rounded-xl border border-border bg-card/50 p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <p className="text-sm font-medium text-foreground">
+              Leads Prospectados com Telefone ({prospectingLeads.length})
+            </p>
+            <div className="flex items-center gap-2">
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={prospectingSearch}
+                  onChange={(e) => setProspectingSearch(e.target.value)}
+                  placeholder="Filtrar por nome ou cidade..."
+                  className="h-8 pl-8 text-xs w-52"
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs"
+                onClick={() => {
+                  const allSelected = prospectingLeads.every((l) => selectedLeadIds[l.id]);
+                  const next: Record<string, boolean> = {};
+                  if (!allSelected) prospectingLeads.forEach((l) => (next[l.id] = true));
+                  syncProspectingSelection(next);
+                }}
+              >
+                {prospectingLeads.every((l) => selectedLeadIds[l.id])
+                  ? 'Limpar Seleção'
+                  : 'Selecionar Todos'}
+              </Button>
+            </div>
+          </div>
+
+          {loadingProspecting ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-5 w-5 animate-spin text-primary" />
+            </div>
+          ) : filteredProspecting.length === 0 ? (
+            <p className="text-xs text-muted-foreground py-4 text-center">
+              Nenhum lead prospectado com telefone encontrado. Capture empresas na aba Prospecção B2B primeiro.
+            </p>
+          ) : (
+            <div className="max-h-56 overflow-y-auto divide-y divide-border/50 rounded-lg border bg-background">
+              {filteredProspecting.map((lead) => (
+                <label
+                  key={lead.id}
+                  className="flex items-center justify-between gap-3 px-3 py-2 text-xs hover:bg-muted/40 cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={!!selectedLeadIds[lead.id]}
+                      onChange={(e) =>
+                        syncProspectingSelection({
+                          ...selectedLeadIds,
+                          [lead.id]: e.target.checked,
+                        })
+                      }
+                      className="rounded border-border text-primary"
+                    />
+                    <div className="min-w-0">
+                      <p className="font-medium text-foreground truncate">
+                        {lead.trade_name || lead.name}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground truncate">
+                        {lead.city ? `${lead.city}${lead.state ? ` - ${lead.state}` : ''}` : 'Sem cidade'}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 font-mono text-foreground shrink-0">
+                    <Phone className="h-3 w-3 text-emerald-500" /> {lead.phone}
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {audience.type === 'tags' && (
         <div className="rounded-xl border border-border bg-card/50 p-4">
           <p className="mb-3 text-sm font-medium text-foreground">{t('selectAudience.selectTags')}</p>
@@ -311,6 +534,7 @@ export function Step2SelectAudience({
                 return (
                   <button
                     key={tag.id}
+                    type="button"
                     onClick={() => toggleTag(tag.id)}
                     className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-all ${
                       isSelected
@@ -363,7 +587,7 @@ export function Step2SelectAudience({
                 }
                 className="h-9 rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
               >
-                {OPERATOR_OPTIONS.map((op: { value: CustomFieldOperator; label: string }) => (
+                {OPERATOR_OPTIONS.map((op) => (
                   <option key={op.value} value={op.value}>
                     {op.label}
                   </option>
@@ -385,10 +609,10 @@ export function Step2SelectAudience({
         <div className="space-y-3 rounded-xl border border-border bg-card/50 p-4">
           <div>
             <p className="text-sm font-medium text-foreground">
-              {t('selectAudience.uploadCsv')}
+              Enviar Lista de Planilha (.CSV, .XLSX ou .XLS)
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {t('selectAudience.csvFormatDesc')}
+              Mapeia automaticamente colunas de Telefone/WhatsApp, Nome, Empresa e Cidade.
             </p>
           </div>
 
@@ -398,14 +622,10 @@ export function Step2SelectAudience({
             className="group flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-border bg-muted/40 px-4 py-6 text-center transition-colors hover:border-primary/40 hover:bg-muted/70"
           >
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-muted-foreground group-hover:text-foreground">
-              {csvFileName ? (
-                <FileText className="h-5 w-5" />
-              ) : (
-                <Upload className="h-5 w-5" />
-              )}
+              {csvFileName ? <FileText className="h-5 w-5" /> : <Upload className="h-5 w-5" />}
             </div>
             <p className="text-sm text-foreground">
-              {csvFileName ?? t('selectAudience.uploadCsv')}
+              {csvFileName ?? 'Clique para selecionar arquivo CSV ou Excel (.xlsx)'}
             </p>
             {csvCount > 0 && (
               <p className="text-xs text-primary">
@@ -417,14 +637,14 @@ export function Step2SelectAudience({
           <input
             ref={csvInputRef}
             type="file"
-            accept=".csv,text/csv"
-            onChange={handleCsvChange}
+            accept=".csv,.xlsx,.xls,text/csv"
+            onChange={handleFileChange}
             className="hidden"
           />
         </div>
       )}
 
-      {/* Exclude list — applies regardless of audience type */}
+      {/* Exclude list */}
       <div className="rounded-xl border border-border bg-card/50 p-4">
         <div className="mb-3 flex items-center gap-2">
           <X className="h-4 w-4 text-red-400" />
@@ -441,6 +661,7 @@ export function Step2SelectAudience({
               return (
                 <button
                   key={tag.id}
+                  type="button"
                   onClick={() => toggleExcludeTag(tag.id)}
                   className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-all ${
                     isExcluded
@@ -489,7 +710,7 @@ export function Step2SelectAudience({
           onClick={onBack}
           className="border-border text-muted-foreground"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="h-4 w-4 mr-1" />
           {t('back')}
         </Button>
         <Button
@@ -498,7 +719,7 @@ export function Step2SelectAudience({
           className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
           {t('next')}
-          <ArrowRight className="h-4 w-4" />
+          <ArrowRight className="h-4 w-4 ml-1" />
         </Button>
       </div>
     </div>

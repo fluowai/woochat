@@ -1,0 +1,45 @@
+name: Build & Push WaCalls (Isolated VoIP Container)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'services/wacalls/**'
+      - '.github/workflows/deploy-wacalls.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    name: Build and Push WaCalls Image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and Push WaCalls
+        uses: docker/build-push-action@v6
+        with:
+          context: ./services/wacalls
+          file: ./services/wacalls/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/fluowai/wacalls:latest
+            ghcr.io/fluowai/wacalls:${{ github.sha }}
+            ghcr.io/fluowai/woocalls:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+

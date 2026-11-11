@@ -14,11 +14,13 @@ import type {
   Profile,
 } from "@/types";
 import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,6 +32,10 @@ import {
   MessageSquare,
   DollarSign,
   Loader2,
+  Briefcase,
+  Building2,
+  Phone,
+  Mail,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
@@ -76,6 +82,7 @@ export function DealForm({
   const [stageId, setStageId] = useState("");
   const [assignedTo, setAssignedTo] = useState("");
   const [expectedCloseDate, setExpectedCloseDate] = useState("");
+  const [nextActionAt, setNextActionAt] = useState("");
   const [notes, setNotes] = useState("");
   const [origin, setOrigin] = useState("");
 
@@ -110,6 +117,11 @@ export function DealForm({
       setStageId(deal.stage_id);
       setAssignedTo(deal.assigned_to ?? "");
       setExpectedCloseDate(deal.expected_close_date ?? "");
+      setNextActionAt(
+        (deal as Deal & { next_action_at?: string | null }).next_action_at
+          ? String((deal as Deal & { next_action_at?: string | null }).next_action_at).slice(0, 16)
+          : "",
+      );
       setNotes(deal.notes ?? "");
       setOrigin(deal.origin ?? "");
     } else {
@@ -120,6 +132,7 @@ export function DealForm({
       setStageId(defaultStageId || stages[0]?.id || "");
       setAssignedTo("");
       setExpectedCloseDate("");
+      setNextActionAt("");
       setNotes("");
       setOrigin("");
     }
@@ -188,9 +201,12 @@ export function DealForm({
       notes: notes.trim() || null,
       expected_close_date: expectedCloseDate || null,
     };
-    // Only send `origin` once the account has a segment (047 applied) —
-    // sending it pre-047 would fail against the missing column.
-    if (hasOrigins) payload.origin = origin || null;
+    // Only send `origin` / `next_action_at` once 047 is applied —
+    // sending them pre-047 would fail against missing columns.
+    if (hasOrigins) {
+      payload.origin = origin || null;
+      payload.next_action_at = nextActionAt ? new Date(nextActionAt).toISOString() : null;
+    }
 
     if (deal) {
       const { error } = await supabase
@@ -294,103 +310,169 @@ export function DealForm({
     onSaved();
   }
 
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="right"
-        className="bg-popover border-border text-popover-foreground sm:max-w-lg w-full p-0"
-      >
-        <div className="flex h-full flex-col">
-          <SheetHeader className="border-b border-border/50 p-4">
-            <SheetTitle className="text-popover-foreground">
-              {deal ? t("editDeal") : t("newDeal")}
-            </SheetTitle>
-          </SheetHeader>
+  const selectedContact = contacts.find((c) => c.id === contactId) || null;
 
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            <div className="grid gap-2">
-              <Label className="text-muted-foreground">{t("title")}</Label>
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-2xl max-h-[90vh] overflow-y-auto p-6">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-lg text-popover-foreground">
+            <Briefcase className="h-5 w-5 text-primary" />
+            {deal ? t("editDeal") : t("newDeal")}
+          </DialogTitle>
+          <DialogDescription>
+            Preencha os dados da oportunidade comercial, contato vinculado e previsão de fechamento.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 py-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="sm:col-span-2 space-y-1.5">
+              <Label className="text-xs text-muted-foreground">{t("title")} *</Label>
               <Input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={t("titlePlaceholder")}
-                className="border-border bg-muted text-foreground"
+                className="border-border bg-background text-foreground"
               />
             </div>
 
-            <div className="grid gap-2">
-              <Label className="text-muted-foreground">{t("contact")}</Label>
+            <div className="sm:col-span-2 space-y-1.5">
+              <Label className="text-xs text-muted-foreground">{t("contact")} *</Label>
               <select
                 value={contactId}
                 onChange={(e) => setContactId(e.target.value)}
-                className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                className="h-9 w-full rounded-lg border border-border bg-background px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
               >
                 <option value="">{t("selectContact")}</option>
                 {contacts.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name || c.phone}
+                    {c.name || c.phone} {c.company ? `— ${c.company}` : ""}
                   </option>
                 ))}
               </select>
 
-              {linkedConversation && (
-                <Link
-                  href="/inbox"
-                  className="mt-1 inline-flex items-center gap-1.5 self-start rounded-md bg-primary/10 px-2 py-1 text-xs text-primary hover:bg-primary/20"
-                >
-                  <MessageSquare className="h-3 w-3" />
-                  {t("linkToConversation")}
-                </Link>
+              {selectedContact && (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-3 text-muted-foreground">
+                    {selectedContact.phone && (
+                      <span className="inline-flex items-center gap-1 font-mono text-foreground">
+                        <Phone className="h-3 w-3 text-emerald-500" /> {selectedContact.phone}
+                      </span>
+                    )}
+                    {selectedContact.email && (
+                      <span className="inline-flex items-center gap-1">
+                        <Mail className="h-3 w-3 text-primary" /> {selectedContact.email}
+                      </span>
+                    )}
+                    {selectedContact.company && (
+                      <span className="inline-flex items-center gap-1">
+                        <Building2 className="h-3 w-3" /> {selectedContact.company}
+                      </span>
+                    )}
+                  </div>
+                  {linkedConversation && (
+                    <Link
+                      href="/inbox"
+                      className="inline-flex items-center gap-1.5 rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary hover:bg-primary/20"
+                    >
+                      <MessageSquare className="h-3 w-3" />
+                      {t("linkToConversation")}
+                    </Link>
+                  )}
+                </div>
               )}
             </div>
 
-            <div className="grid grid-cols-[1fr_110px] gap-3">
-              <div className="grid gap-2">
-                <Label className="text-muted-foreground">{t("value")}</Label>
-                <div className="relative">
-                  <DollarSign className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    type="number"
-                    value={value}
-                    onChange={(e) => setValue(e.target.value)}
-                    placeholder="0"
-                    className="border-border bg-muted pl-7 text-foreground"
-                  />
-                </div>
-              </div>
-              <div className="grid gap-2">
-                <Label className="text-muted-foreground">{t("currency")}</Label>
-                <select
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary"
-                >
-                  {CURRENCIES.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.code}
-                    </option>
-                  ))}
-                </select>
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">{t("value")}</Label>
+              <div className="relative">
+                <DollarSign className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  type="number"
+                  value={value}
+                  onChange={(e) => setValue(e.target.value)}
+                  placeholder="0,00"
+                  className="border-border bg-background pl-8 text-foreground"
+                />
               </div>
             </div>
 
-            <div className="grid gap-2">
-              <Label className="text-muted-foreground">{t("expectedCloseDate")}</Label>
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">{t("currency")}</Label>
+              <select
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+                className="h-9 w-full rounded-lg border border-border bg-background px-2.5 text-sm text-foreground outline-none focus:border-primary"
+              >
+                {CURRENCIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">{t("stage")} *</Label>
+              <select
+                value={stageId}
+                onChange={(e) => setStageId(e.target.value)}
+                className="h-9 w-full rounded-lg border border-border bg-background px-2.5 text-sm text-foreground outline-none focus:border-primary"
+              >
+                {stages.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">{t("assignedTo")}</Label>
+              <select
+                value={assignedTo}
+                onChange={(e) => setAssignedTo(e.target.value)}
+                className="h-9 w-full rounded-lg border border-border bg-background px-2.5 text-sm text-foreground outline-none focus:border-primary"
+              >
+                <option value="">{t("unassigned")}</option>
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.full_name || p.email}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">{t("expectedCloseDate")}</Label>
               <Input
                 type="date"
                 value={expectedCloseDate}
                 onChange={(e) => setExpectedCloseDate(e.target.value)}
-                className="border-border bg-muted text-foreground"
+                className="border-border bg-background text-foreground"
               />
             </div>
 
             {hasOrigins && (
-              <div className="grid gap-2">
-                <Label className="text-muted-foreground">{t("origin")}</Label>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">Próximo Follow-up</Label>
+                <Input
+                  type="datetime-local"
+                  value={nextActionAt}
+                  onChange={(e) => setNextActionAt(e.target.value)}
+                  className="border-border bg-background text-foreground"
+                />
+              </div>
+            )}
+
+            {hasOrigins && (
+              <div className="sm:col-span-2 space-y-1.5">
+                <Label className="text-xs text-muted-foreground">{t("origin")}</Label>
                 <select
                   value={origin}
                   onChange={(e) => setOrigin(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="h-9 w-full rounded-lg border border-border bg-background px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
                 >
                   <option value="">{t("selectOrigin")}</option>
                   {origins?.map((o) => (
@@ -402,192 +484,157 @@ export function DealForm({
               </div>
             )}
 
-            <div className="grid gap-2">
-              <Label className="text-muted-foreground">{t("stage")}</Label>
-              <select
-                value={stageId}
-                onChange={(e) => setStageId(e.target.value)}
-                className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary"
-              >
-                {stages.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid gap-2">
-              <Label className="text-muted-foreground">{t("assignedTo")}</Label>
-              <select
-                value={assignedTo}
-                onChange={(e) => setAssignedTo(e.target.value)}
-                className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary"
-              >
-                <option value="">{t("unassigned")}</option>
-                {profiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.full_name || p.email}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid gap-2">
-              <Label className="text-muted-foreground">{t("notes")}</Label>
+            <div className="sm:col-span-2 space-y-1.5">
+              <Label className="text-xs text-muted-foreground">{t("notes")}</Label>
               <Textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder={t("notesPlaceholder")}
-                className="min-h-[100px] border-border bg-muted text-foreground"
+                className="min-h-[90px] border-border bg-background text-foreground"
               />
             </div>
-
-            {deal && (
-              <div className="space-y-2 rounded-lg border border-border bg-muted/50 p-3">
-                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  {t("status")}
-                </p>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    onClick={() => handleStatusChange("won")}
-                    disabled={!!statusAction || deal.status === "won"}
-                    className="flex-1 bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-                  >
-                    {statusAction === "won" ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <>
-                        <Check className="mr-1 h-4 w-4" />
-                        {t("markAsWon")}
-                      </>
-                    )}
-                  </Button>
-                  <Button
-                    type="button"
-                    onClick={requestLost}
-                    disabled={!!statusAction || deal.status === "lost"}
-                    className="flex-1 bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
-                  >
-                    {statusAction === "lost" ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <>
-                        <X className="mr-1 h-4 w-4" />
-                        {t("markAsLost")}
-                      </>
-                    )}
-                  </Button>
-                </div>
-
-                {confirmLoss && (
-                  <div className="space-y-2 rounded-md border border-red-500/30 bg-red-500/10 p-3">
-                    <p className="text-xs font-medium text-red-300">
-                      {t("lossReasonPrompt")}
-                    </p>
-                    <select
-                      value={lossReason}
-                      onChange={(e) => setLossReason(e.target.value)}
-                      className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-                    >
-                      <option value="">{t("selectLossReason")}</option>
-                      {lossReasons?.map((r) => (
-                        <option key={r} value={r}>
-                          {r}
-                        </option>
-                      ))}
-                    </select>
-                    <div className="flex justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setConfirmLoss(false)}
-                        disabled={!!statusAction}
-                        className="rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
-                      >
-                        {t("cancel")}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleStatusChange("lost", lossReason)}
-                        disabled={!!statusAction}
-                        className="rounded bg-red-600 px-2 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
-                      >
-                        {statusAction === "lost" ? t("saving") : t("confirmLoss")}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {deal.status && deal.status !== "open" && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => handleStatusChange("open")}
-                    disabled={!!statusAction}
-                    className="w-full text-muted-foreground hover:text-foreground"
-                  >
-                    {t("reopenDeal")}
-                  </Button>
-                )}
-              </div>
-            )}
           </div>
 
-          <div className="border-t border-border/50 bg-popover/80 p-4">
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                onClick={() => onOpenChange(false)}
-                className="flex-1 border-border bg-transparent text-muted-foreground hover:bg-muted"
-              >
-                {t("cancel")}
-              </Button>
-              <Button
-                onClick={handleSave}
-                disabled={saving || !title.trim() || !contactId || !stageId}
-                className="flex-1 bg-primary text-primary-foreground hover:bg-primary/90"
-              >
-                {saving ? t("saving") : deal ? t("saveChanges") : t("createDeal")}
-              </Button>
-            </div>
+          {deal && (
+            <div className="space-y-2 rounded-lg border border-border bg-muted/50 p-3">
+              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                {t("status")}
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  onClick={() => handleStatusChange("won")}
+                  disabled={!!statusAction || deal.status === "won"}
+                  className="flex-1 bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                >
+                  {statusAction === "won" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <>
+                      <Check className="mr-1 h-4 w-4" />
+                      {t("markAsWon")}
+                    </>
+                  )}
+                </Button>
+                <Button
+                  type="button"
+                  onClick={requestLost}
+                  disabled={!!statusAction || deal.status === "lost"}
+                  className="flex-1 bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+                >
+                  {statusAction === "lost" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <>
+                      <X className="mr-1 h-4 w-4" />
+                      {t("markAsLost")}
+                    </>
+                  )}
+                </Button>
+              </div>
 
-            {deal &&
-              (confirmDelete ? (
-                <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs">
-                  <span className="text-red-300">{t("deletePrompt")}</span>
-                  <div className="flex gap-1">
+              {confirmLoss && (
+                <div className="space-y-2 rounded-md border border-red-500/30 bg-red-500/10 p-3">
+                  <p className="text-xs font-medium text-red-300">{t("lossReasonPrompt")}</p>
+                  <select
+                    value={lossReason}
+                    onChange={(e) => setLossReason(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  >
+                    <option value="">{t("selectLossReason")}</option>
+                    {lossReasons?.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex justify-end gap-2">
                     <button
                       type="button"
-                      onClick={() => setConfirmDelete(false)}
-                      disabled={deleting}
-                      className="rounded px-2 py-1 text-muted-foreground hover:bg-muted"
+                      onClick={() => setConfirmLoss(false)}
+                      disabled={!!statusAction}
+                      className="rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
                     >
                       {t("cancel")}
                     </button>
                     <button
                       type="button"
-                      onClick={handleDelete}
-                      disabled={deleting}
-                      className="rounded bg-red-600 px-2 py-1 font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                      onClick={() => handleStatusChange("lost", lossReason)}
+                      disabled={!!statusAction}
+                      className="rounded bg-red-600 px-2 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
                     >
-                      {deleting ? t("deleting") : t("confirm")}
+                      {statusAction === "lost" ? t("saving") : t("confirmLoss")}
                     </button>
                   </div>
                 </div>
-              ) : (
-                <button
+              )}
+
+              {deal.status && deal.status !== "open" && (
+                <Button
                   type="button"
-                  onClick={() => setConfirmDelete(true)}
-                  className="mt-3 flex w-full items-center justify-center gap-1 text-xs text-red-400 hover:text-red-300"
+                  variant="ghost"
+                  onClick={() => handleStatusChange("open")}
+                  disabled={!!statusAction}
+                  className="w-full text-muted-foreground hover:text-foreground"
                 >
-                  <Trash2 className="h-3 w-3" />
-                  {t("deleteDeal")}
-                </button>
-              ))}
-          </div>
+                  {t("reopenDeal")}
+                </Button>
+              )}
+            </div>
+          )}
+
+          {deal &&
+            (confirmDelete ? (
+              <div className="flex items-center justify-between gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs">
+                <span className="text-red-300">{t("deletePrompt")}</span>
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    disabled={deleting}
+                    className="rounded px-2 py-1 text-muted-foreground hover:bg-muted"
+                  >
+                    {t("cancel")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDelete}
+                    disabled={deleting}
+                    className="rounded bg-red-600 px-2 py-1 font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                  >
+                    {deleting ? t("deleting") : t("confirm")}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="flex w-full items-center justify-center gap-1 text-xs text-red-400 hover:text-red-300 pt-1"
+              >
+                <Trash2 className="h-3 w-3" />
+                {t("deleteDeal")}
+              </button>
+            ))}
         </div>
-      </SheetContent>
-    </Sheet>
+
+        <DialogFooter className="pt-2">
+          <Button
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            className="border-border text-muted-foreground hover:bg-muted"
+          >
+            {t("cancel")}
+          </Button>
+          <Button
+            onClick={handleSave}
+            disabled={saving || !title.trim() || !contactId || !stageId}
+            className="bg-primary text-primary-foreground hover:bg-primary/90"
+          >
+            {saving ? t("saving") : deal ? t("saveChanges") : t("createDeal")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

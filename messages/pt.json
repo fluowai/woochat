@@ -24,7 +24,7 @@
     "notifications": "Notificações",
     "contacts": "Contatos",
     "pipelines": "Pipelines",
-    "broadcasts": "Disparos",
+    "broadcasts": "Campanhas",
     "calls": "Chamadas",
     "channels": "Canais",
     "automations": "Automações",
@@ -73,7 +73,7 @@
     "notifications": "Notificações",
     "contacts": "Contatos",
     "pipelines": "Pipelines",
-    "broadcasts": "Disparos",
+    "broadcasts": "Campanhas",
     "calls": "Chamadas",
     "channels": "Canais",
     "automations": "Automações",
@@ -108,7 +108,7 @@
   "Dashboard": {
     "page": {
       "title": "Painel",
-      "description": "Métricas ao vivo de conversas, contatos, negócios, disparos e automações.",
+      "description": "Métricas ao vivo de conversas, contatos, negócios, campanhas e automações.",
       "activeConversations": "Conversas ativas",
       "newContactsToday": "Novos contatos hoje",
       "openDealsValue": "Valor dos negócios abertos",
@@ -121,14 +121,14 @@
     "quickActions": {
       "newContact": "Novo contato",
       "newDeal": "Novo negócio",
-      "newBroadcast": "Novo disparo",
+      "newBroadcast": "Nova campanha",
       "newAutomation": "Nova automação"
     },
     "activityFeed": {
       "title": "Atividade recente",
       "viewAll": "Ver tudo →",
       "noActivity": "Nenhuma atividade ainda",
-      "noActivityHint": "A atividade de mensagens, negócios, disparos e automações aparecerá aqui.",
+      "noActivityHint": "A atividade de mensagens, negócios, campanhas e automações aparecerá aqui.",
       "showingOf": "Mostrando {visible} de {totalLoaded}{plus}",
       "show": "Mostrar",
       "timeS": "há {sec}s",
@@ -140,8 +140,8 @@
         "newContact": "Novo contato: {name}",
         "dealInStage": "Negócio \"{title}\" em {stage}",
         "dealUpdated": "Negócio \"{title}\" atualizado",
-        "broadcastSent": "Disparo \"{name}\" enviado para {count} contatos",
-        "broadcastStatus": "Disparo \"{name}\" {status} ({count} destinatários)",
+        "broadcastSent": "Campanha \"{name}\" enviada para {count} contatos",
+        "broadcastStatus": "Campanha \"{name}\" {status} ({count} destinatários)",
         "broadcastStatusNames": {
           "draft": "em rascunho",
           "scheduled": "agendado",
@@ -745,22 +745,22 @@
   },
   "Broadcasts": {
     "page": {
-      "title": "Disparos",
-      "subtitle": "Envie mensagens em massa para seus contatos usando modelos aprovados.",
-      "newBroadcast": "Novo disparo",
-      "noBroadcastsYet": "Nenhum disparo ainda",
-      "createFirst": "Crie seu primeiro disparo para alcançar seus contatos em escala.",
+      "title": "Campanhas",
+      "subtitle": "Crie campanhas com IA para listas prospectadas ou importadas, com intervalos e agente de atendimento.",
+      "newBroadcast": "Nova campanha",
+      "noBroadcastsYet": "Nenhuma campanha ainda",
+      "createFirst": "Crie sua primeira campanha para alcançar leads prospectados ou importados.",
       "table": {
-        "name": "Nome",
-        "template": "Modelo",
+        "name": "Campanha",
+        "template": "Conteúdo / Modelo",
         "recipients": "Destinatários",
         "delivery": "Entrega",
         "read": "Lidas",
         "status": "Status",
         "date": "Data"
       },
-      "errorLoad": "Falha ao carregar os disparos",
-      "broadcastInProgress": "Disparo em andamento",
+      "errorLoad": "Falha ao carregar as campanhas",
+      "broadcastInProgress": "Campanha em andamento",
       "retry": "Tentar novamente"
     },
     "status": {
@@ -776,17 +776,17 @@
       "unknown": "Desconhecido"
     },
     "detail": {
-      "backToBroadcasts": "Voltar aos disparos",
-      "notFound": "Disparo não encontrado",
+      "backToBroadcasts": "Voltar às campanhas",
+      "notFound": "Campanha não encontrada",
       "template": "Modelo: {name}",
-      "createdAt": "Criado em {date}",
-      "deletePrompt": "Excluir este disparo?",
+      "createdAt": "Criada em {date}",
+      "deletePrompt": "Excluir esta campanha?",
       "cancel": "Cancelar",
       "confirm": "Confirmar",
       "deleting": "Excluindo…",
       "delete": "Excluir",
-      "cannotDeleteSending": "Não é possível excluir enquanto um disparo está sendo enviado",
-      "deleteHover": "Excluir este disparo",
+      "cannotDeleteSending": "Não é possível excluir enquanto uma campanha está sendo enviada",
+      "deleteHover": "Excluir esta campanha",
       "funnel": "Funil",
       "recipientsHeader": "Destinatários ({filtered} de {total})",
       "recipientsHeaderAll": "Destinatários ({total})",
@@ -826,20 +826,20 @@
       "unknownContact": "Desconhecido"
     },
     "new": {
-      "title": "Novo disparo",
-      "subtitle": "Crie e envie uma mensagem em massa para seus contatos.",
+      "title": "Nova campanha",
+      "subtitle": "Crie e envie uma campanha com IA para seus contatos ou listas prospectadas.",
       "steps": {
         "template": "Modelo",
         "audience": "Público",
         "personalize": "Personalizar",
         "send": "Enviar"
       },
-      "toastGiveName": "Dê um nome ao disparo antes de salvar um rascunho.",
+      "toastGiveName": "Dê um nome à campanha antes de salvar um rascunho.",
       "toastNotSignedIn": "Você não está conectado.",
       "toastNotLinked": "Seu perfil não está vinculado a uma conta.",
       "toastFailedDraft": "Falha ao salvar o rascunho: {error}",
       "toastDraftSaved": "Rascunho salvo",
-      "broadcastFailed": "Falha no disparo"
+      "broadcastFailed": "Falha na campanha"
     },
     "wizard": {
       "next": "Avançar",
@@ -2408,7 +2408,7 @@
     "readOnly": "Somente leitura — sua função não pode {action}",
     "reasons": {
       "createAutomations": "criar automações",
-      "createBroadcasts": "criar disparos",
+      "createBroadcasts": "criar campanhas",
       "addOrImportContacts": "adicionar ou importar contatos",
       "deleteContacts": "excluir contatos",
       "createFlows": "criar fluxos",
@@ -2418,7 +2418,7 @@
     }
   },
   "Metadata": {
-    "description": "Woodesk — caixa de entrada compartilhada do WhatsApp, contatos, pipelines de vendas, disparos e automações sem código para sua equipe."
+    "description": "Woodesk — caixa de entrada compartilhada do WhatsApp, contatos, pipelines de vendas, campanhas e automações sem código para sua equipe."
   },
   "Currency": {
     "USD": "Dólar americano",

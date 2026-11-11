@@ -281,6 +281,10 @@ export default function BroadcastsPage() {
             <TableBody>
               {broadcasts.map((broadcast) => {
                 const status = getBroadcastStatus(broadcast.status);
+                const af = (broadcast.audience_filter || {}) as {
+                  intervals?: { minDelaySec?: number; maxDelaySec?: number };
+                  replyAgent?: { name?: string };
+                };
                 return (
                   <TableRow
                     key={broadcast.id}
@@ -288,10 +292,26 @@ export default function BroadcastsPage() {
                     onClick={() => router.push(`/broadcasts/${broadcast.id}`)}
                   >
                     <TableCell className="font-medium text-foreground">
-                      {broadcast.name}
+                      <div>{broadcast.name}</div>
+                      {(af.replyAgent?.name || af.intervals?.minDelaySec !== undefined) && (
+                        <div className="mt-0.5 flex flex-wrap gap-1.5 text-[10px] text-muted-foreground">
+                          {af.intervals?.minDelaySec !== undefined && (
+                            <span className="rounded bg-muted px-1.5 py-0.5">
+                              {af.intervals.minDelaySec}–{af.intervals.maxDelaySec ?? af.intervals.minDelaySec}s
+                            </span>
+                          )}
+                          {af.replyAgent?.name && (
+                            <span className="rounded bg-primary/10 px-1.5 py-0.5 text-primary font-medium">
+                              Agente: {af.replyAgent.name}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell className="hidden text-muted-foreground md:table-cell">
-                      {broadcast.template_name}
+                      {broadcast.template_name === 'custom_ai_campaign'
+                        ? 'Mensagem IA / Personalizada'
+                        : broadcast.template_name}
                     </TableCell>
                     <TableCell className="hidden text-right text-muted-foreground tabular-nums sm:table-cell">
                       {broadcast.total_recipients}

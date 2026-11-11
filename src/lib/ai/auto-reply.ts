@@ -130,8 +130,39 @@ export async function dispatchInboundToAiReply(
       latestUserMessage(messages),
     )
 
+    // Check if this contact replied to a recent campaign with a dedicated replyAgent
+    let campaignPromptOverride: string | null = null
+    try {
+      const { data: recentBroadcast } = await db
+        .from('broadcast_recipients')
+        .select('broadcasts(name, audience_filter)')
+        .eq('contact_id', contactId)
+        .eq('status', 'sent')
+        .order('sent_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+
+      const bc = (recentBroadcast as unknown as {
+        broadcasts?: { name?: string; audience_filter?: { replyAgent?: { name?: string; prompt?: string; tone?: string; handoffRule?: string; bookingUrl?: string } } }
+      })?.broadcasts
+      const agent = bc?.audience_filter?.replyAgent
+      if (agent?.prompt) {
+        campaignPromptOverride = [
+          `Você é o agente "${agent.name || 'Atendente da Campanha'}", respondendo a um lead da campanha "${bc?.name || ''}".`,
+          agent.tone ? `Tom de voz: ${agent.tone}.` : '',
+          `Instruções principais: ${agent.prompt}`,
+          agent.handoffRule ? `Regra de transferência (handoff): ${agent.handoffRule}` : '',
+          agent.bookingUrl ? `Link de agendamento disponível: ${agent.bookingUrl}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n')
+      }
+    } catch {
+      // Best-effort campaign agent resolution
+    }
+
     const systemPrompt = buildSystemPrompt({
-      userPrompt: config.systemPrompt,
+      userPrompt: campaignPromptOverride || config.systemPrompt,
       mode: 'auto_reply',
       knowledge,
     })
