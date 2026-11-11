@@ -2,6 +2,12 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-11 — Correção de CI e Build Portainer (`tsconfig.json`)
+
+- **Causa raiz das falhas em `CI` (#20, #21) e `Implantar (Portainer)` (#50, #51)**: o commit `ae5a76e` versionou os subprojetos autônomos em `services/wacalls/client/` (Vite sem `node_modules` na raiz) e arquivos de `scratch/`. Como `tsconfig.json` incluía `**/*.ts` e `**/*.tsx` e só excluía `["node_modules", "wacrm-main"]`, tanto `npm run typecheck` (`tsc --noEmit`) no CI quanto a etapa `Running TypeScript` de `npm run build` no `Dockerfile` falhavam ao checar esses diretórios externos.
+- **Correção**: atualizado `"exclude"` em `tsconfig.json` para `["node_modules", "wacrm-main", "scratch", "services", "mcp-server"]`.
+- **Arquivos**: `tsconfig.json`, `DEV/WORKLOG.md`, `DEV/VERIFY.md`.
+
 ## 2026-11-11 — Exclusão em Massa de Mensagens e Conversas no Inbox (Front + Banco)
 
 - **Backend**:

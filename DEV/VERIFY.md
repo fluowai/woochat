@@ -1,5 +1,14 @@
 # DEV/VERIFY.md — verificação
 
+## Correção de CI e Build Portainer (`tsconfig.json`) (2026-11-11)
+
+| Gate | Comando | Resultado |
+|---|---|---|
+| Lint | `npm run lint` | ✅ `0 errors, 288 warnings` (exit code 0) |
+| Typecheck | `npm run typecheck` | ✅ 0 erros (exit code 0) |
+| Testes unitários/API | `npm test` | ✅ 159 arquivos / 1628 testes aprovados |
+| Build (compilação + TS) | `npm run build:webpack` | ⚠️ `Compiled successfully` + `Finished TypeScript` (0 erros); etapa local `Collecting page data using 11 workers` abortou por falha pré-existente de SWC Windows (`@next/swc-win32-x64-msvc` inválido + `Array buffer allocation failed` no fallback WASM) |
+
 ## Exclusão em Massa de Mensagens e Conversas no Inbox (2026-11-11)
 
 | Gate | Comando | Resultado |
