@@ -1,4 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
+import { ProspectingError } from './errors';
+
+export type CnpjProvider =
+  | 'auto'
+  | 'brasilapi'
+  | 'minhareceita'
+  | 'opencnpj'
+  | 'cnpja'
+  | 'receitaws';
 
 export interface QsaMember {
   nome: string;
@@ -35,6 +44,14 @@ export interface EnrichedCompany {
   telefone?: string;
   email?: string;
   qsa: QsaMember[];
+  providerUsed?: string;
+}
+
+export interface FetchCnpjOptions {
+  provider?: string;
+  apiKey?: string;
+  baseUrl?: string;
+  forceRefresh?: boolean;
 }
 
 function getSupabaseAdmin() {
@@ -45,7 +62,9 @@ function getSupabaseAdmin() {
 }
 
 export function cleanCnpj(raw: string): string {
-  return (raw || '').replace(/\D/g, '').padStart(14, '0').slice(-14);
+  const digits = (raw || '').replace(/\D/g, '');
+  if (!digits || digits.length > 14) return digits;
+  return digits.padStart(14, '0').slice(-14);
 }
 
 export function formatCnpj(clean: string): string {
@@ -69,96 +88,256 @@ export function isDecisionMaker(qualificacao: string): boolean {
   );
 }
 
-/**
- * Fetch and normalize company data from BrasilAPI or ReceitaWS.
- */
-export async function fetchCnpjOnline(
+function parseBrasilApiLike(
   cnpjClean: string,
-  options: { provider?: string; apiKey?: string } = {}
-): Promise<EnrichedCompany> {
-  const provider = options.provider || 'brasilapi';
-
-  if (provider === 'receitaws') {
-    const url = `https://www.receitaws.com.br/v1/cnpj/${cnpjClean}`;
-    const headers: Record<string, string> = {};
-    if (options.apiKey) headers['Authorization'] = `Bearer ${options.apiKey}`;
-
-    const res = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
-    if (!res.ok) throw new Error(`ReceitaWS retornou HTTP ${res.status}`);
-    const data = await res.json();
-    if (data.status === 'ERROR') throw new Error(data.message || 'CNPJ não encontrado na Receita');
-
-    const qsa: QsaMember[] = (data.qsa || []).map((m: Record<string, string>) => ({
-      nome: m.nome,
-      qualificacao: m.qual,
-      is_decisor: isDecisionMaker(m.qual),
-    }));
-
-    const cnaesSec: CnaeItem[] = (data.atividades_secundarias || []).map((c: Record<string, string>) => ({
-      codigo: c.code,
-      descricao: c.text,
-    }));
-
+  data: Record<string, unknown>,
+  providerLabel: string
+): EnrichedCompany {
+  const rawQsa = Array.isArray(data.qsa) ? (data.qsa as Array<Record<string, unknown>>) : [];
+  const qsa: QsaMember[] = rawQsa.map((m) => {
+    const qual = String(m.qualificacao_socio || m.qualificacao || m.codigo_qualificacao_socio || '');
     return {
-      cnpj: cnpjClean,
-      razaoSocial: data.nome,
-      nomeFantasia: data.fantasia || undefined,
-      cnaePrincipal: data.atividade_principal?.[0]?.code,
-      cnaePrincipalDesc: data.atividade_principal?.[0]?.text,
-      cnaesSecundarios: cnaesSec,
-      naturezaJuridica: data.natureza_juridica,
-      porte: data.porte,
-      situacaoCadastral: data.situacao || 'ATIVA',
-      dataAbertura: data.abertura,
-      capitalSocial: parseFloat(data.capital_social || '0') || 0,
-      logradouro: data.logradouro,
-      numero: data.numero,
-      complemento: data.complemento,
-      bairro: data.bairro,
-      municipio: data.municipio,
-      uf: data.uf,
-      cep: data.cep,
-      telefone: data.telefone,
-      email: data.email,
-      qsa,
+      nome: String(m.nome_socio || m.nome || ''),
+      qualificacao: qual,
+      pais_origem: m.pais ? String(m.pais) : undefined,
+      nome_representante_legal: m.nome_representante_legal ? String(m.nome_representante_legal) : undefined,
+      is_decisor: isDecisionMaker(qual),
     };
-  }
+  });
 
-  // Default: BrasilAPI
-  const url = `https://brasilapi.com.br/api/cnpj/v1/${cnpjClean}`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
-  if (!res.ok) {
-    if (res.status === 404) throw new Error(`CNPJ ${formatCnpj(cnpjClean)} não encontrado.`);
-    throw new Error(`BrasilAPI retornou HTTP ${res.status}`);
-  }
-
-  const data = await res.json();
-
-  const qsa: QsaMember[] = (data.qsa || []).map((m: Record<string, string>) => ({
-    nome: m.nome_socio || m.nome,
-    qualificacao: m.qualificacao_socio || m.qualificacao,
-    pais_origem: m.pais,
-    nome_representante_legal: m.nome_representante_legal,
-    is_decisor: isDecisionMaker(m.qualificacao_socio || m.qualificacao),
-  }));
-
-  const cnaesSec: CnaeItem[] = (data.cnaes_secundarios || []).map((c: Record<string, unknown>) => ({
+  const rawCnaes = Array.isArray(data.cnaes_secundarios)
+    ? (data.cnaes_secundarios as Array<Record<string, unknown>>)
+    : [];
+  const cnaesSec: CnaeItem[] = rawCnaes.map((c) => ({
     codigo: String(c.codigo || ''),
     descricao: String(c.descricao || ''),
   }));
 
+  const phone = [data.ddd_telefone_1, data.ddd_telefone_2, data.telefone]
+    .map((v) => String(v || '').trim())
+    .find(Boolean);
+
   return {
     cnpj: cnpjClean,
-    razaoSocial: data.razao_social,
-    nomeFantasia: data.nome_fantasia || undefined,
-    cnaePrincipal: String(data.cnae_fiscal || ''),
-    cnaePrincipalDesc: data.cnae_fiscal_descricao,
+    razaoSocial: String(data.razao_social || data.nome || ''),
+    nomeFantasia: data.nome_fantasia ? String(data.nome_fantasia) : undefined,
+    cnaePrincipal: data.cnae_fiscal ? String(data.cnae_fiscal) : undefined,
+    cnaePrincipalDesc: data.cnae_fiscal_descricao ? String(data.cnae_fiscal_descricao) : undefined,
+    cnaesSecundarios: cnaesSec,
+    naturezaJuridica: data.natureza_juridica ? String(data.natureza_juridica) : undefined,
+    porte: String(data.descricao_porte || data.porte || '') || undefined,
+    situacaoCadastral: String(data.descricao_situacao_cadastral || data.situacao_cadastral || 'ATIVA'),
+    dataAbertura: data.data_inicio_atividade ? String(data.data_inicio_atividade) : undefined,
+    capitalSocial: Number(data.capital_social || 0) || 0,
+    logradouro: data.logradouro ? String(data.logradouro) : undefined,
+    numero: data.numero ? String(data.numero) : undefined,
+    complemento: data.complemento ? String(data.complemento) : undefined,
+    bairro: data.bairro ? String(data.bairro) : undefined,
+    municipio: data.municipio ? String(data.municipio) : undefined,
+    uf: data.uf ? String(data.uf) : undefined,
+    cep: data.cep ? String(data.cep) : undefined,
+    telefone: phone || undefined,
+    email: data.email ? String(data.email) : undefined,
+    qsa,
+    providerUsed: providerLabel,
+  };
+}
+
+async function fetchFromBrasilApi(cnpjClean: string): Promise<EnrichedCompany> {
+  const url = `https://brasilapi.com.br/api/cnpj/v1/${cnpjClean}`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+  if (!res.ok) {
+    if (res.status === 404) {
+      throw new ProspectingError(`CNPJ ${formatCnpj(cnpjClean)} não encontrado.`, 404);
+    }
+    throw new ProspectingError(`BrasilAPI retornou HTTP ${res.status}`, res.status === 429 ? 429 : 502);
+  }
+  const data = (await res.json()) as Record<string, unknown>;
+  return parseBrasilApiLike(cnpjClean, data, 'brasilapi');
+}
+
+async function fetchFromMinhaReceita(cnpjClean: string, baseUrl?: string): Promise<EnrichedCompany> {
+  const host = (baseUrl || process.env.MINHA_RECEITA_URL || 'https://minhareceita.org').replace(/\/+$/, '');
+  const url = `${host}/${cnpjClean}`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+  if (!res.ok) {
+    if (res.status === 404) {
+      throw new ProspectingError(`CNPJ ${formatCnpj(cnpjClean)} não encontrado na Minha Receita.`, 404);
+    }
+    throw new ProspectingError(`Minha Receita retornou HTTP ${res.status}`, res.status === 429 ? 429 : 502);
+  }
+  const data = (await res.json()) as Record<string, unknown>;
+  return parseBrasilApiLike(cnpjClean, data, 'minhareceita');
+}
+
+async function fetchFromOpenCnpj(cnpjClean: string): Promise<EnrichedCompany> {
+  const url = `https://api.opencnpj.org/${cnpjClean}`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+  if (!res.ok) {
+    if (res.status === 404) {
+      throw new ProspectingError(`CNPJ ${formatCnpj(cnpjClean)} não encontrado no OpenCNPJ.`, 404);
+    }
+    throw new ProspectingError(`OpenCNPJ retornou HTTP ${res.status}`, res.status === 429 ? 429 : 502);
+  }
+
+  const data = (await res.json()) as Record<string, unknown>;
+  const rawCnaes = Array.isArray(data.cnaes_secundarios)
+    ? (data.cnaes_secundarios as Array<Record<string, unknown>>)
+    : [];
+  const rawQsa = Array.isArray(data.QSA || data.qsa)
+    ? ((data.QSA || data.qsa) as Array<Record<string, unknown>>)
+    : [];
+
+  return {
+    cnpj: cnpjClean,
+    razaoSocial: String(data.razao_social || ''),
+    nomeFantasia: data.nome_fantasia ? String(data.nome_fantasia) : undefined,
+    cnaePrincipal: String(data.cnae_principal || data.cnae_fiscal || '') || undefined,
+    cnaePrincipalDesc: String(data.cnae_principal_descricao || data.cnae_fiscal_descricao || '') || undefined,
+    cnaesSecundarios: rawCnaes.map((c) => ({
+      codigo: String(c.codigo || ''),
+      descricao: String(c.descricao || ''),
+    })),
+    naturezaJuridica: data.natureza_juridica ? String(data.natureza_juridica) : undefined,
+    porte: data.porte ? String(data.porte) : undefined,
+    situacaoCadastral: String(data.situacao_cadastral || 'ATIVA').toUpperCase(),
+    dataAbertura: data.data_inicio_atividade ? String(data.data_inicio_atividade) : undefined,
+    capitalSocial: Number(data.capital_social || 0) || 0,
+    logradouro: data.logradouro ? String(data.logradouro) : undefined,
+    numero: data.numero ? String(data.numero) : undefined,
+    complemento: data.complemento ? String(data.complemento) : undefined,
+    bairro: data.bairro ? String(data.bairro) : undefined,
+    municipio: data.municipio ? String(data.municipio) : undefined,
+    uf: data.uf ? String(data.uf) : undefined,
+    cep: data.cep ? String(data.cep) : undefined,
+    telefone: String(data.ddd_telefone_1 || data.telefone || '').trim() || undefined,
+    email: data.email ? String(data.email) : undefined,
+    qsa: rawQsa.map((m) => {
+      const qual = String(m.qualificacao_socio || m.qualificacao || '');
+      return {
+        nome: String(m.nome_socio || m.nome || ''),
+        qualificacao: qual,
+        is_decisor: isDecisionMaker(qual),
+      };
+    }),
+    providerUsed: 'opencnpj',
+  };
+}
+
+async function fetchFromCnpja(cnpjClean: string, apiKey?: string): Promise<EnrichedCompany> {
+  const endpoint = apiKey
+    ? `https://api.cnpja.com/office/${cnpjClean}`
+    : `https://open.cnpja.com/office/${cnpjClean}`;
+  const headers: Record<string, string> = {};
+  if (apiKey) headers['Authorization'] = apiKey;
+
+  const res = await fetch(endpoint, { headers, signal: AbortSignal.timeout(10000) });
+  if (!res.ok) {
+    if (res.status === 404) {
+      throw new ProspectingError(`CNPJ ${formatCnpj(cnpjClean)} não encontrado no CNPJá.`, 404);
+    }
+    throw new ProspectingError(`CNPJá retornou HTTP ${res.status}`, res.status === 429 ? 429 : 502);
+  }
+
+  const data = (await res.json()) as Record<string, unknown>;
+  const company = (data.company as Record<string, unknown>) || {};
+  const address = (data.address as Record<string, unknown>) || {};
+  const statusObj = (data.status as Record<string, unknown>) || {};
+  const mainActivity = (data.mainActivity as Record<string, unknown>) || {};
+  const sideActivities = Array.isArray(data.sideActivities)
+    ? (data.sideActivities as Array<Record<string, unknown>>)
+    : [];
+  const phones = Array.isArray(data.phones) ? (data.phones as Array<Record<string, unknown>>) : [];
+  const emails = Array.isArray(data.emails) ? (data.emails as Array<Record<string, unknown>>) : [];
+  const members = Array.isArray(company.members || data.members)
+    ? ((company.members || data.members) as Array<Record<string, unknown>>)
+    : [];
+
+  const firstPhone = phones[0]
+    ? `${String(phones[0].area || '')}${String(phones[0].number || '')}`.trim()
+    : undefined;
+  const firstEmail = emails[0]?.address ? String(emails[0].address) : undefined;
+  const nature = (company.nature as Record<string, unknown>) || {};
+  const size = (company.size as Record<string, unknown>) || {};
+
+  return {
+    cnpj: cnpjClean,
+    razaoSocial: String(company.name || data.alias || ''),
+    nomeFantasia: data.alias ? String(data.alias) : undefined,
+    cnaePrincipal: mainActivity.id ? String(mainActivity.id) : undefined,
+    cnaePrincipalDesc: mainActivity.text ? String(mainActivity.text) : undefined,
+    cnaesSecundarios: sideActivities.map((c) => ({
+      codigo: String(c.id || ''),
+      descricao: String(c.text || ''),
+    })),
+    naturezaJuridica: nature.text ? String(nature.text) : undefined,
+    porte: String(size.acronym || size.text || '') || undefined,
+    situacaoCadastral: String(statusObj.text || 'ATIVA').toUpperCase(),
+    dataAbertura: data.founded ? String(data.founded) : undefined,
+    capitalSocial: Number(company.equity || 0) || 0,
+    logradouro: address.street ? String(address.street) : undefined,
+    numero: address.number ? String(address.number) : undefined,
+    complemento: address.details ? String(address.details) : undefined,
+    bairro: address.district ? String(address.district) : undefined,
+    municipio: address.city ? String(address.city) : undefined,
+    uf: address.state ? String(address.state) : undefined,
+    cep: address.zip ? String(address.zip) : undefined,
+    telefone: firstPhone || undefined,
+    email: firstEmail || undefined,
+    qsa: members.map((m) => {
+      const role = (m.role as Record<string, unknown>) || {};
+      const person = (m.person as Record<string, unknown>) || {};
+      const qual = String(role.text || '');
+      return {
+        nome: String(person.name || ''),
+        qualificacao: qual,
+        is_decisor: isDecisionMaker(qual),
+      };
+    }),
+    providerUsed: 'cnpja',
+  };
+}
+
+async function fetchFromReceitaWs(cnpjClean: string, apiKey?: string): Promise<EnrichedCompany> {
+  const url = `https://www.receitaws.com.br/v1/cnpj/${cnpjClean}`;
+  const headers: Record<string, string> = {};
+  if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
+  if (!res.ok) {
+    if (res.status === 404) {
+      throw new ProspectingError(`CNPJ ${formatCnpj(cnpjClean)} não encontrado na ReceitaWS.`, 404);
+    }
+    throw new ProspectingError(`ReceitaWS retornou HTTP ${res.status}`, res.status === 429 ? 429 : 502);
+  }
+  const data = await res.json();
+  if (data.status === 'ERROR') {
+    throw new ProspectingError(data.message || 'CNPJ não encontrado na Receita', 404);
+  }
+
+  const qsa: QsaMember[] = (data.qsa || []).map((m: Record<string, string>) => ({
+    nome: m.nome,
+    qualificacao: m.qual,
+    is_decisor: isDecisionMaker(m.qual),
+  }));
+
+  const cnaesSec: CnaeItem[] = (data.atividades_secundarias || []).map((c: Record<string, string>) => ({
+    codigo: c.code,
+    descricao: c.text,
+  }));
+
+  return {
+    cnpj: cnpjClean,
+    razaoSocial: data.nome,
+    nomeFantasia: data.fantasia || undefined,
+    cnaePrincipal: data.atividade_principal?.[0]?.code,
+    cnaePrincipalDesc: data.atividade_principal?.[0]?.text,
     cnaesSecundarios: cnaesSec,
     naturezaJuridica: data.natureza_juridica,
     porte: data.porte,
-    situacaoCadastral: data.descricao_situacao_cadastral || 'ATIVA',
-    dataAbertura: data.data_inicio_atividade,
-    capitalSocial: Number(data.capital_social || 0),
+    situacaoCadastral: data.situacao || 'ATIVA',
+    dataAbertura: data.abertura,
+    capitalSocial: parseFloat(data.capital_social || '0') || 0,
     logradouro: data.logradouro,
     numero: data.numero,
     complemento: data.complemento,
@@ -166,10 +345,63 @@ export async function fetchCnpjOnline(
     municipio: data.municipio,
     uf: data.uf,
     cep: data.cep,
-    telefone: data.ddd_telefone_1 || data.telefone,
+    telefone: data.telefone,
     email: data.email,
     qsa,
+    providerUsed: 'receitaws',
   };
+}
+
+/**
+ * Fetch and normalize company data from BrasilAPI, Minha Receita, OpenCNPJ, CNPJá, or ReceitaWS.
+ * When `provider` is omitted or `'auto'`, automatically cascades through all free Receita Federal
+ * public bases starting with BrasilAPI.
+ */
+export async function fetchCnpjOnline(
+  cnpjClean: string,
+  options: FetchCnpjOptions = {}
+): Promise<EnrichedCompany> {
+  const provider = (options.provider || 'auto').toLowerCase();
+
+  if (provider === 'brasilapi') return fetchFromBrasilApi(cnpjClean);
+  if (provider === 'minhareceita') return fetchFromMinhaReceita(cnpjClean, options.baseUrl);
+  if (provider === 'opencnpj') return fetchFromOpenCnpj(cnpjClean);
+  if (provider === 'cnpja' || provider === 'cnpjws') return fetchFromCnpja(cnpjClean, options.apiKey);
+  if (provider === 'receitaws') return fetchFromReceitaWs(cnpjClean, options.apiKey);
+
+  // 'auto': free cascade across Receita Federal open-data providers
+  const attempts: Array<() => Promise<EnrichedCompany>> = [
+    () => fetchFromBrasilApi(cnpjClean),
+    () => fetchFromMinhaReceita(cnpjClean, options.baseUrl),
+    () => fetchFromOpenCnpj(cnpjClean),
+    () => fetchFromCnpja(cnpjClean),
+    () => fetchFromReceitaWs(cnpjClean),
+  ];
+
+  let allNotFound = true;
+  let lastError: unknown;
+
+  for (const attempt of attempts) {
+    try {
+      return await attempt();
+    } catch (err) {
+      lastError = err;
+      if (!(err instanceof ProspectingError && err.status === 404)) {
+        allNotFound = false;
+      }
+    }
+  }
+
+  if (allNotFound) {
+    throw new ProspectingError(
+      `CNPJ ${formatCnpj(cnpjClean)} não encontrado nas bases da Receita Federal.`,
+      404
+    );
+  }
+
+  if (lastError instanceof ProspectingError) throw lastError;
+  const msg = lastError instanceof Error ? lastError.message : String(lastError);
+  throw new ProspectingError(`Falha ao consultar CNPJ nas bases da Receita Federal: ${msg}`, 502);
 }
 
 /**
@@ -178,7 +410,7 @@ export async function fetchCnpjOnline(
 export async function getOrEnrichCompany(
   accountId: string,
   rawCnpj: string,
-  options?: { forceRefresh?: boolean; provider?: string; apiKey?: string }
+  options?: FetchCnpjOptions
 ): Promise<EnrichedCompany> {
   const clean = cleanCnpj(rawCnpj);
   const supabase = getSupabaseAdmin();
@@ -219,6 +451,7 @@ export async function getOrEnrichCompany(
           telefone: cached.telefone,
           email: cached.email,
           qsa: (cached.qsa as QsaMember[]) || [],
+          providerUsed: 'cache',
         };
       }
     }
@@ -227,34 +460,37 @@ export async function getOrEnrichCompany(
   // Fetch from online provider
   const enriched = await fetchCnpjOnline(clean, options);
 
-  // Persist into companies table cache
-  await supabase.from('companies').upsert(
-    {
-      account_id: accountId,
-      cnpj: clean,
-      razao_social: enriched.razaoSocial,
-      nome_fantasia: enriched.nomeFantasia,
-      cnae_principal: enriched.cnaePrincipal,
-      cnae_principal_desc: enriched.cnaePrincipalDesc,
-      cnaes_secundarios: enriched.cnaesSecundarios,
-      natureza_juridica: enriched.naturezaJuridica,
-      porte: enriched.porte,
-      situacao_cadastral: enriched.situacaoCadastral,
-      data_abertura: enriched.dataAbertura ? new Date(enriched.dataAbertura).toISOString().slice(0, 10) : null,
-      capital_social: enriched.capitalSocial,
-      logradouro: enriched.logradouro,
-      numero: enriched.numero,
-      complemento: enriched.complemento,
-      bairro: enriched.bairro,
-      municipio: enriched.municipio,
-      uf: enriched.uf,
-      cep: enriched.cep,
-      telefone: enriched.telefone,
-      email: enriched.email,
-      qsa: enriched.qsa,
-    },
-    { onConflict: 'account_id,cnpj' }
-  );
+  // Persist into companies table cache (best-effort)
+  await supabase
+    .from('companies')
+    .upsert(
+      {
+        account_id: accountId,
+        cnpj: clean,
+        razao_social: enriched.razaoSocial,
+        nome_fantasia: enriched.nomeFantasia,
+        cnae_principal: enriched.cnaePrincipal,
+        cnae_principal_desc: enriched.cnaePrincipalDesc,
+        cnaes_secundarios: enriched.cnaesSecundarios,
+        natureza_juridica: enriched.naturezaJuridica,
+        porte: enriched.porte,
+        situacao_cadastral: enriched.situacaoCadastral,
+        data_abertura: enriched.dataAbertura ? new Date(enriched.dataAbertura).toISOString().slice(0, 10) : null,
+        capital_social: enriched.capitalSocial,
+        logradouro: enriched.logradouro,
+        numero: enriched.numero,
+        complemento: enriched.complemento,
+        bairro: enriched.bairro,
+        municipio: enriched.municipio,
+        uf: enriched.uf,
+        cep: enriched.cep,
+        telefone: enriched.telefone,
+        email: enriched.email,
+        qsa: enriched.qsa,
+      },
+      { onConflict: 'account_id,cnpj' }
+    )
+    .then(() => {});
 
   return enriched;
 }

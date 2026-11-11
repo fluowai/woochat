@@ -1,0 +1,164 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import {
+  parseGosomCsv,
+  searchViaSerper,
+  searchViaOpenStreetMap,
+  searchPlacesForTenant,
+} from './google-maps';
+import { ProspectingError } from './errors';
+
+vi.mock('@/lib/integrations/tenant-integrations', () => ({
+  getTenantIntegrationCredentials: vi.fn().mockResolvedValue(null),
+}));
+
+const originalFetch = globalThis.fetch;
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+  delete process.env.GOSOM_SCRAPER_URL;
+  delete process.env.SERPER_API_KEY;
+});
+
+describe('Prospecting Maps Service (gosom, Serper, OpenStreetMap)', () => {
+  it('parses gosom CSV output with quoted commas and extracts fields', () => {
+    const csv = [
+      'input_id,link,title,category,address,open_hours,popular_times,website,phone,plus_code,review_count,review_rating,emails',
+      '1,https://maps.google.com/?cid=1,"Padaria Pão Quente, Ltda",Padaria,"Rua Central, 100 - São José, SC",,,https://paoquente.com.br,+55 48 99999-0000,,120,4.8,"contato@paoquente.com.br, vendas@paoquente.com.br"',
+    ].join('\n');
+
+    const rows = parseGosomCsv(csv);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].title).toBe('Padaria Pão Quente, Ltda');
+    expect(rows[0].phone).toBe('+55 48 99999-0000');
+    expect(rows[0].website).toBe('https://paoquente.com.br');
+  });
+
+  it('searches via Serper.dev and maps phoneNumber and website', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        places: [
+          {
+            cid: '998877',
+            title: 'Padaria Modelo',
+            address: 'Av. Brasil, 200 - São José, SC',
+            phoneNumber: '+55 48 3333-1111',
+            website: 'https://padariamodelo.com.br',
+            rating: 4.9,
+            ratingCount: 85,
+            category: 'Padaria',
+            latitude: -27.6,
+            longitude: -48.6,
+          },
+        ],
+      }),
+    } as unknown as Response);
+
+    const res = await searchViaSerper(
+      { query: 'padaria', city: 'sao jose', state: 'SC' },
+      'test-serper-key'
+    );
+
+    expect(res.providerUsed).toBe('serper');
+    expect(res.places).toHaveLength(1);
+    expect(res.places[0]).toMatchObject({
+      name: 'Padaria Modelo',
+      phone: '+55 48 3333-1111',
+      website: 'https://padariamodelo.com.br',
+      rating: 4.9,
+      source: 'serper',
+    });
+  });
+
+  it('throws ProspectingError (not 500) when Serper returns 401', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      json: async () => ({ message: 'Unauthorized' }),
+    } as unknown as Response);
+
+    await expect(
+      searchViaSerper({ query: 'padaria' }, 'bad-key')
+    ).rejects.toMatchObject({
+      name: 'ProspectingError',
+      status: 422,
+    } satisfies Partial<ProspectingError>);
+  });
+
+  it('searches via OpenStreetMap Nominatim + Overpass and prioritizes phone/website', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => [{ boundingbox: ['-27.65', '-27.55', '-48.70', '-48.55'] }],
+      } as unknown as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          elements: [
+            {
+              type: 'node',
+              id: 1,
+              lat: -27.6,
+              lon: -48.6,
+              tags: { name: 'Padaria Sem Telefone', shop: 'bakery' },
+            },
+            {
+              type: 'node',
+              id: 2,
+              lat: -27.61,
+              lon: -48.61,
+              tags: {
+                name: 'Padaria Com Telefone',
+                shop: 'bakery',
+                'addr:street': 'Rua das Flores',
+                'addr:housenumber': '50',
+                phone: '+55 48 3241-0000',
+                website: 'https://padariacomtel.com.br',
+              },
+            },
+          ],
+        }),
+      } as unknown as Response);
+
+    globalThis.fetch = fetchMock;
+
+    const res = await searchViaOpenStreetMap({
+      query: 'padaria',
+      city: 'sao jose',
+      state: 'SC',
+    });
+
+    expect(res.providerUsed).toBe('openstreetmap');
+    expect(res.places).toHaveLength(2);
+    expect(res.places[0].name).toBe('Padaria Com Telefone');
+    expect(res.places[0].phone).toBe('+55 48 3241-0000');
+    expect(res.places[0].website).toBe('https://padariacomtel.com.br');
+  });
+
+  it('falls back to free OpenStreetMap automatically when no integration key is configured', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => [
+        {
+          osm_type: 'node',
+          osm_id: 10,
+          lat: '-27.6',
+          lon: '-48.6',
+          name: 'Padaria Central',
+          display_name: 'Padaria Central, São José, SC, Brasil',
+          extratags: { phone: '+55 48 9999-1234' },
+        },
+      ],
+    } as unknown as Response);
+
+    const res = await searchPlacesForTenant('acc-1', { query: 'padaria' });
+    expect(res.providerUsed).toBe('openstreetmap');
+    expect(res.places[0].name).toBe('Padaria Central');
+  });
+});
+

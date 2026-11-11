@@ -17,9 +17,12 @@ export async function POST(request: Request) {
       cnpj?: string;
       city?: string;
       state?: string;
+      address?: string;
+      rating?: number;
       website?: string;
       tags?: string[];
       source: string;
+      source_metadata?: Record<string, unknown>;
     }> = [];
 
     if (contentType.includes('multipart/form-data')) {
@@ -52,20 +55,43 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Payload deve conter array `leads`.' }, { status: 400 });
       }
 
-      leadsToInsert = body.leads.map((l: Record<string, unknown>) => ({
-        name: String(l.name || l.tradeName || 'Sem Nome'),
-        trade_name: l.tradeName ? String(l.tradeName) : undefined,
-        legal_name: l.legalName ? String(l.legalName) : undefined,
-        phone: l.phone ? String(l.phone) : undefined,
-        phone_normalized: l.phoneNormalized ? String(l.phoneNormalized) : undefined,
-        email: l.email ? String(l.email) : undefined,
-        cnpj: l.cnpj ? String(l.cnpj).replace(/\D/g, '') : undefined,
-        city: l.city ? String(l.city) : undefined,
-        state: l.state ? String(l.state) : undefined,
-        website: l.website ? String(l.website) : undefined,
-        tags: Array.isArray(l.tags) ? (l.tags as string[]) : ['Prospecção'],
-        source: String(l.source || 'google_places'),
-      }));
+      const ALLOWED_SOURCES = new Set([
+        'google_places',
+        'google_search',
+        'cnpj_lookup',
+        'csv_import',
+        'xlsx_import',
+        'manual',
+      ]);
+
+      leadsToInsert = body.leads.map((l: Record<string, unknown>) => {
+        const rawSource = String(l.source || 'google_places');
+        const normalizedSource = ALLOWED_SOURCES.has(rawSource) ? rawSource : 'google_places';
+        const ratingNum = typeof l.rating === 'number' ? l.rating : undefined;
+
+        return {
+          name: String(l.name || l.tradeName || 'Sem Nome'),
+          trade_name: l.tradeName ? String(l.tradeName) : undefined,
+          legal_name: l.legalName ? String(l.legalName) : undefined,
+          phone: l.phone ? String(l.phone) : undefined,
+          phone_normalized: l.phoneNormalized ? String(l.phoneNormalized) : undefined,
+          email: l.email ? String(l.email) : undefined,
+          cnpj: l.cnpj ? String(l.cnpj).replace(/\D/g, '') : undefined,
+          city: l.city ? String(l.city) : undefined,
+          state: l.state ? String(l.state) : undefined,
+          address: l.address ? String(l.address) : undefined,
+          rating: ratingNum,
+          website: l.website ? String(l.website) : undefined,
+          tags: Array.isArray(l.tags) ? (l.tags as string[]) : ['Prospecção'],
+          source: normalizedSource,
+          source_metadata:
+            l.sourceMetadata && typeof l.sourceMetadata === 'object'
+              ? (l.sourceMetadata as Record<string, unknown>)
+              : rawSource !== normalizedSource
+                ? { provider: rawSource }
+                : {},
+        };
+      });
     }
 
     if (leadsToInsert.length === 0) {

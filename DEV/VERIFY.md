@@ -1,5 +1,13 @@
 # DEV/VERIFY.md — verificação
 
+## Prospecção B2B — Maps Multi-Provedor & Bases Gratuitas da Receita Federal (2026-11-11)
+
+| Gate | Comando | Resultado |
+|---|---|---|
+| Testes Prospecção & Integrações | `npm run test -- src/lib/prospecting src/lib/integrations` | ✅ 5 arquivos / 22 testes aprovados |
+| Typecheck | `npm run typecheck` | ✅ 0 erros |
+| Lint (escopo) | `npx eslint src/lib/prospecting/errors.ts src/lib/prospecting/google-maps.ts ... "src/app/(dashboard)/prospecting/page.tsx"` | ✅ 0 erros (16 warnings pré-existentes) |
+
 ## Conexão WhatsApp QR Code — Whatsmeow & Instâncias (2026-11-11)
 
 | Gate | Comando | Resultado |

@@ -1,0 +1,42 @@
+# ==============================================================================
+# WooChat / Woodesk Comercial — Stack Opcional de Prospecção B2B Self-Hosted
+# Rede Overlay Externa: woo-network
+#
+# Suba esta stack separada no Portainer caso queira:
+#   1. Extração direta do Google Maps sem pagar API (gosom/google-maps-scraper)
+#   2. Base local própria da Receita Federal (cuducos/minha-receita)
+#
+# Após subir, configure na Central de Integrações do WooChat (ou via env vars):
+#   GOSOM_SCRAPER_URL=http://woocrm-gmaps-scraper:8080
+#   MINHA_RECEITA_URL=http://woocrm-minha-receita:8000
+# ==============================================================================
+
+version: '3.8'
+
+services:
+  woocrm-gmaps-scraper:
+    image: gosom/google-maps-scraper:latest
+    networks:
+      - woo-network
+    command: ["-data-folder", "/gmapsdata"]
+    volumes:
+      - gmaps-playwright-cache:/opt
+      - gmaps-scraper-data:/gmapsdata
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+      resources:
+        limits:
+          memory: 1536M
+
+networks:
+  woo-network:
+    external: true
+
+volumes:
+  gmaps-playwright-cache:
+    name: gmaps-playwright-cache
+  gmaps-scraper-data:
+    name: gmaps-scraper-data
+

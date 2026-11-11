@@ -209,11 +209,70 @@ export async function testIntegrationConnection(
   try {
     switch (providerType) {
       case 'google_places': {
+        const provider = String(config.provider || '').toLowerCase();
         const apiKey = String(credentials.apiKey || '').trim();
+        const baseUrl = String(config.baseUrl || process.env.GOSOM_SCRAPER_URL || '').trim().replace(/\/+$/, '');
+
+        if (provider === 'openstreetmap' || (provider === 'auto' && !apiKey && !baseUrl)) {
+          const res = await fetch(
+            'https://nominatim.openstreetmap.org/search?q=Sao+Paulo+Brasil&format=jsonv2&limit=1',
+            {
+              headers: { 'User-Agent': 'WooChat-Prospecting/1.0 (https://wootech.com.br)' },
+              signal: AbortSignal.timeout(6000),
+            }
+          );
+          if (res.ok) {
+            return {
+              ok: true,
+              message: 'OpenStreetMap (Nominatim + Overpass) respondendo gratuitamente!',
+            };
+          }
+          return { ok: false, message: `OpenStreetMap retornou HTTP ${res.status}.` };
+        }
+
+        if (provider === 'gosom' || (provider === 'auto' && baseUrl)) {
+          if (!baseUrl) {
+            return {
+              ok: false,
+              message: 'Informe a URL do servidor Google Maps Scraper (ex: http://woocrm-gmaps-scraper:8080).',
+            };
+          }
+          const headers: Record<string, string> = {};
+          if (apiKey) headers['X-API-Key'] = apiKey;
+          const res = await fetch(`${baseUrl}/api/v1/jobs`, {
+            headers,
+            signal: AbortSignal.timeout(6000),
+          });
+          if (res.ok) {
+            return { ok: true, message: `Google Maps Scraper (${baseUrl}) conectado e respondendo!` };
+          }
+          return { ok: false, message: `Google Maps Scraper retornou HTTP ${res.status}.` };
+        }
+
+        if (provider === 'serper' || (provider === 'auto' && apiKey)) {
+          if (!apiKey) {
+            return { ok: false, message: 'Chave de API do Serper.dev ausente.' };
+          }
+          const res = await fetch('https://google.serper.dev/maps', {
+            method: 'POST',
+            headers: {
+              'X-API-KEY': apiKey,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ q: 'padaria Sao Paulo', gl: 'br', hl: 'pt-br' }),
+            signal: AbortSignal.timeout(7000),
+          });
+          if (res.ok) {
+            return { ok: true, message: 'Conexão com Serper.dev (Google Maps) validada com sucesso!' };
+          }
+          const err = await res.json().catch(() => ({}));
+          return { ok: false, message: err.message || `Serper.dev retornou HTTP ${res.status}.` };
+        }
+
+        // Default / legacy google_places check
         if (!apiKey) {
           return { ok: false, message: 'Chave de API do Google Maps / Places ausente.' };
         }
-        // Test key against Google Places text search API
         const res = await fetch(
           `https://maps.googleapis.com/maps/api/place/findplacefromtext/json?input=Google&inputtype=textquery&fields=place_id&key=${apiKey}`,
           { signal: AbortSignal.timeout(6000) }
@@ -229,14 +288,31 @@ export async function testIntegrationConnection(
       }
 
       case 'cnpj_provider': {
-        const provider = String(config.provider || 'brasilapi').toLowerCase();
+        const provider = String(config.provider || 'auto').toLowerCase();
+        const apiKey = String(credentials.apiKey || '').trim();
+        const baseUrl = String(config.baseUrl || process.env.MINHA_RECEITA_URL || 'https://minhareceita.org')
+          .trim()
+          .replace(/\/+$/, '');
         // Probe test on public API using Banco do Brasil CNPJ
         const testCnpj = '00000000000191';
         let url = `https://brasilapi.com.br/api/cnpj/v1/${testCnpj}`;
-        if (provider === 'receitaws') {
+        const headers: Record<string, string> = {};
+
+        if (provider === 'minhareceita') {
+          url = `${baseUrl}/${testCnpj}`;
+        } else if (provider === 'opencnpj') {
+          url = `https://api.opencnpj.org/${testCnpj}`;
+        } else if (provider === 'cnpja' || provider === 'cnpjws') {
+          url = apiKey
+            ? `https://api.cnpja.com/office/${testCnpj}`
+            : `https://open.cnpja.com/office/${testCnpj}`;
+          if (apiKey) headers['Authorization'] = apiKey;
+        } else if (provider === 'receitaws') {
           url = `https://www.receitaws.com.br/v1/cnpj/${testCnpj}`;
+          if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
         }
-        const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
+
+        const res = await fetch(url, { headers, signal: AbortSignal.timeout(7000) });
         if (res.ok) {
           return { ok: true, message: `Provedor CNPJ (${provider}) respondendo perfeitamente!` };
         }

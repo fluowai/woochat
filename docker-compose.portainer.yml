@@ -78,6 +78,12 @@ services:
       # Cache Redis
       - REDIS_URL=redis://woocrm-redis:6379
 
+      # Prospecção B2B (Opcional — sem estas vars usa OpenStreetMap e BrasilAPI gratuitos)
+      - GOSOM_SCRAPER_URL=${GOSOM_SCRAPER_URL:-}
+      - GOSOM_SCRAPER_API_KEY=${GOSOM_SCRAPER_API_KEY:-}
+      - SERPER_API_KEY=${SERPER_API_KEY:-}
+      - MINHA_RECEITA_URL=${MINHA_RECEITA_URL:-}
+
     deploy:
       replicas: 1
       restart_policy:

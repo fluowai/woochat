@@ -58,9 +58,105 @@ describe('CNPJ Prospecting & Enrichment Service', () => {
       expect(company.porte).toBe('DEMAIS');
       expect(company.situacaoCadastral).toBe('ATIVA');
       expect(company.cnaePrincipal).toBe('6201501');
+      expect(company.providerUsed).toBe('brasilapi');
       expect(company.qsa).toHaveLength(2);
       expect(company.qsa[0].is_decisor).toBe(true);
       expect(company.qsa[1].is_decisor).toBe(false);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('falls back automatically to Minha Receita / OpenCNPJ when BrasilAPI fails', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi
+      .fn()
+      // 1st call: BrasilAPI 429 rate limit
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        json: async () => ({}),
+      } as unknown as Response)
+      // 2nd call: Minha Receita 200 OK
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          cnpj: '12345678000199',
+          razao_social: 'EMPRESA MINHA RECEITA LTDA',
+          nome_fantasia: 'MINHA RECEITA CO',
+          cnae_fiscal: 4711302,
+          cnae_fiscal_descricao: 'Supermercados',
+          descricao_situacao_cadastral: 'ATIVA',
+          municipio: 'SAO JOSE',
+          uf: 'SC',
+          ddd_telefone_1: '4833334444',
+          qsa: [{ nome_socio: 'ANA SOCIA', qualificacao_socio: 'Sócio-Administrador' }],
+        }),
+      } as unknown as Response);
+
+    try {
+      const company = await fetchCnpjOnline('12345678000199');
+      expect(company.razaoSocial).toBe('EMPRESA MINHA RECEITA LTDA');
+      expect(company.providerUsed).toBe('minhareceita');
+      expect(company.qsa[0].is_decisor).toBe(true);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('parses OpenCNPJ and CNPJá responses correctly', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          razao_social: 'OPEN CNPJ LTDA',
+          situacao_cadastral: 'Ativa',
+          cnae_principal: '6201-5-00',
+          cnae_principal_descricao: 'Software',
+          municipio: 'FLORIANOPOLIS',
+          uf: 'SC',
+          ddd_telefone_1: '4830001000',
+        }),
+      } as unknown as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          alias: 'CNPJA TECH',
+          status: { text: 'Ativa' },
+          company: {
+            name: 'CNPJA TECH LTDA',
+            equity: 100000,
+            size: { acronym: 'EPP' },
+            members: [
+              {
+                role: { text: 'Diretor' },
+                person: { name: 'JOAO DIRETOR' },
+              },
+            ],
+          },
+          mainActivity: { id: 6201501, text: 'Desenvolvimento' },
+          address: { city: 'SAO JOSE', state: 'SC', zip: '88100000' },
+          phones: [{ area: '48', number: '999990000' }],
+          emails: [{ address: 'contato@cnpja.test' }],
+        }),
+      } as unknown as Response);
+
+    try {
+      const open = await fetchCnpjOnline('12345678000199', { provider: 'opencnpj' });
+      expect(open.razaoSocial).toBe('OPEN CNPJ LTDA');
+      expect(open.providerUsed).toBe('opencnpj');
+
+      const cnpja = await fetchCnpjOnline('12345678000199', { provider: 'cnpja' });
+      expect(cnpja.razaoSocial).toBe('CNPJA TECH LTDA');
+      expect(cnpja.telefone).toBe('48999990000');
+      expect(cnpja.email).toBe('contato@cnpja.test');
+      expect(cnpja.qsa[0].is_decisor).toBe(true);
+      expect(cnpja.providerUsed).toBe('cnpja');
     } finally {
       globalThis.fetch = originalFetch;
     }

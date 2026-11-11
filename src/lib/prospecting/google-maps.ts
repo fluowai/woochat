@@ -1,4 +1,14 @@
 import { getTenantIntegrationCredentials } from '@/lib/integrations/tenant-integrations';
+import { ProspectingError } from './errors';
+
+export type MapsSearchProvider =
+  | 'auto'
+  | 'gosom'
+  | 'serper'
+  | 'openstreetmap'
+  | 'google_places';
+
+export type ResolvedMapsProvider = Exclude<MapsSearchProvider, 'auto'>;
 
 export interface PlaceSearchResult {
   placeId: string;
@@ -6,11 +16,14 @@ export interface PlaceSearchResult {
   address: string;
   phone?: string;
   website?: string;
+  email?: string;
   rating?: number;
   totalRatings?: number;
   types?: string[];
   lat?: number;
   lng?: number;
+  mapsUrl?: string;
+  source?: ResolvedMapsProvider;
 }
 
 export interface SearchPlacesOptions {
@@ -18,45 +31,675 @@ export interface SearchPlacesOptions {
   city?: string;
   state?: string;
   radiusMeters?: number;
+  provider?: MapsSearchProvider;
+}
+
+export interface SearchPlacesResponse {
+  places: PlaceSearchResult[];
+  nextPageToken?: string;
+  providerUsed: ResolvedMapsProvider;
+  notice?: string;
+}
+
+interface OsmTagRule {
+  keywords: string[];
+  filters: string[];
+}
+
+const OSM_CATEGORY_RULES: OsmTagRule[] = [
+  {
+    keywords: ['padaria', 'panificadora', 'confeitaria', 'bakery', 'pao'],
+    filters: ['["shop"="bakery"]', '["amenity"="cafe"]'],
+  },
+  {
+    keywords: ['restaurante', 'pizzaria', 'hamburgueria', 'churrascaria', 'lanchonete', 'comida', 'bistro'],
+    filters: ['["amenity"~"restaurant|fast_food|cafe"]'],
+  },
+  {
+    keywords: ['cafe', 'cafeteria', 'doceria'],
+    filters: ['["amenity"="cafe"]', '["shop"~"bakery|confectionery|pastry"]'],
+  },
+  {
+    keywords: ['bar', 'pub', 'cervejaria', 'boteco'],
+    filters: ['["amenity"~"bar|pub"]'],
+  },
+  {
+    keywords: ['farmacia', 'drogaria', 'pharmacy'],
+    filters: ['["amenity"="pharmacy"]', '["shop"="chemist"]'],
+  },
+  {
+    keywords: ['dentista', 'odonto', 'odontologia', 'ortodontia'],
+    filters: ['["amenity"="dentist"]', '["healthcare"="dentist"]'],
+  },
+  {
+    keywords: ['clinica', 'medico', 'medica', 'consultorio', 'hospital', 'laboratorio', 'saude'],
+    filters: ['["amenity"~"clinic|doctors|hospital"]', '["healthcare"]'],
+  },
+  {
+    keywords: ['veterinaria', 'veterinario', 'pet', 'petshop', 'racao'],
+    filters: ['["shop"="pet"]', '["amenity"="veterinary"]'],
+  },
+  {
+    keywords: ['academia', 'crossfit', 'pilates', 'fitness', 'musculacao'],
+    filters: ['["leisure"="fitness_centre"]', '["sport"="fitness"]'],
+  },
+  {
+    keywords: ['supermercado', 'mercado', 'mercearia', 'hortifruti', 'atacado'],
+    filters: ['["shop"~"supermarket|convenience|grocery|greengrocer"]'],
+  },
+  {
+    keywords: ['advocacia', 'advogado', 'juridico'],
+    filters: ['["office"="lawyer"]'],
+  },
+  {
+    keywords: ['contabilidade', 'contador', 'contabil'],
+    filters: ['["office"="accountant"]'],
+  },
+  {
+    keywords: ['imobiliaria', 'imoveis', 'corretor'],
+    filters: ['["office"="estate_agent"]'],
+  },
+  {
+    keywords: ['salao', 'barbearia', 'cabeleireiro', 'estetica', 'beleza', 'manicure'],
+    filters: ['["shop"~"hairdresser|beauty"]'],
+  },
+  {
+    keywords: ['oficina', 'mecanica', 'autopecas', 'funilaria', 'borracharia'],
+    filters: ['["shop"~"car_repair|car_parts|tyres"]'],
+  },
+  {
+    keywords: ['hotel', 'pousada', 'hostel', 'hospedagem'],
+    filters: ['["tourism"~"hotel|guest_house|hostel|motel"]'],
+  },
+  {
+    keywords: ['escola', 'colegio', 'faculdade', 'curso', 'ensino'],
+    filters: ['["amenity"~"school|college|university|language_school"]'],
+  },
+  {
+    keywords: ['otica', 'oculos'],
+    filters: ['["shop"="optician"]'],
+  },
+  {
+    keywords: ['loja', 'roupa', 'moda', 'calcado', 'vestuario'],
+    filters: ['["shop"~"clothes|shoes|boutique|fashion"]'],
+  },
+  {
+    keywords: ['construcao', 'ferragem', 'eletrica', 'hidraulica', 'material'],
+    filters: ['["shop"~"hardware|doityourself|trade"]'],
+  },
+];
+
+function stripAccents(value: string): string {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+function escapeOverpassRegex(value: string): string {
+  return value.replace(/[\\^$.*+?()[\]{}|"]/g, '\\$&');
+}
+
+function extractOsmTagFilters(query: string): string[] {
+  const normalized = stripAccents(query);
+  const tokens = normalized.split(/\s+/).filter((t) => t.length >= 3);
+  const matched = new Set<string>();
+
+  for (const rule of OSM_CATEGORY_RULES) {
+    if (rule.keywords.some((kw) => normalized.includes(kw))) {
+      for (const f of rule.filters) matched.add(f);
+    }
+  }
+
+  // Always include name/brand text match for the query tokens inside the city bbox
+  const meaningfulTokens = tokens.filter((t) => !['em', 'de', 'da', 'do', 'das', 'dos', 'para', 'com'].includes(t));
+  if (meaningfulTokens.length > 0) {
+    const pattern = meaningfulTokens.map(escapeOverpassRegex).join('|');
+    matched.add(`["name"~"${pattern}",i]`);
+  }
+
+  return Array.from(matched);
 }
 
 /**
- * Perform a search on Google Places API for business prospecting.
+ * Parse RFC-4180 CSV text (supporting quoted fields with commas/newlines) into row objects.
  */
-export async function searchPlacesForTenant(
-  accountId: string,
-  options: SearchPlacesOptions
-): Promise<{ places: PlaceSearchResult[]; nextPageToken?: string }> {
-  const integration = await getTenantIntegrationCredentials(accountId, 'google_places');
-  const apiKey = String(integration?.credentials?.apiKey || '').trim();
+export function parseGosomCsv(csvText: string): Array<Record<string, string>> {
+  const rows: string[][] = [];
+  let currentRow: string[] = [];
+  let currentField = '';
+  let inQuotes = false;
 
+  for (let i = 0; i < csvText.length; i++) {
+    const ch = csvText[i];
+    const next = csvText[i + 1];
+
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        currentField += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        currentField += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      currentRow.push(currentField);
+      currentField = '';
+    } else if (ch === '\r' && next === '\n') {
+      currentRow.push(currentField);
+      rows.push(currentRow);
+      currentRow = [];
+      currentField = '';
+      i++;
+    } else if (ch === '\n' || ch === '\r') {
+      currentRow.push(currentField);
+      rows.push(currentRow);
+      currentRow = [];
+      currentField = '';
+    } else {
+      currentField += ch;
+    }
+  }
+
+  if (currentField.length > 0 || currentRow.length > 0) {
+    currentRow.push(currentField);
+    rows.push(currentRow);
+  }
+
+  if (rows.length < 2) return [];
+  const headers = rows[0].map((h) => h.trim());
+  const records: Array<Record<string, string>> = [];
+
+  for (let r = 1; r < rows.length; r++) {
+    const row = rows[r];
+    if (row.length === 1 && row[0].trim() === '') continue;
+    const rec: Record<string, string> = {};
+    headers.forEach((h, idx) => {
+      if (h) rec[h] = (row[idx] ?? '').trim();
+    });
+    records.push(rec);
+  }
+
+  return records;
+}
+
+function mapGosomRecord(item: Record<string, unknown>, index: number): PlaceSearchResult | null {
+  const name = String(item.title || item.name || '').trim();
+  if (!name) return null;
+
+  const latVal = Number(item.latitude ?? item.lat);
+  const lngVal = Number(item.longitude ?? item.lng ?? item.lon);
+  const ratingVal = Number(item.review_rating ?? item.totalScore ?? item.rating);
+  const ratingsCount = Number(item.review_count ?? item.reviewsCount ?? item.totalRatings);
+  const emailsRaw = String(item.emails || item.email || '').trim();
+  const firstEmail = emailsRaw
+    .split(/[,;\s]+/)
+    .map((e) => e.trim())
+    .find((e) => e.includes('@'));
+
+  const category = String(item.category || item.categoryName || '').trim();
+
+  return {
+    placeId: String(item.place_id || item.placeId || item.cid || item.data_id || `gosom-${index}`),
+    name,
+    address: String(item.address || item.complete_address || '').trim(),
+    phone: String(item.phone || item.phone_number || '').trim() || undefined,
+    website: String(item.website || item.website_url || '').trim() || undefined,
+    email: firstEmail || undefined,
+    rating: Number.isFinite(ratingVal) && ratingVal > 0 ? ratingVal : undefined,
+    totalRatings: Number.isFinite(ratingsCount) && ratingsCount > 0 ? ratingsCount : undefined,
+    types: category ? [category] : [],
+    lat: Number.isFinite(latVal) && latVal !== 0 ? latVal : undefined,
+    lng: Number.isFinite(lngVal) && lngVal !== 0 ? lngVal : undefined,
+    mapsUrl: String(item.link || item.url || '').trim() || undefined,
+    source: 'gosom',
+  };
+}
+
+/**
+ * Search Google Maps via self-hosted `gosom/google-maps-scraper` REST API.
+ */
+export async function searchViaGosomScraper(
+  options: SearchPlacesOptions,
+  config: { baseUrl: string; apiKey?: string }
+): Promise<SearchPlacesResponse> {
+  const baseUrl = config.baseUrl.replace(/\/+$/, '');
+  if (!baseUrl) {
+    throw new ProspectingError(
+      'URL do servidor Google Maps Scraper (gosom) não configurada. Informe a URL em Configurações > Central de Integrações.',
+      400
+    );
+  }
+
+  const keyword = [options.query, options.city, options.state, 'Brasil'].filter(Boolean).join(' ');
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (config.apiKey) {
+    headers['X-API-Key'] = config.apiKey;
+  }
+
+  let createRes: Response;
+  try {
+    createRes = await fetch(`${baseUrl}/api/v1/jobs`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        name: `woochat-${Date.now()}`,
+        keywords: [keyword],
+        lang: 'pt',
+        depth: 1,
+        max_time: 50,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    throw new ProspectingError(
+      `Não foi possível conectar ao Google Maps Scraper em ${baseUrl}: ${msg}`,
+      502
+    );
+  }
+
+  if (!createRes.ok) {
+    const errText = await createRes.text().catch(() => '');
+    throw new ProspectingError(
+      `Google Maps Scraper (${baseUrl}) retornou HTTP ${createRes.status}${errText ? `: ${errText.slice(0, 160)}` : ''}`,
+      502
+    );
+  }
+
+  const created = (await createRes.json().catch(() => ({}))) as Record<string, unknown>;
+  const jobId = String(created.id || created.job_id || (created.data as Record<string, unknown> | undefined)?.id || '');
+  if (!jobId) {
+    throw new ProspectingError('Resposta inesperada do Google Maps Scraper ao criar job (ID ausente).', 502);
+  }
+
+  // Poll job until finished (up to ~40 seconds)
+  let jobData: Record<string, unknown> = {};
+  let completed = false;
+  for (let attempt = 0; attempt < 26; attempt++) {
+    await new Promise((r) => setTimeout(r, 1500));
+    const statusRes = await fetch(`${baseUrl}/api/v1/jobs/${encodeURIComponent(jobId)}`, {
+      headers: config.apiKey ? { 'X-API-Key': config.apiKey } : {},
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!statusRes.ok) continue;
+
+    jobData = (await statusRes.json().catch(() => ({}))) as Record<string, unknown>;
+    const status = String(jobData.status || jobData.state || '').toLowerCase();
+    if (status === 'ok' || status === 'completed' || status === 'done' || status === 'finished') {
+      completed = true;
+      break;
+    }
+    if (status === 'failed' || status === 'error') {
+      throw new ProspectingError(
+        `O job no Google Maps Scraper falhou: ${String(jobData.error || 'Erro desconhecido')}`,
+        502
+      );
+    }
+  }
+
+  if (!completed) {
+    throw new ProspectingError(
+      'A extração no Google Maps Scraper excedeu o tempo limite da requisição. Tente refinar a cidade/nicho.',
+      504
+    );
+  }
+
+  // Check if job JSON already includes results array
+  const inlineResults = (jobData.results || jobData.data) as Array<Record<string, unknown>> | undefined;
+  if (Array.isArray(inlineResults) && inlineResults.length > 0) {
+    const places = inlineResults
+      .map((item, idx) => mapGosomRecord(item, idx))
+      .filter((p): p is PlaceSearchResult => p !== null);
+    return { places, providerUsed: 'gosom' };
+  }
+
+  // Otherwise download CSV from /api/v1/jobs/{id}/download
+  const dlRes = await fetch(`${baseUrl}/api/v1/jobs/${encodeURIComponent(jobId)}/download`, {
+    headers: config.apiKey ? { 'X-API-Key': config.apiKey } : {},
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!dlRes.ok) {
+    throw new ProspectingError(
+      `Falha ao baixar resultados do Google Maps Scraper (HTTP ${dlRes.status}).`,
+      502
+    );
+  }
+
+  const rawText = await dlRes.text();
+  let places: PlaceSearchResult[] = [];
+
+  if (rawText.trim().startsWith('[') || rawText.trim().startsWith('{')) {
+    const parsed = JSON.parse(rawText) as unknown;
+    const arr = Array.isArray(parsed)
+      ? parsed
+      : ((parsed as Record<string, unknown>).results as Array<Record<string, unknown>>) || [];
+    places = arr
+      .map((item, idx) => mapGosomRecord(item as Record<string, unknown>, idx))
+      .filter((p): p is PlaceSearchResult => p !== null);
+  } else {
+    const csvRows = parseGosomCsv(rawText);
+    places = csvRows
+      .map((row, idx) => mapGosomRecord(row, idx))
+      .filter((p): p is PlaceSearchResult => p !== null);
+  }
+
+  return { places, providerUsed: 'gosom' };
+}
+
+/**
+ * Search Google Maps via Serper.dev (`https://google.serper.dev/maps`).
+ */
+export async function searchViaSerper(
+  options: SearchPlacesOptions,
+  apiKey: string
+): Promise<SearchPlacesResponse> {
   if (!apiKey) {
-    throw new Error(
-      'Google Places API não configurada para esta empresa. Acesse "Configurações > Central de Integrações" e cadastre sua chave de API.'
+    throw new ProspectingError(
+      'Chave de API do Serper.dev ausente. Cadastre em Configurações > Central de Integrações.',
+      400
+    );
+  }
+
+  const locationParts = [options.city, options.state, 'Brasil'].filter(Boolean);
+  const fullQuery = [options.query, ...locationParts].join(' ');
+
+  let res: Response;
+  try {
+    res = await fetch('https://google.serper.dev/maps', {
+      method: 'POST',
+      headers: {
+        'X-API-KEY': apiKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        q: fullQuery,
+        gl: 'br',
+        hl: 'pt-br',
+      }),
+      signal: AbortSignal.timeout(12000),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    throw new ProspectingError(`Erro ao conectar na API Serper.dev: ${msg}`, 502);
+  }
+
+  if (!res.ok) {
+    const errJson = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    const msg = String(errJson.message || errJson.error || `HTTP ${res.status}`);
+    const status = res.status === 401 || res.status === 403 ? 422 : res.status === 429 ? 429 : 502;
+    throw new ProspectingError(`Serper.dev recusou a requisição: ${msg}`, status);
+  }
+
+  const data = (await res.json().catch(() => ({}))) as {
+    places?: Array<Record<string, unknown>>;
+  };
+
+  const places: PlaceSearchResult[] = (data.places || []).map((p, idx) => ({
+    placeId: String(p.placeId || p.cid || `serper-${idx}`),
+    name: String(p.title || p.name || '').trim(),
+    address: String(p.address || '').trim(),
+    phone: p.phoneNumber ? String(p.phoneNumber).trim() : undefined,
+    website: p.website ? String(p.website).trim() : undefined,
+    rating: typeof p.rating === 'number' ? p.rating : undefined,
+    totalRatings: typeof p.ratingCount === 'number' ? p.ratingCount : undefined,
+    types: p.category ? [String(p.category)] : [],
+    lat: typeof p.latitude === 'number' ? p.latitude : undefined,
+    lng: typeof p.longitude === 'number' ? p.longitude : undefined,
+    mapsUrl: p.cid ? `https://www.google.com/maps?cid=${String(p.cid)}` : undefined,
+    source: 'serper',
+  }));
+
+  return { places: places.filter((p) => p.name), providerUsed: 'serper' };
+}
+
+function formatOsmAddress(tags: Record<string, string>, fallbackCity?: string, fallbackState?: string): string {
+  if (tags['addr:full']) return tags['addr:full'];
+  const street = [tags['addr:street'], tags['addr:housenumber']].filter(Boolean).join(', ');
+  const cityState = [tags['addr:city'] || fallbackCity, tags['addr:state'] || fallbackState]
+    .filter(Boolean)
+    .join(' - ');
+  return [street, tags['addr:suburb'], cityState].filter(Boolean).join(' • ') || 'Endereço não informado no OSM';
+}
+
+/**
+ * Search local businesses via free OpenStreetMap (Nominatim + Overpass API).
+ * Requires zero API keys or external containers.
+ */
+export async function searchViaOpenStreetMap(
+  options: SearchPlacesOptions
+): Promise<SearchPlacesResponse> {
+  const userAgent = 'WooChat-Prospecting/1.0 (https://wootech.com.br)';
+
+  // If no city/state is given, use Nominatim free-text search directly
+  if (!options.city && !options.state) {
+    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(options.query)}&countrycodes=br&format=jsonv2&addressdetails=1&extratags=1&limit=25`;
+    const res = await fetch(url, {
+      headers: { 'User-Agent': userAgent, 'Accept-Language': 'pt-BR,pt;q=0.9' },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) {
+      throw new ProspectingError(`OpenStreetMap Nominatim retornou HTTP ${res.status}.`, 502);
+    }
+    const items = (await res.json()) as Array<Record<string, unknown>>;
+    const places: PlaceSearchResult[] = items
+      .map((item, idx): PlaceSearchResult | null => {
+        const extra = (item.extratags as Record<string, string>) || {};
+        const lat = Number(item.lat);
+        const lng = Number(item.lon);
+        const name = String(item.name || String(item.display_name || '').split(',')[0] || '').trim();
+        if (!name) return null;
+        return {
+          placeId: `osm-${item.osm_type || 'node'}-${item.osm_id || idx}`,
+          name,
+          address: String(item.display_name || ''),
+          phone: extra.phone || extra['contact:phone'] || extra['contact:whatsapp'] || undefined,
+          website: extra.website || extra['contact:website'] || undefined,
+          email: extra.email || extra['contact:email'] || undefined,
+          types: item.type ? [String(item.type)] : [],
+          lat: Number.isFinite(lat) ? lat : undefined,
+          lng: Number.isFinite(lng) ? lng : undefined,
+          mapsUrl: Number.isFinite(lat) && Number.isFinite(lng)
+            ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`
+            : undefined,
+          source: 'openstreetmap',
+        };
+      })
+      .filter((p): p is PlaceSearchResult => p !== null);
+
+    return {
+      places,
+      providerUsed: 'openstreetmap',
+      notice:
+        'Busca gratuita via OpenStreetMap. Para telefones, avaliações e cobertura completa do Google Maps, configure Serper.dev ou Google Maps Scraper (Docker) em Configurações > Central de Integrações.',
+    };
+  }
+
+  // 1. Resolve city/state bounding box via Nominatim
+  const nomParams = new URLSearchParams({
+    format: 'jsonv2',
+    limit: '1',
+    country: 'Brazil',
+  });
+  if (options.city) nomParams.set('city', options.city);
+  if (options.state) nomParams.set('state', options.state);
+
+  const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?${nomParams.toString()}`, {
+    headers: { 'User-Agent': userAgent, 'Accept-Language': 'pt-BR,pt;q=0.9' },
+    signal: AbortSignal.timeout(10000),
+  });
+
+  if (!nomRes.ok) {
+    throw new ProspectingError(`Falha ao localizar cidade no OpenStreetMap (HTTP ${nomRes.status}).`, 502);
+  }
+
+  const nomData = (await nomRes.json()) as Array<{ boundingbox?: [string, string, string, string] }>;
+  const bboxRaw = nomData[0]?.boundingbox;
+  if (!bboxRaw || bboxRaw.length !== 4) {
+    return {
+      places: [],
+      providerUsed: 'openstreetmap',
+      notice: 'Cidade/UF não localizada no OpenStreetMap.',
+    };
+  }
+
+  // Nominatim boundingbox is [south, north, west, east] -> Overpass expects (south,west,north,east)
+  const [south, north, west, east] = bboxRaw.map(Number);
+  const bbox = `${south},${west},${north},${east}`;
+  const tagFilters = extractOsmTagFilters(options.query);
+
+  const statements = tagFilters
+    .map((filter) => `nwr${filter}["name"](${bbox});`)
+    .join('\n  ');
+
+  const overpassQuery = `[out:json][timeout:20];\n(\n  ${statements}\n);\nout center 60;`;
+
+  const endpoints = [
+    'https://overpass-api.de/api/interpreter',
+    'https://lz4.overpass-api.de/api/interpreter',
+  ];
+
+  let osmJson: { elements?: Array<Record<string, unknown>> } | null = null;
+  let lastStatus = 502;
+
+  for (const endpoint of endpoints) {
+    try {
+      const ovRes = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+          'User-Agent': userAgent,
+        },
+        body: `data=${encodeURIComponent(overpassQuery)}`,
+        signal: AbortSignal.timeout(16000),
+      });
+      lastStatus = ovRes.status;
+      if (ovRes.ok) {
+        osmJson = (await ovRes.json()) as { elements?: Array<Record<string, unknown>> };
+        break;
+      }
+    } catch {
+      // try next mirror
+    }
+  }
+
+  if (!osmJson) {
+    throw new ProspectingError(
+      `Servidores públicos do OpenStreetMap Overpass estão ocupados no momento (HTTP ${lastStatus}). Tente novamente em alguns segundos ou configure Serper.dev / Google Maps Scraper.`,
+      lastStatus === 429 ? 429 : 503
+    );
+  }
+
+  const seen = new Set<string>();
+  const places: PlaceSearchResult[] = [];
+
+  for (const el of osmJson.elements || []) {
+    const tags = (el.tags as Record<string, string>) || {};
+    const name = (tags.name || '').trim();
+    if (!name) continue;
+
+    const dedupeKey = `${name.toLowerCase()}|${tags['addr:street'] || ''}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    const center = el.center as { lat?: number; lon?: number } | undefined;
+    const lat = typeof el.lat === 'number' ? el.lat : center?.lat;
+    const lng = typeof el.lon === 'number' ? el.lon : center?.lon;
+    const phone =
+      tags.phone ||
+      tags['contact:phone'] ||
+      tags['contact:whatsapp'] ||
+      tags['contact:mobile'] ||
+      undefined;
+    const website = tags.website || tags['contact:website'] || tags.url || undefined;
+    const email = tags.email || tags['contact:email'] || undefined;
+    const category = tags.amenity || tags.shop || tags.office || tags.healthcare || tags.leisure || tags.tourism;
+
+    places.push({
+      placeId: `osm-${String(el.type || 'node')}-${String(el.id || places.length)}`,
+      name,
+      address: formatOsmAddress(tags, options.city, options.state),
+      phone,
+      website,
+      email,
+      types: category ? [category] : [],
+      lat,
+      lng,
+      mapsUrl: lat && lng
+        ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=18/${lat}/${lng}`
+        : undefined,
+      source: 'openstreetmap',
+    });
+  }
+
+  // Prioritize places with phone/website first
+  places.sort((a, b) => {
+    const scoreA = (a.phone ? 2 : 0) + (a.website ? 1 : 0);
+    const scoreB = (b.phone ? 2 : 0) + (b.website ? 1 : 0);
+    return scoreB - scoreA;
+  });
+
+  return {
+    places: places.slice(0, 50),
+    providerUsed: 'openstreetmap',
+    notice:
+      'Resultados obtidos via OpenStreetMap (100% gratuito). Para cobertura completa e telefones do Google Maps, configure Google Maps Scraper (Docker) ou Serper.dev em Configurações > Central de Integrações.',
+  };
+}
+
+/**
+ * Legacy Google Places API (only when explicitly configured with an existing key).
+ */
+async function searchViaLegacyGooglePlaces(
+  options: SearchPlacesOptions,
+  apiKey: string
+): Promise<SearchPlacesResponse> {
+  if (!apiKey) {
+    throw new ProspectingError(
+      'Google Places API Key não configurada. Acesse Configurações > Central de Integrações ou selecione OpenStreetMap (Gratuito).',
+      400
     );
   }
 
   const fullQuery = [options.query, options.city, options.state, 'Brasil']
     .filter(Boolean)
     .join(' ');
-
   const encodedQuery = encodeURIComponent(fullQuery);
   const url = `https://maps.googleapis.com/maps/api/place/textsearch/json?query=${encodedQuery}&language=pt-BR&key=${apiKey}`;
 
   const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
   if (!res.ok) {
-    throw new Error(`Google Places API retornou HTTP ${res.status}`);
+    throw new ProspectingError(`Google Places API retornou HTTP ${res.status}`, 502);
   }
 
-  const data = await res.json();
+  const data = (await res.json()) as {
+    status?: string;
+    error_message?: string;
+    next_page_token?: string;
+    results?: Array<Record<string, unknown>>;
+  };
+
   if (data.status === 'REQUEST_DENIED') {
-    throw new Error(`Google Places recusou a chave: ${data.error_message || 'Verifique as permissões da chave.'}`);
+    throw new ProspectingError(
+      `Google Places recusou a chave: ${data.error_message || 'Verifique se a Places API está ativada e com faturamento no Google Cloud.'}`,
+      422
+    );
+  }
+  if (data.status === 'OVER_QUERY_LIMIT') {
+    throw new ProspectingError('Cota da Google Places API excedida.', 429);
   }
   if (data.status === 'ZERO_RESULTS') {
-    return { places: [] };
+    return { places: [], providerUsed: 'google_places' };
+  }
+  if (data.status && data.status !== 'OK') {
+    throw new ProspectingError(
+      `Google Places retornou status ${data.status}: ${data.error_message || ''}`.trim(),
+      422
+    );
   }
 
-  const places: PlaceSearchResult[] = (data.results || []).map((p: Record<string, unknown>) => {
+  const rawResults = data.results || [];
+  const places: PlaceSearchResult[] = rawResults.map((p) => {
     const geom = (p.geometry as Record<string, unknown>)?.location as Record<string, number> | undefined;
     return {
       placeId: String(p.place_id || ''),
@@ -67,23 +710,88 @@ export async function searchPlacesForTenant(
       types: Array.isArray(p.types) ? (p.types as string[]) : [],
       lat: geom?.lat,
       lng: geom?.lng,
+      source: 'google_places',
     };
   });
 
-  return { places, nextPageToken: data.next_page_token };
+  // Enrich top 10 places with phone/website via Place Details
+  await Promise.all(
+    places.slice(0, 10).map(async (place) => {
+      if (!place.placeId) return;
+      const details = await fetchPlaceDetailsWithKey(apiKey, place.placeId);
+      if (details.phone) place.phone = details.phone;
+      if (details.website) place.website = details.website;
+    })
+  );
+
+  return {
+    places,
+    nextPageToken: data.next_page_token,
+    providerUsed: 'google_places',
+  };
 }
 
 /**
- * Fetch detailed contact info (phone, website) for a specific place_id.
+ * Perform a business prospecting search for a tenant using the configured
+ * or requested provider (`gosom`, `serper`, `openstreetmap`, `google_places`),
+ * falling back automatically to free OpenStreetMap when no paid key/scraper is set.
  */
-export async function fetchPlaceDetails(
+export async function searchPlacesForTenant(
   accountId: string,
+  options: SearchPlacesOptions
+): Promise<SearchPlacesResponse> {
+  const integration = await getTenantIntegrationCredentials(accountId, 'google_places').catch(() => null);
+  const creds = (integration?.credentials || {}) as Record<string, unknown>;
+  const cfg = (integration?.config || {}) as Record<string, unknown>;
+
+  const configuredProvider = String(cfg.provider || '').toLowerCase() as MapsSearchProvider | '';
+  const requestedProvider = options.provider && options.provider !== 'auto' ? options.provider : undefined;
+
+  const gosomUrl = String(cfg.baseUrl || process.env.GOSOM_SCRAPER_URL || '').trim();
+  const serperKey =
+    (configuredProvider === 'serper' ? String(creds.apiKey || '').trim() : '') ||
+    String(process.env.SERPER_API_KEY || '').trim();
+  const googleKey =
+    (configuredProvider === 'google_places' || !configuredProvider
+      ? String(creds.apiKey || '').trim()
+      : '');
+
+  let target: ResolvedMapsProvider;
+  if (requestedProvider) {
+    target = requestedProvider;
+  } else if (configuredProvider && configuredProvider !== 'auto') {
+    target = configuredProvider;
+  } else if (gosomUrl) {
+    target = 'gosom';
+  } else if (serperKey) {
+    target = 'serper';
+  } else if (googleKey) {
+    target = 'google_places';
+  } else {
+    target = 'openstreetmap';
+  }
+
+  switch (target) {
+    case 'gosom':
+      return searchViaGosomScraper(options, {
+        baseUrl: gosomUrl,
+        apiKey: String(creds.apiKey || process.env.GOSOM_SCRAPER_API_KEY || '').trim() || undefined,
+      });
+    case 'serper':
+      return searchViaSerper(options, String(creds.apiKey || serperKey || '').trim());
+    case 'google_places':
+      return searchViaLegacyGooglePlaces(options, googleKey);
+    case 'openstreetmap':
+    default:
+      return searchViaOpenStreetMap(options);
+  }
+}
+
+async function fetchPlaceDetailsWithKey(
+  apiKey: string,
   placeId: string
 ): Promise<{ phone?: string; website?: string; address?: string }> {
-  const integration = await getTenantIntegrationCredentials(accountId, 'google_places');
-  const apiKey = String(integration?.credentials?.apiKey || '').trim();
   if (!apiKey) return {};
-
   const fields = 'formatted_phone_number,international_phone_number,website,formatted_address';
   const url = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${placeId}&fields=${fields}&language=pt-BR&key=${apiKey}`;
 
@@ -101,4 +809,16 @@ export async function fetchPlaceDetails(
   } catch {
     return {};
   }
+}
+
+/**
+ * Fetch detailed contact info (phone, website) for a specific place_id.
+ */
+export async function fetchPlaceDetails(
+  accountId: string,
+  placeId: string
+): Promise<{ phone?: string; website?: string; address?: string }> {
+  const integration = await getTenantIntegrationCredentials(accountId, 'google_places').catch(() => null);
+  const apiKey = String(integration?.credentials?.apiKey || '').trim();
+  return fetchPlaceDetailsWithKey(apiKey, placeId);
 }

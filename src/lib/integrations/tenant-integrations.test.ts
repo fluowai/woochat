@@ -43,6 +43,23 @@ describe('Tenant Integrations Service', () => {
     }
   });
 
+  it('validates google_places openstreetmap provider without API key', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => [{ place_id: 1 }],
+    } as unknown as Response);
+
+    try {
+      const res = await testIntegrationConnection('google_places', {}, { provider: 'openstreetmap' });
+      expect(res.ok).toBe(true);
+      expect(res.message).toMatch(/OpenStreetMap/i);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it('validates ai_provider with openai mock', async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = vi.fn().mockResolvedValue({

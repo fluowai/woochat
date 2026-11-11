@@ -2,6 +2,23 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-11 — Prospecção B2B: Correção do Erro 500 + Fontes Gratuitas/Self-Hosted (Maps e Receita Federal)
+
+- **Causa raiz do 500**:
+  - `POST /api/prospecting/search/maps` delegava erros operacionais (chave `google_places` ausente ou `REQUEST_DENIED`) para `toErrorResponse` (`src/lib/auth/account.ts`), colapsando qualquer `Error` genérico em HTTP `500`.
+  - O mesmo ocorria em `GET /api/prospecting/cnpj/[cnpj]`, que também não lia as preferências de `cnpj_provider` em `tenant_integrations`.
+- **Implementações**:
+  1. `src/lib/prospecting/errors.ts`: erro tipado `ProspectingError` com status HTTP explícito (400/404/422/429/502/503/504).
+  2. `src/lib/prospecting/google-maps.ts` & `src/app/api/prospecting/search/maps/route.ts`: suporte multi-provedor (`auto`, `gosom` via `gosom/google-maps-scraper` REST API + parser CSV, `serper` via `google.serper.dev/maps`, fallback 100% gratuito via `openstreetmap` Nominatim + Overpass QL, além de compatibilidade legada `google_places` com enriquecimento via `Place Details`).
+  3. `src/lib/prospecting/cnpj-service.ts` & `src/app/api/prospecting/cnpj/[cnpj]/route.ts`: cascata gratuita `auto` (**BrasilAPI → Minha Receita → OpenCNPJ → CNPJá Pública → ReceitaWS**) e seleção explícita por provedor/instância self-hosted (`MINHA_RECEITA_URL` / `config.baseUrl`).
+  4. `src/lib/integrations/tenant-integrations.ts` & `src/components/settings/integrations-tab.tsx`: testes de conexão e formulários na Central de Integrações para os novos provedores de Maps e CNPJ.
+  5. `src/app/api/prospecting/import/route.ts` & `src/app/(dashboard)/prospecting/page.tsx`: seletor de fonte na busca, exibição de telefone/site/e-mail/avaliação/link do mapa, normalização do campo `source` para respeitar a constraint `CHECK` de `prospecting_leads`, e botão "Achar CNPJ" sem quebrar validação de 14 dígitos.
+  6. `docker-compose.portainer.yml` & `docker-compose.prospecting.yml`: variáveis opcionais (`GOSOM_SCRAPER_URL`, `GOSOM_SCRAPER_API_KEY`, `SERPER_API_KEY`, `MINHA_RECEITA_URL`) e stack opcional para subir `gosom/google-maps-scraper` na rede `woo-network`.
+- **Validação**:
+  - `npm run test -- src/lib/prospecting src/lib/integrations`: 5 arquivos / 22 testes aprovados.
+  - `npm run typecheck`: 0 erros.
+  - `npx eslint` nos 12 arquivos alterados/criados: 0 erros (16 warnings pré-existentes).
+
 ## 2026-11-11 — Correção da Conexão WhatsApp via QR Code (Whatsmeow / Modal WooHub)
 
 - **Causa raiz**:

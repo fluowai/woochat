@@ -1,6 +1,18 @@
 import { NextResponse } from 'next/server';
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
-import { searchPlacesForTenant } from '@/lib/prospecting/google-maps';
+import { ProspectingError } from '@/lib/prospecting/errors';
+import {
+  searchPlacesForTenant,
+  type MapsSearchProvider,
+} from '@/lib/prospecting/google-maps';
+
+const ALLOWED_PROVIDERS: MapsSearchProvider[] = [
+  'auto',
+  'gosom',
+  'serper',
+  'openstreetmap',
+  'google_places',
+];
 
 export async function POST(request: Request) {
   try {
@@ -11,24 +23,37 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Payload inválido.' }, { status: 400 });
     }
 
-    const { query, city, state } = body as {
+    const { query, city, state, provider } = body as {
       query: string;
       city?: string;
       state?: string;
+      provider?: string;
     };
 
     if (!query || !query.trim()) {
-      return NextResponse.json({ error: 'Termo de busca obrigatório (ex: "Clínicas Odontológicas").' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Termo de busca obrigatório (ex: "Clínicas Odontológicas").' },
+        { status: 400 }
+      );
     }
+
+    const safeProvider =
+      provider && ALLOWED_PROVIDERS.includes(provider as MapsSearchProvider)
+        ? (provider as MapsSearchProvider)
+        : undefined;
 
     const result = await searchPlacesForTenant(ctx.accountId, {
       query: query.trim(),
       city: city?.trim(),
       state: state?.trim(),
+      provider: safeProvider,
     });
 
     return NextResponse.json(result);
   } catch (err) {
+    if (err instanceof ProspectingError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
     return toErrorResponse(err);
   }
 }

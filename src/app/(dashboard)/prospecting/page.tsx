@@ -68,8 +68,11 @@ export default function ProspectingPage() {
   const [mapsQuery, setMapsQuery] = useState('');
   const [mapsCity, setMapsCity] = useState('');
   const [mapsState, setMapsState] = useState('');
+  const [mapsProvider, setMapsProvider] = useState('auto');
   const [mapsLoading, setMapsLoading] = useState(false);
   const [mapsResults, setMapsResults] = useState<PlaceSearchResult[]>([]);
+  const [mapsNotice, setMapsNotice] = useState<string | null>(null);
+  const [mapsProviderUsed, setMapsProviderUsed] = useState<string | null>(null);
   const [selectedPlaces, setSelectedPlaces] = useState<Record<string, boolean>>({});
   const [savingPlaces, setSavingPlaces] = useState(false);
 
@@ -141,6 +144,8 @@ export default function ProspectingPage() {
 
     setMapsLoading(true);
     setMapsResults([]);
+    setMapsNotice(null);
+    setMapsProviderUsed(null);
     setSelectedPlaces({});
 
     try {
@@ -151,19 +156,22 @@ export default function ProspectingPage() {
           query: mapsQuery,
           city: mapsCity,
           state: mapsState,
+          provider: mapsProvider,
         }),
       });
 
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json.error || 'Falha ao buscar empresas no Google Maps.');
+        throw new Error(json.error || 'Falha ao buscar empresas no mapa.');
       }
 
       setMapsResults(json.places || []);
+      setMapsNotice(json.notice || null);
+      setMapsProviderUsed(json.providerUsed || null);
       if ((json.places || []).length === 0) {
         toast.info('Nenhuma empresa encontrada com os filtros informados.');
       } else {
-        toast.success(`${json.places.length} empresas localizadas no Google Maps!`);
+        toast.success(`${json.places.length} empresas localizadas!`);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -189,10 +197,27 @@ export default function ProspectingPage() {
           tradeName: p.name,
           city: mapsCity || undefined,
           state: mapsState || undefined,
+          address: p.address || undefined,
+          rating: p.rating,
           source: 'google_places',
+          sourceMetadata: {
+            provider: p.source || mapsProviderUsed || 'google_places',
+            placeId: p.placeId,
+            mapsUrl: p.mapsUrl,
+          },
           website: p.website,
           phone: p.phone,
-          tags: ['Google Maps', mapsQuery],
+          email: p.email,
+          tags: [
+            p.source === 'openstreetmap'
+              ? 'OpenStreetMap'
+              : p.source === 'serper'
+                ? 'Serper Maps'
+                : p.source === 'gosom'
+                  ? 'Google Maps Scraper'
+                  : 'Google Maps',
+            mapsQuery,
+          ],
         })),
       };
 
@@ -430,12 +455,34 @@ export default function ProspectingPage() {
         {/* ============================================================ */}
         <TabsContent value="maps" className="space-y-6 mt-6">
           <div className="p-6 rounded-2xl border border-border/70 bg-card shadow-xs">
-            <h2 className="text-base font-semibold text-foreground mb-1">
-              Pesquisar Estabelecimentos Comerciais
-            </h2>
-            <p className="text-xs text-muted-foreground mb-4">
-              A busca consome a Places API cadastrada na Central de Integrações da sua empresa.
-            </p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+              <div>
+                <h2 className="text-base font-semibold text-foreground mb-1">
+                  Pesquisar Estabelecimentos Comerciais
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Usa automaticamente Google Maps Scraper (Docker), Serper.dev ou fallback gratuito via OpenStreetMap. Configure na{' '}
+                  <Link href="/settings/integrations" className="text-primary underline">
+                    Central de Integrações
+                  </Link>
+                  .
+                </p>
+              </div>
+              <div className="shrink-0">
+                <select
+                  aria-label="Fonte da busca"
+                  value={mapsProvider}
+                  onChange={(e) => setMapsProvider(e.target.value)}
+                  className="rounded-lg border border-input bg-background px-3 py-1.5 text-xs font-medium"
+                >
+                  <option value="auto">Fonte: Automático (Gratuito / Configurado)</option>
+                  <option value="openstreetmap">OpenStreetMap (100% Gratuito)</option>
+                  <option value="gosom">Google Maps Scraper (Docker)</option>
+                  <option value="serper">Serper.dev (Google Maps)</option>
+                  <option value="google_places">Google Places API</option>
+                </select>
+              </div>
+            </div>
 
             <form onSubmit={handleMapsSearch} className="grid grid-cols-1 sm:grid-cols-4 gap-3">
               <div className="sm:col-span-2 space-y-1">
@@ -444,7 +491,7 @@ export default function ProspectingPage() {
                 </Label>
                 <Input
                   id="mapsQuery"
-                  placeholder="Ex: Clínicas Médicas, Escritórios de Advocacia, Pet Shops"
+                  placeholder="Ex: Padaria, Clínicas Médicas, Pet Shops"
                   value={mapsQuery}
                   onChange={(e) => setMapsQuery(e.target.value)}
                   className="text-sm"
@@ -455,7 +502,7 @@ export default function ProspectingPage() {
                 <Label htmlFor="mapsCity" className="text-xs">Cidade</Label>
                 <Input
                   id="mapsCity"
-                  placeholder="Ex: São Paulo, Curitiba"
+                  placeholder="Ex: São José, Curitiba"
                   value={mapsCity}
                   onChange={(e) => setMapsCity(e.target.value)}
                   className="text-sm"
@@ -467,7 +514,7 @@ export default function ProspectingPage() {
                 <div className="flex gap-2">
                   <Input
                     id="mapsState"
-                    placeholder="Ex: SP, PR"
+                    placeholder="Ex: SC, SP"
                     maxLength={2}
                     value={mapsState}
                     onChange={(e) => setMapsState(e.target.value.toUpperCase())}
@@ -480,6 +527,13 @@ export default function ProspectingPage() {
                 </div>
               </div>
             </form>
+
+            {mapsNotice && (
+              <div className="mt-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700 dark:text-amber-300 flex items-start gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{mapsNotice}</span>
+              </div>
+            )}
           </div>
 
           {/* Results List */}
@@ -487,8 +541,13 @@ export default function ProspectingPage() {
             <div className="p-6 rounded-2xl border border-border/70 bg-card space-y-4 shadow-xs">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="font-semibold text-sm text-foreground">
+                  <h3 className="font-semibold text-sm text-foreground flex items-center gap-2">
                     Empresas Localizadas ({mapsResults.length})
+                    {mapsProviderUsed && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary font-semibold uppercase">
+                        {mapsProviderUsed}
+                      </span>
+                    )}
                   </h3>
                   <p className="text-xs text-muted-foreground">
                     Selecione as empresas que deseja enviar para sua lista de prospecção.
@@ -542,11 +601,16 @@ export default function ProspectingPage() {
                       />
 
                       <div>
-                        <h4 className="font-semibold text-sm text-foreground flex items-center gap-2">
+                        <h4 className="font-semibold text-sm text-foreground flex flex-wrap items-center gap-2">
                           {place.name}
                           {place.rating && (
                             <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 font-medium">
                               ★ {place.rating} ({place.totalRatings || 0})
+                            </span>
+                          )}
+                          {place.types?.[0] && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                              {place.types[0]}
                             </span>
                           )}
                         </h4>
@@ -554,22 +618,54 @@ export default function ProspectingPage() {
                           <MapPin className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                           {place.address}
                         </p>
+                        <div className="flex flex-wrap items-center gap-3 mt-1.5 text-xs text-muted-foreground">
+                          {place.phone && (
+                            <span className="inline-flex items-center gap-1 font-mono text-foreground">
+                              <Phone className="h-3 w-3 text-emerald-500" /> {place.phone}
+                            </span>
+                          )}
+                          {place.email && (
+                            <span className="inline-flex items-center gap-1">
+                              <Mail className="h-3 w-3 text-primary" /> {place.email}
+                            </span>
+                          )}
+                          {place.website && (
+                            <a
+                              href={place.website.startsWith('http') ? place.website : `https://${place.website}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-primary hover:underline"
+                            >
+                              <Globe className="h-3 w-3" /> Site
+                            </a>
+                          )}
+                          {place.mapsUrl && (
+                            <a
+                              href={place.mapsUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 hover:underline"
+                            >
+                              <ExternalLink className="h-3 w-3" /> Mapa
+                            </a>
+                          )}
+                        </div>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          setTab('cnpj');
-                          setCnpjInput(place.name);
-                        }}
-                        className="text-xs h-8"
+                      <a
+                        href={`https://www.google.com/search?q=${encodeURIComponent(
+                          `${place.name} ${mapsCity || ''} CNPJ`.trim()
+                        )}`}
+                        target="_blank"
+                        rel="noreferrer"
                       >
-                        <Building2 className="h-3.5 w-3.5 mr-1 text-primary" />
-                        Consultar CNPJ
-                      </Button>
+                        <Button size="sm" variant="outline" type="button" className="text-xs h-8">
+                          <Building2 className="h-3.5 w-3.5 mr-1 text-primary" />
+                          Achar CNPJ
+                        </Button>
+                      </a>
                     </div>
                   </div>
                 ))}
@@ -587,7 +683,7 @@ export default function ProspectingPage() {
               Consulta de CNPJ, Dados Fiscais e Quadro de Sócios (QSA)
             </h2>
             <p className="text-xs text-muted-foreground mb-4">
-              Consulte dados da Receita Federal em tempo real com identificação automática de decisores e cache de 30 dias.
+              Consulte dados públicos da Receita Federal gratuitamente (BrasilAPI, Minha Receita, OpenCNPJ e CNPJá) com identificação de decisores (QSA) e cache de 30 dias.
             </p>
 
             <form onSubmit={handleCnpjSearch} className="flex gap-3 max-w-md">
@@ -624,6 +720,11 @@ export default function ProspectingPage() {
                     {cnpjResult.porte && (
                       <span className="text-xs px-2 py-0.5 rounded bg-primary/10 text-primary font-medium">
                         Porte: {cnpjResult.porte}
+                      </span>
+                    )}
+                    {cnpjResult.providerUsed && (
+                      <span className="text-[10px] px-2 py-0.5 rounded bg-muted text-muted-foreground font-medium uppercase">
+                        Fonte: {cnpjResult.providerUsed}
                       </span>
                     )}
                   </div>
