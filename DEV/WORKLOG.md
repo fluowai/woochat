@@ -2,6 +2,13 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-10 — Correção do Workflow `deploy-portainer.yml` (Raiz vs `wacrm-main/`) que Impedia Login de `opauloargolo@gmail.com` em Produção
+
+- **Causa raiz**:
+  - `POST https://woochat.wootech.com.br/api/auth/login` já autenticava corretamente, porém a imagem em produção ainda era construída a partir da pasta legada `./wacrm-main` (`wacrm-main/src/app/(auth)/login/page.tsx`), cujo JS interceptava `opauloargolo@gmail.com` no client e acionava `handleMockLogin("admin")` (`woodesk-mock-auth`), ignorado em produção pelo `src/proxy.ts`.
+- **Correção**:
+  - `.github/workflows/deploy-portainer.yml`: atualizado `paths` para monitorar os arquivos da raiz (`src/**`, `messages/**`, `public/**`, `package.json`, `package-lock.json`, `next.config.*`, `Dockerfile`) e alterado `context` / `file` para `.` e `./Dockerfile`.
+
 ## 2026-11-10 — Correção do Build e Dockerfile do Serviço Whatsmeow (`ghcr.io/fluowai/whatsmeow:latest`)
 
 - **Causa raiz do erro no Portainer (`ghcr.io/fluowai/whatsmeow:latest: not found`)**:

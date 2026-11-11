@@ -3,8 +3,8 @@
 #
 # O que este workflow faz, em cadeia:
 #
-#   1. constrói a imagem da aplicação (Next.js standalone) a partir de
-#      `wacrm-main/` e publica-a no GitHub Container Registry;
+#   1. constrói a imagem da aplicação (Next.js standalone) a partir da
+#      raiz (`Dockerfile`) e publica-a no GitHub Container Registry;
 #   2. entrega-a ao Portainer pela API, criando a stack se ainda não existir
 #      ou atualizando-a se já existir (a própria API redeploya a stack);
 #   3. espera que os serviços fiquem ativos.
@@ -20,7 +20,13 @@ on:
   push:
     branches: [main]
     paths:
-      - 'wacrm-main/**'
+      - 'src/**'
+      - 'messages/**'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'next.config.*'
+      - 'Dockerfile'
       - 'docker-compose.portainer.yml'
       - 'scripts/portainer-deploy.sh'
       - '.github/workflows/deploy-portainer.yml'
@@ -102,8 +108,8 @@ jobs:
       - name: Build e push
         uses: docker/build-push-action@v6
         with:
-          context: ./wacrm-main
-          file: ./wacrm-main/Dockerfile
+          context: .
+          file: ./Dockerfile
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
