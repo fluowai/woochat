@@ -2,6 +2,13 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-11 — Gatilho de Deploy Portainer (`tsconfig.json`) & Usuário de Diagnóstico
+
+- **Causa de as atualizações não refletirem em `https://woochat.wootech.com.br/`**: o commit `2847169` alterou apenas `tsconfig.json`, `DEV/WORKLOG.md` e `DEV/VERIFY.md`, porém `.github/workflows/deploy-portainer.yml` filtrava `on.push.paths` sem incluir `tsconfig.json`. Assim, após as falhas de `Implantar (Portainer)` #50 (`adf5989`) e #51 (`ac1f24f`), o push de `2847169` não disparou o workflow `Deploy (Portainer)` e a produção permaneceu na build antiga.
+- **Correção**: incluído `'tsconfig.json'` em `on.push.paths` no [deploy-portainer.yml](file:///d:/WACRM/.github/workflows/deploy-portainer.yml#L22-L33) (além de o próprio workflow estar listado, garantindo novo disparo de build/deploy no próximo push).
+- **Banco de dados**: criado usuário temporário de diagnóstico `diagnostico@wootech.com.br` no Supabase Auth + `public.profiles` vinculado à conta `c8c889d3-38ee-4eb7-9168-c89b1b28099d`.
+- **Arquivos**: `.github/workflows/deploy-portainer.yml`, `DEV/WORKLOG.md`.
+
 ## 2026-11-11 — Correção de CI e Build Portainer (`tsconfig.json`)
 
 - **Causa raiz das falhas em `CI` (#20, #21) e `Implantar (Portainer)` (#50, #51)**: o commit `ae5a76e` versionou os subprojetos autônomos em `services/wacalls/client/` (Vite sem `node_modules` na raiz) e arquivos de `scratch/`. Como `tsconfig.json` incluía `**/*.ts` e `**/*.tsx` e só excluía `["node_modules", "wacrm-main"]`, tanto `npm run typecheck` (`tsc --noEmit`) no CI quanto a etapa `Running TypeScript` de `npm run build` no `Dockerfile` falhavam ao checar esses diretórios externos.

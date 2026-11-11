@@ -26,6 +26,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'next.config.*'
+      - 'tsconfig.json'
       - 'Dockerfile'
       - 'docker-compose.portainer.yml'
       - 'scripts/portainer-deploy.sh'
