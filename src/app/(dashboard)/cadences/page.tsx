@@ -467,7 +467,7 @@ export default function CadencesPage() {
 
       {/* Cadence Editor Dialog */}
       <Dialog open={editorOpen} onOpenChange={setEditorOpen}>
-        <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto p-6">
+        <DialogContent className="w-[95vw] max-w-4xl sm:max-w-4xl max-h-[90vh] overflow-y-auto overflow-x-hidden p-6">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-lg">
               <FastForward className="w-5 h-5 text-primary" />
@@ -603,8 +603,8 @@ export default function CadencesPage() {
               <div className="space-y-3">
                 {steps.map((step, idx) => (
                   <div key={idx} className="p-4 rounded-xl border bg-muted/20 space-y-3 relative">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="w-6 h-6 rounded-full bg-primary/20 text-primary font-bold text-xs flex items-center justify-center">
                           {idx + 1}
                         </span>
@@ -670,9 +670,9 @@ export default function CadencesPage() {
                     )}
 
                     <div>
-                      <div className="flex items-center justify-between mb-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
                         <Label className="text-xs">Mensagem / Roteiro da Etapa</Label>
-                        <div className="flex items-center gap-1 text-[11px] text-muted-foreground font-mono">
+                        <div className="flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground font-mono">
                           <span>Variáveis:</span>
                           <button
                             type="button"
