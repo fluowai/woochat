@@ -1,5 +1,13 @@
 # DEV/VERIFY.md — verificação
 
+## Redesign do Popup de Cadências em 2 Colunas (2026-11-11)
+
+| Gate | Comando | Resultado |
+|---|---|---|
+| Lint (arquivo alterado) | `npx eslint "src/app/(dashboard)/cadences/page.tsx"` | ✅ 0 erros (10 warnings pré-existentes no arquivo) |
+| Typecheck | `npm run typecheck` | ✅ 0 erros (exit code 0) |
+| Resolução Tailwind (`twMerge`) | `node -e "const { twMerge } = require('tailwind-merge'); ..."` | ✅ `max-w-6xl sm:max-w-6xl p-0` e `mx-0 mb-0 px-6 py-4` resolvidos sem conflito |
+
 ## Correção de CI e Build Portainer (`tsconfig.json`) (2026-11-11)
 
 | Gate | Comando | Resultado |

@@ -2,6 +2,18 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-11 — Redesign do Popup de Cadências para Layout Amplo em 2 Colunas
+
+- **Diagnóstico do print em `woochat.wootech.com.br/cadences`**:
+  1. O ambiente publicado no print ainda exibia a versão anterior aos commits `ae5a76e` / `ac1f24f` / `013cd9e`, onde `DialogContent` possuía `sm:max-w-sm` (384px) e `cadences/page.tsx` usava apenas `max-w-3xl` (sem `sm:`), fazendo o modal ficar espremido em 384px com barra de rolagem horizontal.
+  2. Mesmo após `ac1f24f`, o modal de cadência empilhava todas as seções verticalmente em coluna única dentro de um container `overflow-y-auto` com `DialogFooter` de margem negativa (`-mx-4 -mb-4`), mantendo aspecto esticado na vertical.
+- **Mudança aplicada**:
+  - Reestruturado o editor de cadência em `src/app/(dashboard)/cadences/page.tsx` para popup amplo (`w-[95vw] max-w-6xl sm:max-w-6xl max-h-[90vh] flex flex-col gap-0 p-0 overflow-hidden`) com:
+    - Cabeçalho fixo com título, descrição e badges dinâmicos de resumo (etapas, duração em dias, Stop-on-Reply);
+    - Corpo em 2 colunas no desktop (`lg:grid-cols-12`): coluna esquerda (`lg:col-span-5`) para **Parâmetros da Cadência** (nome, descrição em `textarea`, limite diário, janela comercial e checkboxes em cards) e coluna direita (`lg:col-span-7`) para **Linha do Tempo de Etapas** com scroll independente e chips clicáveis de variáveis;
+    - Rodapé fixo (`DialogFooter` com `mx-0 mb-0`) exibindo resumo da janela/limite e botões de ação.
+- **Arquivos**: `src/app/(dashboard)/cadences/page.tsx`, `DEV/WORKLOG.md`, `DEV/VERIFY.md`.
+
 ## 2026-11-11 — Gatilho de Deploy Portainer (`tsconfig.json`) & Usuário de Diagnóstico
 
 - **Causa de as atualizações não refletirem em `https://woochat.wootech.com.br/`**: o commit `2847169` alterou apenas `tsconfig.json`, `DEV/WORKLOG.md` e `DEV/VERIFY.md`, porém `.github/workflows/deploy-portainer.yml` filtrava `on.push.paths` sem incluir `tsconfig.json`. Assim, após as falhas de `Implantar (Portainer)` #50 (`adf5989`) e #51 (`ac1f24f`), o push de `2847169` não disparou o workflow `Deploy (Portainer)` e a produção permaneceu na build antiga.
