@@ -46,6 +46,7 @@ interface ConversationListProps {
    * or the tab was throttled. Optional so existing callers keep working.
    */
   resyncToken?: number;
+  accountId?: string | null;
 }
 
 const STATUS_COLORS: Record<ConversationStatus, string> = {
@@ -66,6 +67,7 @@ export function ConversationList({
   onConversationsLoaded,
   onDeleteConversations,
   resyncToken = 0,
+  accountId,
 }: ConversationListProps) {
   const t = useTranslations("Inbox.conversationList");
   const [selectionMode, setSelectionMode] = useState(false);
@@ -125,10 +127,15 @@ export function ConversationList({
     let cancelled = false;
 
     (async () => {
-      const { data, error } = await supabase
+      let query = supabase
         .from("conversations")
-        .select(CONVERSATION_SELECT)
-        .order("last_message_at", { ascending: false });
+        .select(CONVERSATION_SELECT);
+
+      if (accountId) {
+        query = query.eq("account_id", accountId);
+      }
+
+      const { data, error } = await query.order("last_message_at", { ascending: false });
 
       if (cancelled) return;
 
@@ -154,7 +161,7 @@ export function ConversationList({
     // `resyncToken` is included so the parent can force a refetch when
     // the realtime channel reconnects or the tab regains focus — catches
     // up on any events sent while the WS was disconnected or throttled.
-  }, [resyncToken]);
+  }, [resyncToken, accountId]);
 
   // Tag definitions for the filter picker — loaded once so labels/colours
   // stay stable regardless of which conversations happen to be loaded.
@@ -162,13 +169,17 @@ export function ConversationList({
     const supabase = createClient();
     let cancelled = false;
     (async () => {
-      const { data } = await supabase.from("tags").select("*").order("name");
+      let query = supabase.from("tags").select("*");
+      if (accountId) {
+        query = query.eq("account_id", accountId);
+      }
+      const { data } = await query.order("name");
       if (!cancelled && data) setTags(data as Tag[]);
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [accountId]);
 
   // Company options are derived from the loaded conversations — there's no
   // separate companies table, and only companies with a live conversation

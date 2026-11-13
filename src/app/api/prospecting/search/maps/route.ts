@@ -9,6 +9,7 @@ import {
 const ALLOWED_PROVIDERS: MapsSearchProvider[] = [
   'auto',
   'gosom',
+  'scraper_kit',
   'serper',
   'openstreetmap',
   'google_places',

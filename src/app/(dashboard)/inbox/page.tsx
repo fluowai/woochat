@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { WifiOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMobileNav } from "@/app/(dashboard)/dashboard-shell";
+import { useAuth } from "@/hooks/use-auth";
 
 // Remembers the agent's show/hide choice for the desktop contact panel
 // across reloads and sessions (device-scoped, like the theme prefs).
@@ -35,6 +36,7 @@ export default function InboxPage() {
 
 function InboxPageInner() {
   const t = useTranslations("Inbox.page");
+  const { accountId } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
   /**
@@ -693,6 +695,8 @@ function InboxPageInner() {
         router.replace("/inbox", { scroll: false });
       }
 
+      setResyncToken((n) => n + 1);
+
       toast.success(
         `${json.deletedCount ?? ids.length} conversa(s) excluída(s) com sucesso.`
       );
@@ -792,6 +796,7 @@ function InboxPageInner() {
             onConversationsLoaded={handleConversationsLoaded}
             onDeleteConversations={handleDeleteConversations}
             resyncToken={resyncToken}
+            accountId={accountId}
           />
         </div>
 

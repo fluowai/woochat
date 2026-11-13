@@ -4,6 +4,7 @@ import { ProspectingError } from './errors';
 export type MapsSearchProvider =
   | 'auto'
   | 'gosom'
+  | 'scraper_kit'
   | 'serper'
   | 'openstreetmap'
   | 'google_places';
@@ -223,7 +224,11 @@ export function parseGosomCsv(csvText: string): Array<Record<string, string>> {
   return records;
 }
 
-function mapGosomRecord(item: Record<string, unknown>, index: number): PlaceSearchResult | null {
+function mapGosomRecord(
+  item: Record<string, unknown>,
+  index: number,
+  sourceOverride: ResolvedMapsProvider = 'gosom'
+): PlaceSearchResult | null {
   const name = String(item.title || item.name || '').trim();
   if (!name) return null;
 
@@ -240,7 +245,7 @@ function mapGosomRecord(item: Record<string, unknown>, index: number): PlaceSear
   const category = String(item.category || item.categoryName || '').trim();
 
   return {
-    placeId: String(item.place_id || item.placeId || item.cid || item.data_id || `gosom-${index}`),
+    placeId: String(item.place_id || item.placeId || item.cid || item.data_id || `${sourceOverride}-${index}`),
     name,
     address: String(item.address || item.complete_address || '').trim(),
     phone: String(item.phone || item.phone_number || '').trim() || undefined,
@@ -252,7 +257,7 @@ function mapGosomRecord(item: Record<string, unknown>, index: number): PlaceSear
     lat: Number.isFinite(latVal) && latVal !== 0 ? latVal : undefined,
     lng: Number.isFinite(lngVal) && lngVal !== 0 ? lngVal : undefined,
     mapsUrl: String(item.link || item.url || '').trim() || undefined,
-    source: 'gosom',
+    source: sourceOverride,
   };
 }
 
@@ -388,6 +393,135 @@ export async function searchViaGosomScraper(
 }
 
 /**
+ * Search Google Maps via self-hosted `mahanaicoach/google-maps-scraper-kit` engine.
+ * Supports enriched fields (social links, email addresses, websites).
+ */
+export async function searchViaScraperKit(
+  options: SearchPlacesOptions,
+  config: { baseUrl: string; apiKey?: string }
+): Promise<SearchPlacesResponse> {
+  const baseUrl = config.baseUrl.replace(/\/+$/, '');
+  if (!baseUrl) {
+    throw new ProspectingError(
+      'URL do servidor WooChat Scraper Kit não configurada. Informe a URL em Configurações > Central de Integrações.',
+      400
+    );
+  }
+
+  const keyword = [options.query, options.city, options.state, 'Brasil'].filter(Boolean).join(' ');
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (config.apiKey) {
+    headers['X-API-Key'] = config.apiKey;
+  }
+
+  let createRes: Response;
+  try {
+    createRes = await fetch(`${baseUrl}/api/v1/jobs`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        query: keyword,
+        city: options.city,
+        state: options.state,
+        depth: 1,
+        grid: false,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    throw new ProspectingError(
+      `Não foi possível conectar ao motor WooChat Scraper Kit em ${baseUrl}: ${msg}`,
+      502
+    );
+  }
+
+  if (!createRes.ok) {
+    const errText = await createRes.text().catch(() => '');
+    throw new ProspectingError(
+      `WooChat Scraper Kit (${baseUrl}) retornou HTTP ${createRes.status}${errText ? `: ${errText.slice(0, 160)}` : ''}`,
+      502
+    );
+  }
+
+  const created = (await createRes.json().catch(() => ({}))) as Record<string, unknown>;
+  const jobId = String(created.id || created.job_id || (created.data as Record<string, unknown> | undefined)?.id || '');
+  if (!jobId) {
+    throw new ProspectingError('Resposta inesperada do motor WooChat Scraper Kit ao criar job (ID ausente).', 502);
+  }
+
+  let jobData: Record<string, unknown> = {};
+  let completed = false;
+  for (let attempt = 0; attempt < 26; attempt++) {
+    await new Promise((r) => setTimeout(r, 1500));
+    const statusRes = await fetch(`${baseUrl}/api/v1/jobs/${encodeURIComponent(jobId)}`, {
+      headers: config.apiKey ? { 'X-API-Key': config.apiKey } : {},
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!statusRes.ok) continue;
+
+    jobData = (await statusRes.json().catch(() => ({}))) as Record<string, unknown>;
+    const status = String(jobData.status || jobData.state || '').toLowerCase();
+    if (status === 'ok' || status === 'completed' || status === 'done' || status === 'finished') {
+      completed = true;
+      break;
+    }
+    if (status === 'failed' || status === 'error') {
+      throw new ProspectingError(
+        `O job no WooChat Scraper Kit falhou: ${String(jobData.error || 'Erro desconhecido')}`,
+        502
+      );
+    }
+  }
+
+  if (!completed) {
+    throw new ProspectingError(
+      'A extração no WooChat Scraper Kit excedeu o tempo limite da requisição. Tente refinar a cidade/nicho.',
+      504
+    );
+  }
+
+  const inlineResults = (jobData.results || jobData.data || jobData.places) as Array<Record<string, unknown>> | undefined;
+  if (Array.isArray(inlineResults) && inlineResults.length > 0) {
+    const places = inlineResults
+      .map((item, idx) => mapGosomRecord(item, idx, 'scraper_kit'))
+      .filter((p): p is PlaceSearchResult => p !== null);
+    return { places, providerUsed: 'scraper_kit' };
+  }
+
+  const dlRes = await fetch(`${baseUrl}/api/v1/jobs/${encodeURIComponent(jobId)}/download`, {
+    headers: config.apiKey ? { 'X-API-Key': config.apiKey } : {},
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!dlRes.ok) {
+    throw new ProspectingError(
+      `Falha ao baixar resultados do WooChat Scraper Kit (HTTP ${dlRes.status}).`,
+      502
+    );
+  }
+
+  const rawText = await dlRes.text();
+  let places: PlaceSearchResult[] = [];
+
+  if (rawText.trim().startsWith('[') || rawText.trim().startsWith('{')) {
+    const parsed = JSON.parse(rawText) as unknown;
+    const arr = Array.isArray(parsed)
+      ? parsed
+      : ((parsed as Record<string, unknown>).results as Array<Record<string, unknown>>) || [];
+    places = arr
+      .map((item, idx) => mapGosomRecord(item as Record<string, unknown>, idx, 'scraper_kit'))
+      .filter((p): p is PlaceSearchResult => p !== null);
+  } else {
+    const csvRows = parseGosomCsv(rawText);
+    places = csvRows
+      .map((row, idx) => mapGosomRecord(row, idx, 'scraper_kit'))
+      .filter((p): p is PlaceSearchResult => p !== null);
+  }
+
+  return { places, providerUsed: 'scraper_kit' };
+}
+
+/**
  * Search Google Maps via Serper.dev (`https://google.serper.dev/maps`).
  */
 export async function searchViaSerper(
@@ -465,57 +599,95 @@ function formatOsmAddress(tags: Record<string, string>, fallbackCity?: string, f
 /**
  * Search local businesses via free OpenStreetMap (Nominatim + Overpass API).
  * Requires zero API keys or external containers.
+ * Uses resilient multi-tier fallback:
+ * 1. Fast Nominatim POI search with address & extratags.
+ * 2. Overpass API bbox query if Nominatim returns few results.
  */
 export async function searchViaOpenStreetMap(
   options: SearchPlacesOptions
 ): Promise<SearchPlacesResponse> {
   const userAgent = 'WooChat-Prospecting/1.0 (https://wootech.com.br)';
+  const locationParts = [options.query, options.city, options.state, 'Brasil'].filter(Boolean);
+  const fullSearchQuery = locationParts.join(' ');
 
-  // If no city/state is given, use Nominatim free-text search directly
-  if (!options.city && !options.state) {
-    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(options.query)}&countrycodes=br&format=jsonv2&addressdetails=1&extratags=1&limit=25`;
-    const res = await fetch(url, {
+  // 1. Direct Nominatim POI Search (Instant, highly reliable and requires no keys)
+  try {
+    const nomUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
+      fullSearchQuery
+    )}&countrycodes=br&format=jsonv2&addressdetails=1&extratags=1&limit=30`;
+
+    const res = await fetch(nomUrl, {
       headers: { 'User-Agent': userAgent, 'Accept-Language': 'pt-BR,pt;q=0.9' },
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(7000),
     });
-    if (!res.ok) {
-      throw new ProspectingError(`OpenStreetMap Nominatim retornou HTTP ${res.status}.`, 502);
-    }
-    const items = (await res.json()) as Array<Record<string, unknown>>;
-    const places: PlaceSearchResult[] = items
-      .map((item, idx): PlaceSearchResult | null => {
-        const extra = (item.extratags as Record<string, string>) || {};
-        const lat = Number(item.lat);
-        const lng = Number(item.lon);
-        const name = String(item.name || String(item.display_name || '').split(',')[0] || '').trim();
-        if (!name) return null;
-        return {
-          placeId: `osm-${item.osm_type || 'node'}-${item.osm_id || idx}`,
-          name,
-          address: String(item.display_name || ''),
-          phone: extra.phone || extra['contact:phone'] || extra['contact:whatsapp'] || undefined,
-          website: extra.website || extra['contact:website'] || undefined,
-          email: extra.email || extra['contact:email'] || undefined,
-          types: item.type ? [String(item.type)] : [],
-          lat: Number.isFinite(lat) ? lat : undefined,
-          lng: Number.isFinite(lng) ? lng : undefined,
-          mapsUrl: Number.isFinite(lat) && Number.isFinite(lng)
-            ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`
-            : undefined,
-          source: 'openstreetmap',
-        };
-      })
-      .filter((p): p is PlaceSearchResult => p !== null);
 
+    if (res.ok) {
+      const items = (await res.json()) as Array<Record<string, unknown>>;
+      if (Array.isArray(items) && items.length > 0) {
+        const places: PlaceSearchResult[] = items
+          .map((item, idx): PlaceSearchResult | null => {
+            const extra = (item.extratags as Record<string, string>) || {};
+            const lat = Number(item.lat);
+            const lng = Number(item.lon);
+            const rawName = String(item.name || '').trim();
+            const displayName = String(item.display_name || '').trim();
+            const name = rawName || displayName.split(',')[0].trim();
+            if (!name) return null;
+
+            return {
+              placeId: `osm-${item.osm_type || 'node'}-${item.osm_id || idx}`,
+              name,
+              address: displayName,
+              phone:
+                extra.phone ||
+                extra['contact:phone'] ||
+                extra['contact:whatsapp'] ||
+                extra['contact:mobile'] ||
+                undefined,
+              website: extra.website || extra['contact:website'] || extra.url || undefined,
+              email: extra.email || extra['contact:email'] || undefined,
+              types: item.type ? [String(item.type)] : [],
+              lat: Number.isFinite(lat) ? lat : undefined,
+              lng: Number.isFinite(lng) ? lng : undefined,
+              mapsUrl:
+                Number.isFinite(lat) && Number.isFinite(lng)
+                  ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`
+                  : undefined,
+              source: 'openstreetmap',
+            };
+          })
+          .filter((p): p is PlaceSearchResult => p !== null);
+
+        if (places.length > 0) {
+          places.sort((a, b) => {
+            const scoreA = (a.phone ? 2 : 0) + (a.website ? 1 : 0);
+            const scoreB = (b.phone ? 2 : 0) + (b.website ? 1 : 0);
+            return scoreB - scoreA;
+          });
+
+          return {
+            places,
+            providerUsed: 'openstreetmap',
+            notice:
+              'Busca realizada pelo Motor WooChat Instantâneo (Gratuito, sem necessidade de chaves). Para extração profunda com emails e redes sociais, configure uma chave ou instância em Configurações > Central de Integrações.',
+          };
+        }
+      }
+    }
+  } catch {
+    // Continue to Overpass fallback
+  }
+
+  // If no city/state is given, return empty if Nominatim had zero items
+  if (!options.city && !options.state) {
     return {
-      places,
+      places: [],
       providerUsed: 'openstreetmap',
-      notice:
-        'Busca gratuita via OpenStreetMap. Para telefones, avaliações e cobertura completa do Google Maps, configure Serper.dev ou Google Maps Scraper (Docker) em Configurações > Central de Integrações.',
+      notice: 'Nenhum resultado encontrado no modo gratuito para esta busca.',
     };
   }
 
-  // 1. Resolve city/state bounding box via Nominatim
+  // 2. Resolve city/state bounding box via Nominatim and query Overpass
   const nomParams = new URLSearchParams({
     format: 'jsonv2',
     limit: '1',
@@ -526,11 +698,11 @@ export async function searchViaOpenStreetMap(
 
   const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?${nomParams.toString()}`, {
     headers: { 'User-Agent': userAgent, 'Accept-Language': 'pt-BR,pt;q=0.9' },
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(8000),
   });
 
   if (!nomRes.ok) {
-    throw new ProspectingError(`Falha ao localizar cidade no OpenStreetMap (HTTP ${nomRes.status}).`, 502);
+    throw new ProspectingError(`Falha ao localizar região no motor WooChat (HTTP ${nomRes.status}).`, 502);
   }
 
   const nomData = (await nomRes.json()) as Array<{ boundingbox?: [string, string, string, string] }>;
@@ -539,7 +711,7 @@ export async function searchViaOpenStreetMap(
     return {
       places: [],
       providerUsed: 'openstreetmap',
-      notice: 'Cidade/UF não localizada no OpenStreetMap.',
+      notice: 'Cidade/UF não localizada. Tente ajustar a ortografia.',
     };
   }
 
@@ -552,7 +724,7 @@ export async function searchViaOpenStreetMap(
     .map((filter) => `nwr${filter}["name"](${bbox});`)
     .join('\n  ');
 
-  const overpassQuery = `[out:json][timeout:20];\n(\n  ${statements}\n);\nout center 60;`;
+  const overpassQuery = `[out:json][timeout:15];\n(\n  ${statements}\n);\nout center 60;`;
 
   const endpoints = [
     'https://overpass-api.de/api/interpreter',
@@ -571,7 +743,7 @@ export async function searchViaOpenStreetMap(
           'User-Agent': userAgent,
         },
         body: `data=${encodeURIComponent(overpassQuery)}`,
-        signal: AbortSignal.timeout(16000),
+        signal: AbortSignal.timeout(10000),
       });
       lastStatus = ovRes.status;
       if (ovRes.ok) {
@@ -585,7 +757,7 @@ export async function searchViaOpenStreetMap(
 
   if (!osmJson) {
     throw new ProspectingError(
-      `Servidores públicos do OpenStreetMap Overpass estão ocupados no momento (HTTP ${lastStatus}). Tente novamente em alguns segundos ou configure Serper.dev / Google Maps Scraper.`,
+      `O motor WooChat Instantâneo está com alta demanda no momento. Tente novamente em alguns segundos ou conecte uma chave dedicada na Central de Integrações.`,
       lastStatus === 429 ? 429 : 503
     );
   }
@@ -747,7 +919,21 @@ export async function searchPlacesForTenant(
   const configuredProvider = String(cfg.provider || '').toLowerCase() as MapsSearchProvider | '';
   const requestedProvider = options.provider && options.provider !== 'auto' ? options.provider : undefined;
 
-  const gosomUrl = String(cfg.baseUrl || process.env.GOSOM_SCRAPER_URL || '').trim();
+  const scraperKitUrl = String(
+    cfg.scraperKitUrl ||
+    (configuredProvider === 'scraper_kit' ? cfg.baseUrl : '') ||
+    process.env.SCRAPER_KIT_URL ||
+    ''
+  ).trim();
+
+  const gosomUrl = String(
+    (configuredProvider === 'gosom' ? cfg.baseUrl : '') ||
+    cfg.gosomUrl ||
+    cfg.baseUrl ||
+    process.env.GOSOM_SCRAPER_URL ||
+    ''
+  ).trim();
+
   const serperKey =
     (configuredProvider === 'serper' ? String(creds.apiKey || '').trim() : '') ||
     String(process.env.SERPER_API_KEY || '').trim();
@@ -761,6 +947,8 @@ export async function searchPlacesForTenant(
     target = requestedProvider;
   } else if (configuredProvider && configuredProvider !== 'auto') {
     target = configuredProvider;
+  } else if (scraperKitUrl) {
+    target = 'scraper_kit';
   } else if (gosomUrl) {
     target = 'gosom';
   } else if (serperKey) {
@@ -772,9 +960,14 @@ export async function searchPlacesForTenant(
   }
 
   switch (target) {
+    case 'scraper_kit':
+      return searchViaScraperKit(options, {
+        baseUrl: scraperKitUrl || String(cfg.baseUrl || process.env.SCRAPER_KIT_URL || '').trim(),
+        apiKey: String(creds.apiKey || process.env.SCRAPER_KIT_API_KEY || '').trim() || undefined,
+      });
     case 'gosom':
       return searchViaGosomScraper(options, {
-        baseUrl: gosomUrl,
+        baseUrl: gosomUrl || String(cfg.baseUrl || process.env.GOSOM_SCRAPER_URL || '').trim(),
         apiKey: String(creds.apiKey || process.env.GOSOM_SCRAPER_API_KEY || '').trim() || undefined,
       });
     case 'serper':

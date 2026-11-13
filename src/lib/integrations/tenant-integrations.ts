@@ -224,17 +224,43 @@ export async function testIntegrationConnection(
           if (res.ok) {
             return {
               ok: true,
-              message: 'OpenStreetMap (Nominatim + Overpass) respondendo gratuitamente!',
+              message: 'Motor WooChat Instantâneo (Gratuito) ativo e respondendo perfeitamente!',
             };
           }
-          return { ok: false, message: `OpenStreetMap retornou HTTP ${res.status}.` };
+          return { ok: false, message: `Motor WooChat Instantâneo retornou status HTTP ${res.status}.` };
+        }
+
+        if (provider === 'scraper_kit') {
+          if (!baseUrl) {
+            return {
+              ok: false,
+              message: 'Informe a URL do servidor WooChat Deep Search Kit (ex: http://woocrm-scraper-kit:8080).',
+            };
+          }
+          const headers: Record<string, string> = {};
+          if (apiKey) headers['X-API-Key'] = apiKey;
+          try {
+            const res = await fetch(`${baseUrl}/api/v1/jobs`, {
+              headers,
+              signal: AbortSignal.timeout(6000),
+            });
+            if (res.ok || res.status === 401 || res.status === 200 || res.status === 404) {
+              return { ok: true, message: `Motor WooChat Deep Search Kit (${baseUrl}) conectado com sucesso!` };
+            }
+            return { ok: false, message: `Motor WooChat Deep Search Kit retornou status HTTP ${res.status}.` };
+          } catch (err: unknown) {
+            return {
+              ok: false,
+              message: `Não foi possível alcançar o WooChat Deep Search Kit em ${baseUrl}: ${err instanceof Error ? err.message : 'Falha de conexão'}`,
+            };
+          }
         }
 
         if (provider === 'gosom' || (provider === 'auto' && baseUrl)) {
           if (!baseUrl) {
             return {
               ok: false,
-              message: 'Informe a URL do servidor Google Maps Scraper (ex: http://woocrm-gmaps-scraper:8080).',
+              message: 'Informe a URL do servidor WooChat Turbo Scraper (ex: http://woocrm-gmaps-scraper:8080).',
             };
           }
           const headers: Record<string, string> = {};
@@ -244,14 +270,14 @@ export async function testIntegrationConnection(
             signal: AbortSignal.timeout(6000),
           });
           if (res.ok) {
-            return { ok: true, message: `Google Maps Scraper (${baseUrl}) conectado e respondendo!` };
+            return { ok: true, message: `Motor WooChat Turbo Scraper (${baseUrl}) conectado e respondendo!` };
           }
-          return { ok: false, message: `Google Maps Scraper retornou HTTP ${res.status}.` };
+          return { ok: false, message: `Motor WooChat Turbo Scraper retornou HTTP ${res.status}.` };
         }
 
         if (provider === 'serper' || (provider === 'auto' && apiKey)) {
           if (!apiKey) {
-            return { ok: false, message: 'Chave de API do Serper.dev ausente.' };
+            return { ok: false, message: 'Chave de API do provedor WooChat Cloud ausente.' };
           }
           const res = await fetch('https://google.serper.dev/maps', {
             method: 'POST',
@@ -263,15 +289,15 @@ export async function testIntegrationConnection(
             signal: AbortSignal.timeout(7000),
           });
           if (res.ok) {
-            return { ok: true, message: 'Conexão com Serper.dev (Google Maps) validada com sucesso!' };
+            return { ok: true, message: 'Conexão com Motor WooChat Cloud validada com sucesso!' };
           }
           const err = await res.json().catch(() => ({}));
-          return { ok: false, message: err.message || `Serper.dev retornou HTTP ${res.status}.` };
+          return { ok: false, message: err.message || `Motor WooChat Cloud retornou HTTP ${res.status}.` };
         }
 
         // Default / legacy google_places check
         if (!apiKey) {
-          return { ok: false, message: 'Chave de API do Google Maps / Places ausente.' };
+          return { ok: false, message: 'Chave de API do Motor WooChat Places ausente.' };
         }
         const res = await fetch(
           `https://maps.googleapis.com/maps/api/place/findplacefromtext/json?input=Google&inputtype=textquery&fields=place_id&key=${apiKey}`,
@@ -281,10 +307,10 @@ export async function testIntegrationConnection(
         if (json.status === 'REQUEST_DENIED') {
           return {
             ok: false,
-            message: `Google API recusou a requisição: ${json.error_message || 'Verifique se a Places API está ativada no console Google Cloud.'}`,
+            message: `A API recusou a requisição: ${json.error_message || 'Verifique se a Places API está ativada no console.'}`,
           };
         }
-        return { ok: true, message: 'Conexão com Google Places API validada com sucesso!' };
+        return { ok: true, message: 'Conexão com Motor WooChat Places validada com sucesso!' };
       }
 
       case 'cnpj_provider': {

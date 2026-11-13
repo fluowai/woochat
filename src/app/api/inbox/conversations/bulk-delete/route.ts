@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 
-const DELETE_CHUNK_SIZE = 200;
+const DELETE_CHUNK_SIZE = 50;
 
 export async function POST(request: Request) {
   try {
@@ -31,59 +31,110 @@ export async function POST(request: Request) {
     }
 
     const db = supabaseAdmin();
-    let deletedCount = 0;
+
+    // Check if the user is a platform mega_admin
+    const { data: platMember } = await db
+      .from('platform_members')
+      .select('role')
+      .eq('user_id', ctx.userId)
+      .maybeSingle();
+
+    const isMegaAdmin = platMember?.role === 'mega_admin';
+
+    let targetIds: string[] = [];
 
     if (deleteAll) {
-      // Load account conversation IDs so we also clean messages safely if any FK lacks cascade
-      const { data: convRows, error: listErr } = await db
-        .from('conversations')
-        .select('id')
-        .eq('account_id', ctx.accountId);
-
-      if (listErr) {
-        return NextResponse.json({ error: listErr.message }, { status: 400 });
-      }
-
-      const ids = (convRows || []).map((r) => String(r.id));
-      for (let i = 0; i < ids.length; i += DELETE_CHUNK_SIZE) {
-        const chunk = ids.slice(i, i + DELETE_CHUNK_SIZE);
-        await db.from('messages').delete().in('conversation_id', chunk);
-        const { count, error: delErr } = await db
-          .from('conversations')
-          .delete({ count: 'exact' })
-          .eq('account_id', ctx.accountId)
-          .in('id', chunk);
-
-        if (delErr) {
-          return NextResponse.json({ error: delErr.message }, { status: 400 });
+      if (conversationIds.length > 0) {
+        if (isMegaAdmin) {
+          const { data: found, error: listErr } = await db
+            .from('conversations')
+            .select('id')
+            .in('id', conversationIds);
+          if (listErr) {
+            return NextResponse.json({ error: listErr.message }, { status: 400 });
+          }
+          targetIds = (found || []).map((r) => String(r.id));
+        } else {
+          const { data: owned, error: listErr } = await db
+            .from('conversations')
+            .select('id')
+            .eq('account_id', ctx.accountId)
+            .in('id', conversationIds);
+          if (listErr) {
+            return NextResponse.json({ error: listErr.message }, { status: 400 });
+          }
+          targetIds = (owned || []).map((r) => String(r.id));
         }
-        deletedCount += count ?? 0;
+      } else {
+        const query = db
+          .from('conversations')
+          .select('id')
+          .eq('account_id', ctx.accountId);
+        const { data: convRows, error: listErr } = await query;
+        if (listErr) {
+          return NextResponse.json({ error: listErr.message }, { status: 400 });
+        }
+        targetIds = (convRows || []).map((r) => String(r.id));
       }
     } else {
-      for (let i = 0; i < conversationIds.length; i += DELETE_CHUNK_SIZE) {
-        const chunk = conversationIds.slice(i, i + DELETE_CHUNK_SIZE);
-        // Verify tenant ownership before deleting messages
-        const { data: owned } = await db
+      if (isMegaAdmin) {
+        const { data: found, error: listErr } = await db
+          .from('conversations')
+          .select('id')
+          .in('id', conversationIds);
+        if (listErr) {
+          return NextResponse.json({ error: listErr.message }, { status: 400 });
+        }
+        targetIds = (found || []).map((r) => String(r.id));
+      } else {
+        const { data: owned, error: listErr } = await db
           .from('conversations')
           .select('id')
           .eq('account_id', ctx.accountId)
-          .in('id', chunk);
-
-        const ownedIds = (owned || []).map((r) => String(r.id));
-        if (ownedIds.length === 0) continue;
-
-        await db.from('messages').delete().in('conversation_id', ownedIds);
-        const { count, error: delErr } = await db
-          .from('conversations')
-          .delete({ count: 'exact' })
-          .eq('account_id', ctx.accountId)
-          .in('id', ownedIds);
-
-        if (delErr) {
-          return NextResponse.json({ error: delErr.message }, { status: 400 });
+          .in('id', conversationIds);
+        if (listErr) {
+          return NextResponse.json({ error: listErr.message }, { status: 400 });
         }
-        deletedCount += count ?? 0;
+        targetIds = (owned || []).map((r) => String(r.id));
       }
+    }
+
+    if (targetIds.length === 0) {
+      return NextResponse.json(
+        { error: 'Nenhuma conversa elegível para exclusão foi encontrada ou você não tem permissão para excluí-las.' },
+        { status: 404 }
+      );
+    }
+
+    let deletedCount = 0;
+
+    for (let i = 0; i < targetIds.length; i += DELETE_CHUNK_SIZE) {
+      const chunk = targetIds.slice(i, i + DELETE_CHUNK_SIZE);
+
+      // Unlink references that don't CASCADE to avoid FK constraint violations
+      await db.from('deals').update({ conversation_id: null }).in('conversation_id', chunk);
+      await db.from('tasks').update({ conversation_id: null }).in('conversation_id', chunk);
+      await db.from('flow_runs').update({ conversation_id: null, last_prompt_message_id: null }).in('conversation_id', chunk);
+      await db.from('ai_usage_log').update({ conversation_id: null }).in('conversation_id', chunk);
+
+      // Delete dependent rows
+      await db.from('notifications').delete().in('conversation_id', chunk);
+      await db.from('sdr_qualifications').delete().in('conversation_id', chunk);
+      await db.from('message_reactions').delete().in('conversation_id', chunk);
+      await db.from('messages').delete().in('conversation_id', chunk);
+
+      // Delete conversations
+      const deleteQuery = db.from('conversations').delete({ count: 'exact' }).in('id', chunk);
+      if (!isMegaAdmin) {
+        deleteQuery.eq('account_id', ctx.accountId);
+      }
+      const { count, error: delErr } = await deleteQuery;
+
+      if (delErr) {
+        console.error('[bulk-delete] conversation delete error:', delErr);
+        return NextResponse.json({ error: delErr.message }, { status: 400 });
+      }
+      deletedCount += count ?? 0;
     }
 
     return NextResponse.json({ success: true, deletedCount });
@@ -91,4 +142,3 @@ export async function POST(request: Request) {
     return toErrorResponse(err);
   }
 }
-

@@ -2,6 +2,52 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-13 — Correção da Prospecção de Empresas, Suporte a Dois Scrapers (gosom + scraper-kit), Onboarding e White-Label Completo WooChat
+
+- **Diagnóstico da falha na aba de Prospecção**:
+  1. **Instabilidade do Overpass API**: a busca gratuita fallback chamava espelhos públicos da Overpass API (`overpass-api.de`), que apresentavam instabilidade com frequentes erros 504 (timeout > 16s) e 429, quebrando as buscas dos usuários.
+  2. **Ausência de suporte ao novo Scraper Kit**: havia suporte apenas para o modelo `gosom/google-maps-scraper`, faltando a integração com `mahanaicoach/google-maps-scraper-kit` (que traz enriquecimento com redes sociais e emails).
+  3. **Vazamento de nomes de provedores e ausência de Onboarding**: a tela exibia nomes de terceiros (Google Maps, OpenStreetMap, Serper, gosom) em vez da marca proprietária **WooChat**, e os clientes não sabiam que já possuíam um modo instantâneo 100% gratuito sem precisar de chaves.
+- **Implementações realizadas**:
+  1. **Otimização da Busca Gratuita Instantânea**:
+     - `src/lib/prospecting/google-maps.ts`: implementada busca instantânea via Nominatim POI com extratags como Tier 1 (tempo de resposta < 1 segundo), trazendo nome, endereço completo, telefone/WhatsApp e website sem chaves e sem travar. Mantém Overpass apenas como fallback seletivo.
+  2. **Integração do WooChat Deep Search Kit (`mahanaicoach/google-maps-scraper-kit`)**:
+     - Adicionada função `searchViaScraperKit` com suporte à criação de jobs assíncronos (`/api/v1/jobs`), polling com timeout seguro, download e mapeamento de resultados (JSON e CSV) com captura de e-mails corporativos e redes sociais.
+     - Adicionado `'scraper_kit'` em `MapsSearchProvider` e em `src/app/api/prospecting/search/maps/route.ts`.
+  3. **Cadastro de Chaves e URLs no Front-end (`/settings?tab=integrations`)**:
+     - Atualizada a especificação do `Motor de Prospecção WooChat Leads` em `src/components/settings/integrations-tab.tsx` permitindo que os clientes escolham o motor desejado (Automático, WooChat Instantâneo, WooChat Turbo Scraper, WooChat Deep Search Kit, WooChat Cloud) e cadastrem suas URLs base e chaves diretamente pela interface.
+     - Adicionado teste de conexão para o motor `scraper_kit` em `src/lib/integrations/tenant-integrations.ts`.
+  4. **Onboarding Educativo na Aba de Prospecção**:
+     - `src/app/(dashboard)/prospecting/page.tsx`: adicionado banner informativo no topo da aba de mapas orientando o cliente sobre o modo gratuito (já ativo, sem chaves) e motores dedicados para alta escala.
+     - Adicionado modal interativo ("Como Funciona a Prospecção WooChat") detalhando o modo instantâneo gratuito, os motores de alta escala (Turbo e Deep Search com emails/redes sociais) e motores em nuvem, com botão de acesso direto à Central de Integrações.
+  5. **White-Label Rigoroso (Marca WooChat)**:
+     - Todos os textos, avisos (`notice`), badges e tags de importação foram 100% blindados sob a marca **WooChat** (`WooChat Instant`, `WooChat Turbo`, `WooChat Deep Search`, `WooChat Cloud`), sem exibir nomes de ferramentas terceiras aos usuários.
+- **Testes & Verificação**:
+  - `src/lib/prospecting/google-maps.test.ts`: 6 testes automatizados cobrindo parsing de CSV, Serper, busca gratuita instantânea Nominatim com ordenação por contatos, Scraper Kit e fallback inteligente (6/6 testes passando).
+- **Arquivos**: `src/lib/prospecting/google-maps.ts`, `src/app/api/prospecting/search/maps/route.ts`, `src/lib/integrations/tenant-integrations.ts`, `src/components/settings/integrations-tab.tsx`, `src/app/(dashboard)/prospecting/page.tsx`, `src/lib/prospecting/google-maps.test.ts`, `DEV/WORKLOG.md`.
+
+## 2026-11-13 — Correção da Exclusão em Massa de Conversas (Escopo de Tenant, Mega Admin & Cascata de FKs)
+
+- **Diagnóstico da falha de exclusão em massa na Caixa de Entrada**:
+  1. **Incompatibilidade de tenant/permissão em modo impersonation / mega_admin**: a rota `/api/inbox/conversations/bulk-delete` verificava estritamente `eq('account_id', ctx.accountId)`. Quando o usuário logado como `mega_admin` (ou impersonando uma conta cliente) selecionava as conversas visualizadas, o backend tentava casar com o `ctx.accountId` da conta ativa. Se as conversas tivessem sido geradas sob outra conta ou no escopo global (visíveis devido à policy RLS `is_platform_member('support')`), a query retornava 0 registros pertencentes e a rota retornava sucesso com `deletedCount: 0`, fazendo as conversas reaparecerem logo em seguida.
+  2. **Travamento por integridade referencial (FKs sem CASCADE)**: a tabela `deals` (e potenciais vínculos em `tasks`, `flow_runs`, `ai_usage_log`) referenciava `conversations(id)` sem `ON DELETE CASCADE`. Qualquer conversa vinculada a um negócio ou tarefa abortava o `delete` com violação de chave estrangeira no PostgreSQL.
+  3. **Vazamento de conversas entre contas na listagem**: a consulta em `src/components/inbox/conversation-list.tsx` não filtrava explicitamente por `account_id`, fazendo com que administradores da plataforma vissem conversas de todas as contas misturadas na mesma caixa de entrada.
+- **Correções aplicadas**:
+  1. `src/app/api/inbox/conversations/bulk-delete/route.ts`:
+     - Detecta se o usuário autenticado possui perfil `mega_admin` em `platform_members`. Se for `mega_admin`, permite deletar as conversas selecionadas em massa sem restringir artificialmente pelo tenant local.
+     - Antes de executar o `DELETE` nas conversas, desvincula com segurança tabelas com chaves estrangeiras restritivas (`deals`, `tasks`, `flow_runs`, `ai_usage_log` têm seu `conversation_id` atualizado para `null`).
+     - Remove em cascata registros dependentes (`notifications`, `sdr_qualifications`, `message_reactions`, `messages`).
+     - Se nenhuma conversa for encontrada ou elegível para deleção, retorna erro `404` explícito em vez de sucesso falso com 0 apagadas.
+  2. `src/components/inbox/conversation-list.tsx`:
+     - Recebe `accountId` e filtra `query.eq('account_id', accountId)` tanto para a listagem de conversas quanto para as tags, garantindo isolamento estrito entre empresas.
+  3. `src/app/(dashboard)/inbox/page.tsx`:
+     - Passa o `accountId` ativo (via `useAuth`) para `ConversationList`.
+     - Dispara `setResyncToken((n) => n + 1)` imediatamente após a exclusão em massa para re-sincronizar o estado da interface com o banco em tempo real.
+  4. `src/app/api/inbox/bulk-delete.test.ts`:
+     - Testes automatizados atualizados e expandidos cobrindo deleção por agente/admin de tenant, deleção por mega_admin e validação de payloads. (4/4 testes passando).
+- **Arquivos**: `src/app/api/inbox/conversations/bulk-delete/route.ts`, `src/components/inbox/conversation-list.tsx`, `src/app/(dashboard)/inbox/page.tsx`, `src/app/api/inbox/bulk-delete.test.ts`, `DEV/WORKLOG.md`.
+
+
 ## 2026-11-11 — Redesign do Popup de Cadências para Layout Amplo em 2 Colunas
 
 - **Diagnóstico do print em `woochat.wootech.com.br/cadences`**:

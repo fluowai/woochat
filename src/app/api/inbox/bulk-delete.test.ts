@@ -102,6 +102,12 @@ describe('Inbox Bulk Delete APIs', () => {
       supabase: { from: vi.fn() },
     });
 
+    const platMemberChain = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+    };
+
     const convOwnedChain = {
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
@@ -110,21 +116,26 @@ describe('Inbox Bulk Delete APIs', () => {
         error: null,
       }),
     };
-    const msgDelChain = {
-      delete: vi.fn().mockReturnThis(),
-      in: vi.fn().mockResolvedValue({ error: null }),
-    };
-    const convDelChain = {
-      delete: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      in: vi.fn().mockResolvedValue({ count: 2, error: null }),
+
+    const createChain = () => {
+      const chain: any = {
+        update: vi.fn().mockImplementation(() => chain),
+        delete: vi.fn().mockImplementation(() => chain),
+        eq: vi.fn().mockImplementation(() => chain),
+        in: vi.fn().mockImplementation(() => chain),
+        then: (resolve: any) => resolve({ count: 2, error: null }),
+      };
+      return chain;
     };
 
     let convCall = 0;
     mockAdminFrom.mockImplementation((table: string) => {
-      if (table === 'messages') return msgDelChain;
-      convCall++;
-      return convCall === 1 ? convOwnedChain : convDelChain;
+      if (table === 'platform_members') return platMemberChain;
+      if (table === 'conversations') {
+        convCall++;
+        return convCall === 1 ? convOwnedChain : createChain();
+      }
+      return createChain();
     });
 
     const req = new Request('http://localhost/api/inbox/conversations/bulk-delete', {
@@ -140,5 +151,60 @@ describe('Inbox Bulk Delete APIs', () => {
     expect(json.success).toBe(true);
     expect(json.deletedCount).toBe(2);
   });
-});
 
+  it('deletes selected conversations for mega_admin across accounts', async () => {
+    mockRequireRole.mockResolvedValue({
+      accountId: 'acc-1',
+      userId: 'mega-1',
+      supabase: { from: vi.fn() },
+    });
+
+    const platMemberChain = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: { role: 'mega_admin' }, error: null }),
+    };
+
+    const convFoundChain = {
+      select: vi.fn().mockReturnThis(),
+      in: vi.fn().mockResolvedValue({
+        data: [{ id: 'conv-other-1' }, { id: 'conv-other-2' }],
+        error: null,
+      }),
+    };
+
+    const createChain = () => {
+      const chain: any = {
+        update: vi.fn().mockImplementation(() => chain),
+        delete: vi.fn().mockImplementation(() => chain),
+        eq: vi.fn().mockImplementation(() => chain),
+        in: vi.fn().mockImplementation(() => chain),
+        then: (resolve: any) => resolve({ count: 2, error: null }),
+      };
+      return chain;
+    };
+
+    let convCall = 0;
+    mockAdminFrom.mockImplementation((table: string) => {
+      if (table === 'platform_members') return platMemberChain;
+      if (table === 'conversations') {
+        convCall++;
+        return convCall === 1 ? convFoundChain : createChain();
+      }
+      return createChain();
+    });
+
+    const req = new Request('http://localhost/api/inbox/conversations/bulk-delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ conversationIds: ['conv-other-1', 'conv-other-2'] }),
+    });
+
+    const res = await deleteConversationsPost(req);
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(json.success).toBe(true);
+    expect(json.deletedCount).toBe(2);
+  });
+});

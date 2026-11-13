@@ -3,6 +3,7 @@ import {
   parseGosomCsv,
   searchViaSerper,
   searchViaOpenStreetMap,
+  searchViaScraperKit,
   searchPlacesForTenant,
 } from './google-maps';
 import { ProspectingError } from './errors';
@@ -86,43 +87,34 @@ describe('Prospecting Maps Service (gosom, Serper, OpenStreetMap)', () => {
     } satisfies Partial<ProspectingError>);
   });
 
-  it('searches via OpenStreetMap Nominatim + Overpass and prioritizes phone/website', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => [{ boundingbox: ['-27.65', '-27.55', '-48.70', '-48.55'] }],
-      } as unknown as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          elements: [
-            {
-              type: 'node',
-              id: 1,
-              lat: -27.6,
-              lon: -48.6,
-              tags: { name: 'Padaria Sem Telefone', shop: 'bakery' },
-            },
-            {
-              type: 'node',
-              id: 2,
-              lat: -27.61,
-              lon: -48.61,
-              tags: {
-                name: 'Padaria Com Telefone',
-                shop: 'bakery',
-                'addr:street': 'Rua das Flores',
-                'addr:housenumber': '50',
-                phone: '+55 48 3241-0000',
-                website: 'https://padariacomtel.com.br',
-              },
-            },
-          ],
-        }),
-      } as unknown as Response);
+  it('searches via OpenStreetMap Nominatim and prioritizes places with phone/website', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => [
+        {
+          osm_type: 'node',
+          osm_id: 1,
+          lat: '-27.6',
+          lon: '-48.6',
+          name: 'Padaria Sem Telefone',
+          display_name: 'Padaria Sem Telefone, São José, SC',
+          extratags: {},
+        },
+        {
+          osm_type: 'node',
+          osm_id: 2,
+          lat: '-27.61',
+          lon: '-48.61',
+          name: 'Padaria Com Telefone',
+          display_name: 'Padaria Com Telefone, São José, SC',
+          extratags: {
+            phone: '+55 48 3241-0000',
+            website: 'https://padariacomtel.com.br',
+          },
+        },
+      ],
+    } as unknown as Response);
 
     globalThis.fetch = fetchMock;
 
@@ -159,6 +151,49 @@ describe('Prospecting Maps Service (gosom, Serper, OpenStreetMap)', () => {
     const res = await searchPlacesForTenant('acc-1', { query: 'padaria' });
     expect(res.providerUsed).toBe('openstreetmap');
     expect(res.places[0].name).toBe('Padaria Central');
+  });
+
+  it('searches via Scraper Kit and extracts enriched fields', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ id: 'job-123', status: 'created' }),
+      } as unknown as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: 'job-123',
+          status: 'completed',
+          results: [
+            {
+              title: 'Oficina Central',
+              address: 'Rua das Oficinas, 400',
+              phone: '+55 11 98888-7777',
+              email: 'contato@oficinacentral.com.br',
+              website: 'https://oficinacentral.com.br',
+              rating: 4.7,
+              latitude: -23.55,
+              longitude: -46.63,
+            },
+          ],
+        }),
+      } as unknown as Response);
+
+    globalThis.fetch = fetchMock;
+
+    const res = await searchViaScraperKit(
+      { query: 'oficina', city: 'Sao Paulo', state: 'SP' },
+      { baseUrl: 'http://localhost:8080' }
+    );
+
+    expect(res.providerUsed).toBe('scraper_kit');
+    expect(res.places).toHaveLength(1);
+    expect(res.places[0].name).toBe('Oficina Central');
+    expect(res.places[0].email).toBe('contato@oficinacentral.com.br');
+    expect(res.places[0].source).toBe('scraper_kit');
   });
 });
 
