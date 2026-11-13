@@ -1556,3 +1556,9 @@ Formato: `[data] o quê · por quê · arquivos`.
   - `npm run typecheck` executado com 100% de sucesso (zero erros).
 
 
+# 2026-11-13 — Inbox exibe conversas recebidas pelo Whatsmeow
+
+- **Diagnóstico:** o serviço Whatsmeow estava recebendo e persistindo as mensagens no Postgres normalmente. As mensagens mais recentes eram de grupos (`contacts.phone` com sufixo `@g.us`), mas a lista da caixa de entrada iniciava na aba **Diretas**, ocultando todas essas conversas e fazendo a instância conectada parecer sem recebimento.
+- **Correção:** `src/components/inbox/conversation-list.tsx` agora inicia na aba **Todas**; as abas Diretas e Grupos continuam disponíveis para filtragem explícita.
+- **Verificação:** consultas somente leitura confirmaram mensagens e conversas recentes persistidas; o typecheck foi iniciado, mas ficou sem saída por mais de 90s neste ambiente e foi interrompido.
+

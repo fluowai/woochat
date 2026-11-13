@@ -85,7 +85,12 @@ export function ConversationList({
     { label: t("filterClosed"), value: "closed" },
   ], [t]);
 
-  const [chatTab, setChatTab] = useState<ChatTab>("direct");
+  // Whatsmeow also receives group conversations. Starting on "direct" made
+  // a connected instance appear to receive nothing when the latest inbound
+  // messages came from groups; users had to discover and switch the tab
+  // manually. Keep both conversation types visible by default and let the
+  // tabs narrow the list when needed.
+  const [chatTab, setChatTab] = useState<ChatTab>("all");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [loading, setLoading] = useState(true);
