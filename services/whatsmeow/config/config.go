@@ -27,8 +27,12 @@ func getEnv(key, defaultVal string) string {
 	return defaultVal
 }
 
+func requireEnv(key string) string {
+	return strings.TrimSpace(os.Getenv(key))
+}
+
 func LoadConfig() *Config {
-	endpoint := getEnv("MINIO_ENDPOINT", "https://storage.wootech.com.br")
+	endpoint := requireEnv("MINIO_ENDPOINT")
 	// Clean endpoint of http:// or https:// for minio-go client
 	cleanEndpoint := strings.TrimPrefix(endpoint, "https://")
 	cleanEndpoint = strings.TrimPrefix(cleanEndpoint, "http://")
@@ -39,10 +43,10 @@ func LoadConfig() *Config {
 		useSSL = false
 	}
 
-	publicBase := getEnv("MINIO_PUBLIC_BASE_URL", "https://storage.wootech.com.br")
+	publicBase := requireEnv("MINIO_PUBLIC_BASE_URL")
 	publicBase = strings.TrimRight(publicBase, "/")
 
-	dbURL := getEnv("DATABASE_URL", "postgresql://postgres.tmcwacoaxkjfmlilmolz:VrtYoeNB5apKoaQV@aws-1-sa-east-1.pooler.supabase.com:5432/postgres")
+	dbURL := requireEnv("DATABASE_URL")
 	// If DATABASE_URL points to pgbouncer transaction pooler on port 6543, use session pooler port 5432 for schema DDL and prepared statements
 	if strings.Contains(dbURL, ":6543") {
 		dbURL = strings.Replace(dbURL, ":6543", ":5432", 1)
@@ -51,12 +55,12 @@ func LoadConfig() *Config {
 	return &Config{
 		Port:               getEnv("PORT", "3001"),
 		DatabaseURL:        dbURL,
-		APIKey:             getEnv("APIKey", getEnv("API_KEY", "wootech-akg-secret-key-123")),
-		WebhookURL:         getEnv("WEBHOOK_URL", "http://woocrm-app:3000/api/whatsapp/webhooks/whatsmeow"),
+		APIKey:             requireEnv("APIKey"),
+		WebhookURL:         requireEnv("WEBHOOK_URL"),
 		MinioEndpoint:      cleanEndpoint,
 		MinioBucket:        getEnv("MINIO_BUCKET", "woochat"),
-		MinioAccessKey:     getEnv("MINIO_ACCESS_KEY", "VLL4JDNIPJKPPF30PXA4"),
-		MinioSecretKey:     getEnv("MINIO_SECRET_KEY", "M7si1sb+Yb9w+g+mVCvNtX+IrTI3EsV+9YPyvfmL"),
+		MinioAccessKey:     requireEnv("MINIO_ACCESS_KEY"),
+		MinioSecretKey:     requireEnv("MINIO_SECRET_KEY"),
 		MinioPublicBaseURL: publicBase,
 		MinioUseSSL:        useSSL,
 		MinioRegion:        getEnv("MINIO_REGION", "us-east-1"),

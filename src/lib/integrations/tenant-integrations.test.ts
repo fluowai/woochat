@@ -54,7 +54,7 @@ describe('Tenant Integrations Service', () => {
     try {
       const res = await testIntegrationConnection('google_places', {}, { provider: 'openstreetmap' });
       expect(res.ok).toBe(true);
-      expect(res.message).toMatch(/OpenStreetMap/i);
+      expect(res.message).toMatch(/WooChat Instantâneo/i);
     } finally {
       globalThis.fetch = originalFetch;
     }
