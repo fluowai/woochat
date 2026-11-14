@@ -1562,3 +1562,29 @@ Formato: `[data] o quê · por quê · arquivos`.
 - **Correção:** `src/components/inbox/conversation-list.tsx` agora inicia na aba **Todas**; as abas Diretas e Grupos continuam disponíveis para filtragem explícita.
 - **Verificação:** consultas somente leitura confirmaram mensagens e conversas recentes persistidas; o typecheck foi iniciado, mas ficou sem saída por mais de 90s neste ambiente e foi interrompido.
 
+# 2026-11-14 — Gestão comercial de revendas parceiras
+
+- A lista de revendas agora possui ação explícita de exclusão para Mega Admin, com confirmação, auditoria e remoção em cascata dos registros de controle da revenda; as empresas clientes são preservadas e apenas desvinculadas.
+- O cadastro de revenda foi ampliado com plano comercial, status da assinatura, data de vencimento e observações, carregando os planos ativos da plataforma.
+- Criada a migração `078_reseller_subscription_fields.sql` para persistir os dados comerciais diretamente em `resellers`.
+- Validação: `git diff --check` passou. Typecheck/lint/teste da rota foram iniciados, mas os processos Node permaneceram sem saída neste ambiente e foram interrompidos após o timeout operacional.
+
+## 2026-11-14 — Correção do registry privado `hub.wootech.com.br`
+
+- Diagnóstico da stack gerada: o pull falhava antes do boot da aplicação porque o
+  endpoint do registry entregava o certificado padrão interno do Traefik e
+  `/v2/...` retornava 404.
+- Causa encontrada: a variante operacional `docker-compose.portainer.keys.yml`
+  não possuía o serviço `woocrm-hub`; as cópias de compose também permitiam
+  iniciar o proxy sem `GHCR_TOKEN`.
+- Correção: adicionamos o proxy `registry:2` à stack operacional, tornamos o
+  token GHCR obrigatório e restringimos o router Traefik a `Host + PathPrefix(/v2)`
+  com prioridade alta. As duas cópias de `docker-compose.portainer.yml` foram
+  alinhadas.
+- Validação local: inspeção estrutural e TypeScript iniciados; Docker CLI não está
+  instalado neste ambiente. É necessário redeployar a stack central no Portainer
+  e testar `GET https://hub.wootech.com.br/v2/` retornando HTTP 200 antes de
+  recriar a stack do cliente.
+- Segurança: os valores presentes na stack colada incluem credenciais reais;
+  rotacione Supabase, banco, MinIO e chaves de API após o teste.
+

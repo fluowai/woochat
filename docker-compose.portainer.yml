@@ -300,7 +300,8 @@ services:
     environment:
       - REGISTRY_PROXY_REMOTEURL=https://ghcr.io
       - REGISTRY_PROXY_USERNAME=fluowai
-      - REGISTRY_PROXY_PASSWORD=${GHCR_TOKEN:-}
+      # Substitua este marcador pelo token GitHub com permissao read:packages.
+      - REGISTRY_PROXY_PASSWORD=COLE_SEU_TOKEN_GITHUB_AQUI
       - REGISTRY_STORAGE_DELETE_ENABLED=false
     volumes:
       - woocrm-hub-data:/var/lib/registry
@@ -311,10 +312,11 @@ services:
       labels:
         - "traefik.enable=true"
         - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.woocrm-hub.rule=Host(`hub.wootech.com.br`)"
+        - "traefik.http.routers.woocrm-hub.rule=Host(`hub.wootech.com.br`) && PathPrefix(`/v2`)"
         - "traefik.http.routers.woocrm-hub.entrypoints=websecure"
         - "traefik.http.routers.woocrm-hub.tls=true"
         - "traefik.http.routers.woocrm-hub.tls.certresolver=letsencrypt"
+        - "traefik.http.routers.woocrm-hub.priority=100"
         - "traefik.http.services.woocrm-hub.loadbalancer.server.port=5000"
 
 # ==============================================================================

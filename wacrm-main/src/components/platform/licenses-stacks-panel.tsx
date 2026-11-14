@@ -199,7 +199,7 @@ services:
       - DATABASE_URL=postgresql://postgres.tmcwacoaxkjfmlilmolz:VrtYoeNB5apKoaQV@aws-1-sa-east-1.pooler.supabase.com:6543/postgres
 
       # Motores Conectados (WhatsApp & Chamadas)
-      - WA_AKG_BASE_URL=http://woocrm-wa-akg:3001
+      - WA_AKG_BASE_URL=http://woocrm-whatsmeow:3001
       - WA_AKG_API_KEY=wootech-akg-secret-key-123
       - WACALLS_BASE_URL=http://woocrm-wacalls:8080
       - WACALLS_API_KEY=wootech-calls-secret-2026
@@ -251,7 +251,7 @@ services:
     environment:
       - PORT=8080
       - API_KEY=wootech-calls-secret-2026
-      - WA_AKG_URL=http://woocrm-wa-akg:3001
+      - WA_AKG_URL=http://woocrm-whatsmeow:3001
       - CRM_WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/calls
     deploy:
       replicas: 1
