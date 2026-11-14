@@ -289,6 +289,15 @@ services:
       - REGISTRY_STORAGE_DELETE_ENABLED=false
     volumes:
       - woocrm-hub-data:/var/lib/registry
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=woo-network"
+      - "traefik.http.routers.woocrm-hub.rule=Host(`hub.wootech.com.br`)"
+      - "traefik.http.routers.woocrm-hub.entrypoints=websecure"
+      - "traefik.http.routers.woocrm-hub.tls=true"
+      - "traefik.http.routers.woocrm-hub.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.woocrm-hub.priority=100"
+      - "traefik.http.services.woocrm-hub.loadbalancer.server.port=5000"
     deploy:
       replicas: 1
       restart_policy:
@@ -296,7 +305,7 @@ services:
       labels:
         - "traefik.enable=true"
         - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.woocrm-hub.rule=Host(`hub.wootech.com.br`) && PathPrefix(`/v2`)"
+        - "traefik.http.routers.woocrm-hub.rule=Host(`hub.wootech.com.br`)"
         - "traefik.http.routers.woocrm-hub.entrypoints=websecure"
         - "traefik.http.routers.woocrm-hub.tls=true"
         - "traefik.http.routers.woocrm-hub.tls.certresolver=letsencrypt"
