@@ -18,7 +18,14 @@ import {
   Check,
 } from 'lucide-react';
 
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -26,13 +33,21 @@ import { Badge } from '@/components/ui/badge';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useBrand } from '@/components/brand/brand-provider';
 import type { ResellerBranding } from '@/lib/resellers/types';
-import type { DataSourceStorageProvider, MaskedDataSource } from '@/lib/resellers/data-source';
+import type {
+  DataSourceStorageProvider,
+  MaskedDataSource,
+} from '@/lib/resellers/data-source';
 
 const THEME_PRESETS = [
   { id: 'emerald', name: 'Emerald', desc: 'Verde Moderno', color: '#059669' },
   { id: 'indigo', name: 'Indigo', desc: 'Tecnologia & SaaS', color: '#4F46E5' },
   { id: 'violet', name: 'Violet', desc: 'Inovação & IA', color: '#7C3AED' },
-  { id: 'wootech', name: 'Orange', desc: 'Energia & Conversão', color: '#FF6600' },
+  {
+    id: 'wootech',
+    name: 'Orange',
+    desc: 'Energia & Conversão',
+    color: '#FF6600',
+  },
   { id: 'sky', name: 'Sky', desc: 'Clean & Corporativo', color: '#0284C7' },
   { id: 'slate', name: 'Slate', desc: 'Minimalista Neutro', color: '#475569' },
   { id: 'rose', name: 'Rose', desc: 'Vibrante & Moderno', color: '#E11D48' },
@@ -46,7 +61,10 @@ export default function ResellerOnboardingPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testingInfra, setTestingInfra] = useState(false);
-  const [infraStatus, setInfraStatus] = useState<{ supabase?: string; minio?: string }>({});
+  const [infraStatus, setInfraStatus] = useState<{
+    supabase?: string;
+    minio?: string;
+  }>({});
 
   // Step 1: Branding
   const [brandName, setBrandName] = useState('');
@@ -64,13 +82,15 @@ export default function ResellerOnboardingPage() {
   const [supabaseUrl, setSupabaseUrl] = useState('');
   const [anonKey, setAnonKey] = useState('');
   const [serviceKey, setServiceKey] = useState('');
-  const [storageProvider, setStorageProvider] = useState<DataSourceStorageProvider>('supabase');
+  const [storageProvider, setStorageProvider] =
+    useState<DataSourceStorageProvider>('supabase');
   const [endpoint, setEndpoint] = useState('');
   const [region, setRegion] = useState('');
   const [bucket, setBucket] = useState('');
   const [accessKeyId, setAccessKeyId] = useState('');
   const [secretAccessKey, setSecretAccessKey] = useState('');
-  const [existingDataSource, setExistingDataSource] = useState<MaskedDataSource | null>(null);
+  const [existingDataSource, setExistingDataSource] =
+    useState<MaskedDataSource | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,7 +98,9 @@ export default function ResellerOnboardingPage() {
     async function loadInitial() {
       try {
         // Load existing branding
-        const brandingRes = await fetch('/api/reseller/branding', { cache: 'no-store' });
+        const brandingRes = await fetch('/api/reseller/branding', {
+          cache: 'no-store',
+        });
         if (brandingRes.ok) {
           const bData = (await brandingRes.json()) as {
             resellerName?: string;
@@ -86,9 +108,13 @@ export default function ResellerOnboardingPage() {
           };
           if (!cancelled && bData) {
             const b = bData.branding ?? {};
-            setBrandName(b.brand_name ?? bData.resellerName ?? 'Meu CRM White-Label');
+            setBrandName(
+              b.brand_name ?? bData.resellerName ?? 'Meu CRM White-Label'
+            );
             setBrandShort(b.brand_short ?? '');
-            setTagline(b.tagline ?? 'Atendimento e Automação de WhatsApp para Empresas');
+            setTagline(
+              b.tagline ?? 'Atendimento e Automação de WhatsApp para Empresas'
+            );
             setLogoUrl(b.logo_url ?? '');
             setFaviconUrl(b.favicon_url ?? '');
             setPrimaryColor(b.primary_color ?? '#059669');
@@ -97,9 +123,13 @@ export default function ResellerOnboardingPage() {
         }
 
         // Load existing infra
-        const infraRes = await fetch('/api/reseller/infra', { cache: 'no-store' });
+        const infraRes = await fetch('/api/reseller/infra', {
+          cache: 'no-store',
+        });
         if (infraRes.ok) {
-          const iData = (await infraRes.json()) as { dataSource?: MaskedDataSource | null };
+          const iData = (await infraRes.json()) as {
+            dataSource?: MaskedDataSource | null;
+          };
           if (!cancelled && iData.dataSource) {
             setExistingDataSource(iData.dataSource);
             setSupabaseUrl(iData.dataSource.supabaseUrl ?? '');
@@ -111,7 +141,9 @@ export default function ResellerOnboardingPage() {
             }
           }
         }
-        const domainRes = await fetch('/api/reseller/domain', { cache: 'no-store' });
+        const domainRes = await fetch('/api/reseller/domain', {
+          cache: 'no-store',
+        });
         if (domainRes.ok) {
           const dData = (await domainRes.json()) as { domain?: string | null };
           if (!cancelled) setDomain(dData.domain ?? '');
@@ -265,7 +297,9 @@ export default function ResellerOnboardingPage() {
         });
       }
 
-      toast.success('Parabéns! O seu ambiente White-Label foi configurado com sucesso!');
+      toast.success(
+        'Parabéns! O seu ambiente White-Label foi configurado com sucesso!'
+      );
       await brandContext.refreshBranding();
       router.push('/reseller');
     } catch (err) {
@@ -279,8 +313,8 @@ export default function ResellerOnboardingPage() {
   if (loading) {
     return (
       <div className="flex h-[80vh] items-center justify-center">
-        <div className="flex items-center gap-2 text-muted-foreground">
-          <Sparkles className="size-5 animate-spin text-primary" />
+        <div className="text-muted-foreground flex items-center gap-2">
+          <Sparkles className="text-primary size-5 animate-spin" />
           <span>Preparando assistente de configuração...</span>
         </div>
       </div>
@@ -288,17 +322,22 @@ export default function ResellerOnboardingPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl py-10 px-4">
+    <div className="mx-auto max-w-4xl px-4 py-10">
       {/* Header Wizard Progress */}
       <div className="mb-8 text-center">
-        <Badge variant="outline" className="mb-2 text-xs uppercase" style={{ color: primaryColor, borderColor: primaryColor }}>
+        <Badge
+          variant="outline"
+          className="mb-2 text-xs uppercase"
+          style={{ color: primaryColor, borderColor: primaryColor }}
+        >
           Assistente de Configuração White-Label
         </Badge>
-        <h1 className="text-3xl font-extrabold tracking-tight text-foreground">
+        <h1 className="text-foreground text-3xl font-extrabold tracking-tight">
           Configure a sua Plataforma Própria
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Personalize a identidade da sua marca, tema visual e conecte a sua infraestrutura isolada em poucos passos.
+        <p className="text-muted-foreground mt-1 text-sm">
+          Personalize a identidade da sua marca, tema visual e conecte a sua
+          infraestrutura isolada em poucos passos.
         </p>
 
         {/* Step Indicator */}
@@ -306,7 +345,11 @@ export default function ResellerOnboardingPage() {
           {[
             { num: 1, label: 'Identidade & Marca', icon: Building2 },
             { num: 2, label: 'Cores & Estilo', icon: Palette },
-            { num: 3, label: 'Infraestrutura (Supabase/MinIO)', icon: Database },
+            {
+              num: 3,
+              label: 'Infraestrutura (Supabase/MinIO)',
+              icon: Database,
+            },
           ].map((s) => {
             const Icon = s.icon;
             const isCurrent = step === s.num;
@@ -324,12 +367,18 @@ export default function ResellerOnboardingPage() {
                     isCurrent
                       ? 'text-white shadow-md'
                       : isDone
-                      ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/30'
-                      : 'bg-muted text-muted-foreground'
+                        ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-500'
+                        : 'bg-muted text-muted-foreground'
                   }`}
-                  style={isCurrent ? { backgroundColor: primaryColor } : undefined}
+                  style={
+                    isCurrent ? { backgroundColor: primaryColor } : undefined
+                  }
                 >
-                  {isDone ? <Check className="size-4" /> : <Icon className="size-4" />}
+                  {isDone ? (
+                    <Check className="size-4" />
+                  ) : (
+                    <Icon className="size-4" />
+                  )}
                 </div>
                 <span
                   className={`hidden text-xs font-semibold sm:inline ${
@@ -338,7 +387,9 @@ export default function ResellerOnboardingPage() {
                 >
                   {s.label}
                 </span>
-                {s.num < 3 && <div className="hidden h-px w-8 bg-border sm:block" />}
+                {s.num < 3 && (
+                  <div className="bg-border hidden h-px w-8 sm:block" />
+                )}
               </div>
             );
           })}
@@ -349,15 +400,20 @@ export default function ResellerOnboardingPage() {
       {step === 1 && (
         <Card className="border-border bg-card shadow-sm">
           <CardHeader>
-            <CardTitle className="text-xl">Passo 1: Identidade da sua Marca</CardTitle>
+            <CardTitle className="text-xl">
+              Passo 1: Identidade da sua Marca
+            </CardTitle>
             <CardDescription>
-              Defina como seus clientes verão o sistema: nome, logotipo e slogan.
+              Defina como seus clientes verão o sistema: nome, logotipo e
+              slogan.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="step-brand-name">Nome Completo da Marca *</Label>
+                <Label htmlFor="step-brand-name">
+                  Nome Completo da Marca *
+                </Label>
                 <Input
                   id="step-brand-name"
                   value={brandName}
@@ -365,7 +421,7 @@ export default function ResellerOnboardingPage() {
                   placeholder="Ex: MeuZap CRM"
                   className="text-base font-medium"
                 />
-                <p className="text-xs text-muted-foreground">
+                <p className="text-muted-foreground text-xs">
                   Aparece nas telas de login, barra lateral e comunicações.
                 </p>
               </div>
@@ -378,13 +434,13 @@ export default function ResellerOnboardingPage() {
                   onChange={(e) => setBrandShort(e.target.value)}
                   placeholder="Ex: MeuZap"
                 />
-                <p className="text-xs text-muted-foreground">
+                <p className="text-muted-foreground text-xs">
                   Para cabeçalhos compactos e visualizações mobile.
                 </p>
               </div>
             </div>
 
-            <div className="space-y-2 rounded-lg border border-primary/20 bg-primary/5 p-4">
+            <div className="border-primary/20 bg-primary/5 space-y-2 rounded-lg border p-4">
               <Label htmlFor="step-domain">Domínio da sua plataforma *</Label>
               <Input
                 id="step-domain"
@@ -392,8 +448,9 @@ export default function ResellerOnboardingPage() {
                 onChange={(e) => setDomain(e.target.value.toLowerCase())}
                 placeholder="crm.suaempresa.com.br"
               />
-              <p className="text-xs text-muted-foreground">
-                Aponte este domínio para a infraestrutura Wootech. Ele será usado para identificar sua revenda.
+              <p className="text-muted-foreground text-xs">
+                Aponte este domínio para a infraestrutura Wootech. Ele será
+                usado para identificar sua revenda.
               </p>
             </div>
 
@@ -416,34 +473,36 @@ export default function ResellerOnboardingPage() {
                   onChange={(e) => setLogoUrl(e.target.value)}
                   placeholder="https://exemplo.com/logo.png"
                 />
-                <p className="text-xs text-muted-foreground">
+                <p className="text-muted-foreground text-xs">
                   Imagem PNG transparente ou SVG (recomendado: 40px de altura).
                 </p>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="step-favicon">URL do Favicon (.ico ou .png)</Label>
+                <Label htmlFor="step-favicon">
+                  URL do Favicon (.ico ou .png)
+                </Label>
                 <Input
                   id="step-favicon"
                   value={faviconUrl}
                   onChange={(e) => setFaviconUrl(e.target.value)}
                   placeholder="https://exemplo.com/favicon.png"
                 />
-                <p className="text-xs text-muted-foreground">
+                <p className="text-muted-foreground text-xs">
                   Ícone exibido na aba do navegador.
                 </p>
               </div>
             </div>
 
             {/* Live Preview Card */}
-            <div className="rounded-xl border border-border/80 bg-muted/40 p-4">
-              <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="border-border/80 bg-muted/40 rounded-xl border p-4">
+              <div className="text-muted-foreground mb-2 flex items-center justify-between text-xs font-semibold tracking-wider uppercase">
                 <span className="flex items-center gap-1.5">
                   <Eye className="size-3.5" /> Prévia da Marca
                 </span>
                 <span>Tempo Real</span>
               </div>
-              <div className="flex items-center gap-4 rounded-lg border border-border bg-background p-4">
+              <div className="border-border bg-background flex items-center gap-4 rounded-lg border p-4">
                 {logoUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -459,21 +518,23 @@ export default function ResellerOnboardingPage() {
                     className="flex size-10 items-center justify-center rounded-lg font-bold text-white shadow-xs"
                     style={{ backgroundColor: primaryColor }}
                   >
-                    {(brandShort || brandName || 'WL').slice(0, 2).toUpperCase()}
+                    {(brandShort || brandName || 'WL')
+                      .slice(0, 2)
+                      .toUpperCase()}
                   </div>
                 )}
                 <div>
-                  <h3 className="text-base font-bold text-foreground">
+                  <h3 className="text-foreground text-base font-bold">
                     {brandName || 'Meu CRM'}
                   </h3>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-muted-foreground text-xs">
                     {tagline || 'Painel de Atendimento'}
                   </p>
                 </div>
               </div>
             </div>
           </CardContent>
-          <CardFooter className="flex justify-end gap-3 border-t border-border pt-4">
+          <CardFooter className="border-border flex justify-end gap-3 border-t pt-4">
             <Button
               onClick={() => {
                 if (!brandName.trim()) {
@@ -496,15 +557,19 @@ export default function ResellerOnboardingPage() {
       {step === 2 && (
         <Card className="border-border bg-card shadow-sm">
           <CardHeader>
-            <CardTitle className="text-xl">Passo 2: Paleta de Cores & Estilo</CardTitle>
+            <CardTitle className="text-xl">
+              Passo 2: Paleta de Cores & Estilo
+            </CardTitle>
             <CardDescription>
-              Escolha a cor primária que combina com a sua empresa. O sistema ajusta contrastes automaticamente.
+              Escolha a cor primária que combina com a sua empresa. O sistema
+              ajusta contrastes automaticamente.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
               {THEME_PRESETS.map((p) => {
-                const isSelected = primaryColor.toLowerCase() === p.color.toLowerCase();
+                const isSelected =
+                  primaryColor.toLowerCase() === p.color.toLowerCase();
                 return (
                   <div
                     key={p.id}
@@ -516,7 +581,7 @@ export default function ResellerOnboardingPage() {
                     tabIndex={0}
                     className={`flex cursor-pointer items-center justify-between rounded-xl border p-3 transition-all ${
                       isSelected
-                        ? 'border-foreground bg-accent shadow-sm ring-1 ring-ring'
+                        ? 'border-foreground bg-accent ring-ring shadow-sm ring-1'
                         : 'border-border bg-background hover:bg-muted/50'
                     }`}
                   >
@@ -526,22 +591,29 @@ export default function ResellerOnboardingPage() {
                         style={{ backgroundColor: p.color }}
                       />
                       <div>
-                        <div className="text-sm font-semibold text-foreground">{p.name}</div>
-                        <div className="text-xs text-muted-foreground">{p.desc}</div>
+                        <div className="text-foreground text-sm font-semibold">
+                          {p.name}
+                        </div>
+                        <div className="text-muted-foreground text-xs">
+                          {p.desc}
+                        </div>
                       </div>
                     </div>
-                    {isSelected && <Check className="size-4 text-foreground" />}
+                    {isSelected && <Check className="text-foreground size-4" />}
                   </div>
                 );
               })}
             </div>
 
-            <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/20 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="border-border bg-muted/20 flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <Label htmlFor="custom-color-picker" className="font-semibold text-foreground">
+                <Label
+                  htmlFor="custom-color-picker"
+                  className="text-foreground font-semibold"
+                >
                   Ou escolha uma cor personalizada (Hex)
                 </Label>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-muted-foreground text-xs">
                   Digite a cor exata do manual de marca da sua empresa.
                 </p>
               </div>
@@ -551,7 +623,7 @@ export default function ResellerOnboardingPage() {
                   type="color"
                   value={primaryColor}
                   onChange={(e) => setPrimaryColor(e.target.value)}
-                  className="size-10 cursor-pointer rounded-md border border-input p-0.5"
+                  className="border-input size-10 cursor-pointer rounded-md border p-0.5"
                 />
                 <Input
                   value={primaryColor}
@@ -563,8 +635,8 @@ export default function ResellerOnboardingPage() {
             </div>
 
             {/* Live Interactive UI Components Preview */}
-            <div className="rounded-xl border border-border bg-card p-5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="border-border bg-card rounded-xl border p-5">
+              <span className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
                 Exemplo de Interface com a sua Cor
               </span>
               <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -577,7 +649,12 @@ export default function ResellerOnboardingPage() {
                 >
                   Botão Contornado
                 </Button>
-                <Badge style={{ backgroundColor: `${primaryColor}20`, color: primaryColor }}>
+                <Badge
+                  style={{
+                    backgroundColor: `${primaryColor}20`,
+                    color: primaryColor,
+                  }}
+                >
                   Status Ativo
                 </Badge>
                 <span
@@ -589,8 +666,12 @@ export default function ResellerOnboardingPage() {
               </div>
             </div>
           </CardContent>
-          <CardFooter className="flex justify-between border-t border-border pt-4">
-            <Button variant="outline" onClick={() => setStep(1)} className="gap-2">
+          <CardFooter className="border-border flex justify-between border-t pt-4">
+            <Button
+              variant="outline"
+              onClick={() => setStep(1)}
+              className="gap-2"
+            >
               <ArrowLeft className="size-4" />
               <span>Voltar</span>
             </Button>
@@ -610,19 +691,25 @@ export default function ResellerOnboardingPage() {
       {step === 3 && (
         <Card className="border-border bg-card shadow-sm">
           <CardHeader>
-            <CardTitle className="text-xl">Passo 3: Infraestrutura Isolada (Supabase & MinIO)</CardTitle>
+            <CardTitle className="text-xl">
+              Passo 3: Infraestrutura Isolada (Supabase & MinIO)
+            </CardTitle>
             <CardDescription>
-              Cada parceiro white-label possui seu próprio banco de dados e armazenamento S3 dedicado, garantindo 100% de sigilo e isolamento dos dados dos seus clientes.
+              Cada parceiro white-label possui seu próprio banco de dados e
+              armazenamento S3 dedicado, garantindo 100% de sigilo e isolamento
+              dos dados dos seus clientes.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-xs text-foreground/90">
+            <div className="text-foreground/90 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-xs">
               <div className="flex items-center gap-2 font-semibold text-emerald-600 dark:text-emerald-400">
                 <ShieldCheck className="size-4" />
                 <span>Isolamento Total de Dados (Zero Data-Mixing)</span>
               </div>
-              <p className="mt-1 text-muted-foreground">
-                Se você já configurou as variáveis de ambiente no container ou stack Portainer, os dados abaixo foram pré-carregados. Você pode testar a conexão diretamente agora.
+              <p className="text-muted-foreground mt-1">
+                Se você já configurou as variáveis de ambiente no container ou
+                stack Portainer, os dados abaixo foram pré-carregados. Você pode
+                testar a conexão diretamente agora.
               </p>
             </div>
 
@@ -630,11 +717,13 @@ export default function ResellerOnboardingPage() {
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Database className="size-4 text-primary" />
-                  <h3 className="font-semibold text-foreground">Banco de Dados & Autenticação (Supabase)</h3>
+                  <Database className="text-primary size-4" />
+                  <h3 className="text-foreground font-semibold">
+                    Banco de Dados & Autenticação (Supabase)
+                  </h3>
                 </div>
                 {infraStatus.supabase === 'ok' && (
-                  <Badge className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20">
+                  <Badge className="border-emerald-500/20 bg-emerald-500/10 text-emerald-500">
                     Conexão OK
                   </Badge>
                 )}
@@ -644,7 +733,9 @@ export default function ResellerOnboardingPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="step-supabase-url">URL da Instância Supabase</Label>
+                <Label htmlFor="step-supabase-url">
+                  URL da Instância Supabase
+                </Label>
                 <Input
                   id="step-supabase-url"
                   value={supabaseUrl}
@@ -661,31 +752,43 @@ export default function ResellerOnboardingPage() {
                     type="password"
                     value={anonKey}
                     onChange={(e) => setAnonKey(e.target.value)}
-                    placeholder={existingDataSource ? '•••• salva (digite para trocar)' : 'eyJhbGci...'}
+                    placeholder={
+                      existingDataSource
+                        ? '•••• salva (digite para trocar)'
+                        : 'eyJhbGci...'
+                    }
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="step-service-key">Chave Service Role (Privada)</Label>
+                  <Label htmlFor="step-service-key">
+                    Chave Service Role (Privada)
+                  </Label>
                   <Input
                     id="step-service-key"
                     type="password"
                     value={serviceKey}
                     onChange={(e) => setServiceKey(e.target.value)}
-                    placeholder={existingDataSource ? '•••• salva (digite para trocar)' : 'eyJhbGci...'}
+                    placeholder={
+                      existingDataSource
+                        ? '•••• salva (digite para trocar)'
+                        : 'eyJhbGci...'
+                    }
                   />
                 </div>
               </div>
             </div>
 
             {/* Storage Provider Selection */}
-            <div className="space-y-4 border-t border-border pt-4">
+            <div className="border-border space-y-4 border-t pt-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Server className="size-4 text-primary" />
-                  <h3 className="font-semibold text-foreground">Provedor de Armazenamento de Mídia</h3>
+                  <Server className="text-primary size-4" />
+                  <h3 className="text-foreground font-semibold">
+                    Provedor de Armazenamento de Mídia
+                  </h3>
                 </div>
                 {storageProvider === 'minio' && infraStatus.minio === 'ok' && (
-                  <Badge className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20">
+                  <Badge className="border-emerald-500/20 bg-emerald-500/10 text-emerald-500">
                     MinIO OK
                   </Badge>
                 )}
@@ -693,28 +796,38 @@ export default function ResellerOnboardingPage() {
 
               <RadioGroup
                 value={storageProvider}
-                onValueChange={(val) => setStorageProvider(val as DataSourceStorageProvider)}
+                onValueChange={(val) =>
+                  setStorageProvider(val as DataSourceStorageProvider)
+                }
                 className="grid gap-3 sm:grid-cols-2"
               >
-                <div className="flex items-center space-x-2 rounded-lg border border-border p-3">
+                <div className="border-border flex items-center space-x-2 rounded-lg border p-3">
                   <RadioGroupItem value="supabase" id="r-supabase" />
-                  <Label htmlFor="r-supabase" className="cursor-pointer text-sm font-medium">
+                  <Label
+                    htmlFor="r-supabase"
+                    className="cursor-pointer text-sm font-medium"
+                  >
                     Supabase Storage Interno
                   </Label>
                 </div>
-                <div className="flex items-center space-x-2 rounded-lg border border-border p-3">
+                <div className="border-border flex items-center space-x-2 rounded-lg border p-3">
                   <RadioGroupItem value="minio" id="r-minio" />
-                  <Label htmlFor="r-minio" className="cursor-pointer text-sm font-medium">
+                  <Label
+                    htmlFor="r-minio"
+                    className="cursor-pointer text-sm font-medium"
+                  >
                     MinIO Dedicado (S3 Compatible)
                   </Label>
                 </div>
               </RadioGroup>
 
               {storageProvider === 'minio' && (
-                <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
+                <div className="border-border bg-muted/20 space-y-3 rounded-lg border p-4">
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
-                      <Label htmlFor="step-minio-endpoint">Endpoint do MinIO</Label>
+                      <Label htmlFor="step-minio-endpoint">
+                        Endpoint do MinIO
+                      </Label>
                       <Input
                         id="step-minio-endpoint"
                         value={endpoint}
@@ -740,17 +853,27 @@ export default function ResellerOnboardingPage() {
                         id="step-minio-access"
                         value={accessKeyId}
                         onChange={(e) => setAccessKeyId(e.target.value)}
-                        placeholder={existingDataSource?.minio ? '•••• salvo' : 'minioadmin'}
+                        placeholder={
+                          existingDataSource?.minio
+                            ? '•••• salvo'
+                            : 'minioadmin'
+                        }
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="step-minio-secret">Secret Access Key</Label>
+                      <Label htmlFor="step-minio-secret">
+                        Secret Access Key
+                      </Label>
                       <Input
                         id="step-minio-secret"
                         type="password"
                         value={secretAccessKey}
                         onChange={(e) => setSecretAccessKey(e.target.value)}
-                        placeholder={existingDataSource?.minio ? '•••• salvo' : 'miniopassword'}
+                        placeholder={
+                          existingDataSource?.minio
+                            ? '•••• salvo'
+                            : 'miniopassword'
+                        }
                       />
                     </div>
                   </div>
@@ -759,9 +882,10 @@ export default function ResellerOnboardingPage() {
             </div>
 
             {/* Test Connection Button */}
-            <div className="flex items-center justify-between rounded-lg border border-border bg-background p-4">
-              <div className="text-xs text-muted-foreground">
-                Valide se o servidor consegue conectar no seu banco e no seu storage.
+            <div className="border-border bg-background flex items-center justify-between rounded-lg border p-4">
+              <div className="text-muted-foreground text-xs">
+                Valide se o servidor consegue conectar no seu banco e no seu
+                storage.
               </div>
               <Button
                 type="button"
@@ -772,23 +896,35 @@ export default function ResellerOnboardingPage() {
                 className="gap-2"
               >
                 <Plug className="size-3.5" />
-                <span>{testingInfra ? 'Testando Conexão...' : 'Testar Conexão Agora'}</span>
+                <span>
+                  {testingInfra
+                    ? 'Testando Conexão...'
+                    : 'Testar Conexão Agora'}
+                </span>
               </Button>
             </div>
           </CardContent>
-          <CardFooter className="flex justify-between border-t border-border pt-4">
-            <Button variant="outline" onClick={() => setStep(2)} className="gap-2">
+          <CardFooter className="border-border flex justify-between border-t pt-4">
+            <Button
+              variant="outline"
+              onClick={() => setStep(2)}
+              className="gap-2"
+            >
               <ArrowLeft className="size-4" />
               <span>Voltar</span>
             </Button>
             <Button
               onClick={handleFinish}
               disabled={saving}
-              className="gap-2 text-white font-semibold"
+              className="gap-2 font-semibold text-white"
               style={{ backgroundColor: primaryColor }}
             >
               <CheckCircle2 className="size-4" />
-              <span>{saving ? 'Concluindo...' : 'Concluir Onboarding & Entrar no Painel'}</span>
+              <span>
+                {saving
+                  ? 'Concluindo...'
+                  : 'Concluir Onboarding & Entrar no Painel'}
+              </span>
             </Button>
           </CardFooter>
         </Card>
