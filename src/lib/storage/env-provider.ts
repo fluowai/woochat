@@ -1,6 +1,8 @@
 import { createMinioStorage, type MinioStorageConfig } from './minio-storage';
 import { createSupabaseStorage } from './supabase-storage';
 import type { StorageProvider } from './types';
+import { headers } from 'next/headers';
+import { resolveTenantByHost } from '@/lib/tenancy/tenant-resolver';
 
 /**
  * Armazenamento da instância.
@@ -55,6 +57,26 @@ export function getEnvStorageConfig(): EnvStorageConfig {
 
 export function getEnvStorageProviderKind(): EnvStorageProviderKind {
   return readEnvStorageConfig().provider;
+}
+
+/** Resolves storage from the current hosted tenant, with platform fallback. */
+export async function getRequestStorageConfig(): Promise<EnvStorageConfig> {
+  const host = (await headers()).get('host') ?? '';
+  const tenant = await resolveTenantByHost(host);
+  if (tenant?.storageProvider === 'minio' && tenant.minio) {
+    return {
+      provider: 'minio',
+      minio: {
+        endpoint: tenant.minio.endpoint,
+        region: tenant.minio.region,
+        bucket: tenant.minio.bucket,
+        accessKeyId: tenant.minio.accessKeyId.reveal(),
+        secretAccessKey: tenant.minio.secretAccessKey.reveal(),
+        publicBaseUrl: tenant.minio.endpoint,
+      },
+    };
+  }
+  return readEnvStorageConfig();
 }
 
 /**

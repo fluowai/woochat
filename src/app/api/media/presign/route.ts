@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
-import { getEnvStorageConfig } from '@/lib/storage/env-provider';
+import { getRequestStorageConfig } from '@/lib/storage/env-provider';
 import { createPresignedUpload } from '@/lib/storage/minio-storage';
 
 export const runtime = 'nodejs';
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
     const contentType =
       typeof body?.contentType === 'string' ? body.contentType : undefined;
 
-    const storage = getEnvStorageConfig();
+    const storage = await getRequestStorageConfig();
     if (storage.provider !== 'minio' || !storage.minio) {
       return NextResponse.json({ provider: 'supabase' });
     }
@@ -102,7 +102,7 @@ export async function DELETE(request: Request) {
       );
     }
 
-    const storage = getEnvStorageConfig();
+    const storage = await getRequestStorageConfig();
     if (storage.provider !== 'minio' || !storage.minio) {
       return NextResponse.json({ provider: 'supabase' });
     }
