@@ -1588,3 +1588,18 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Segurança: os valores presentes na stack colada incluem credenciais reais;
   rotacione Supabase, banco, MinIO e chaves de API após o teste.
 
+## 2026-11-14 — Início da migração para revenda hospedada white-label
+
+- Nova direção: uma única aplicação mestre atende as revendas por domínio; não
+  há mais stack Docker por cliente.
+- Implementado `GET/PUT /api/reseller/domain`, persistindo o hostname em
+  `tenant_hosts` com validação, conflito e rate limit.
+- O onboarding passou a exigir o domínio da plataforma e a página do portal
+  deixou de exibir geração de stacks/licenças.
+- O isolamento de Supabase/MinIO existente em `reseller_data_sources` e a
+  resolução dinâmica em `src/lib/tenancy/tenant-resolver.ts` foram preservados.
+- Plano e critérios detalhados em `DEV/SPECS/HOSTED_RESELLER_ARCHITECTURE.md`.
+- Ainda pendente: provisioning pós-assinatura, edge/TLS por domínio, migração
+  completa dos consumidores de storage/auth e remoção definitiva das rotas de
+  stack após os testes de isolamento.
+

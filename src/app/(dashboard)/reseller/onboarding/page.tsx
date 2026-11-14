@@ -54,6 +54,7 @@ export default function ResellerOnboardingPage() {
   const [tagline, setTagline] = useState('');
   const [logoUrl, setLogoUrl] = useState('');
   const [faviconUrl, setFaviconUrl] = useState('');
+  const [domain, setDomain] = useState('');
 
   // Step 2: Theme
   const [primaryColor, setPrimaryColor] = useState('#059669');
@@ -109,6 +110,11 @@ export default function ResellerOnboardingPage() {
               setBucket(iData.dataSource.minio.bucket ?? '');
             }
           }
+        }
+        const domainRes = await fetch('/api/reseller/domain', { cache: 'no-store' });
+        if (domainRes.ok) {
+          const dData = (await domainRes.json()) as { domain?: string | null };
+          if (!cancelled) setDomain(dData.domain ?? '');
         }
       } catch (err) {
         console.error('[Onboarding] load error:', err);
@@ -198,6 +204,21 @@ export default function ResellerOnboardingPage() {
 
     setSaving(true);
     try {
+      if (!domain.trim()) {
+        toast.error('O domínio da sua plataforma é obrigatório.');
+        setStep(1);
+        return;
+      }
+      const domainRes = await fetch('/api/reseller/domain', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ domain: domain.trim() }),
+      });
+      if (!domainRes.ok) {
+        const payload = await domainRes.json().catch(() => ({}));
+        toast.error('Falha ao salvar domínio', { description: payload.error });
+        return;
+      }
       // 1. Save Branding with onboarding_completed = true
       const bRes = await fetch('/api/reseller/branding', {
         method: 'POST',
@@ -361,6 +382,19 @@ export default function ResellerOnboardingPage() {
                   Para cabeçalhos compactos e visualizações mobile.
                 </p>
               </div>
+            </div>
+
+            <div className="space-y-2 rounded-lg border border-primary/20 bg-primary/5 p-4">
+              <Label htmlFor="step-domain">Domínio da sua plataforma *</Label>
+              <Input
+                id="step-domain"
+                value={domain}
+                onChange={(e) => setDomain(e.target.value.toLowerCase())}
+                placeholder="crm.suaempresa.com.br"
+              />
+              <p className="text-xs text-muted-foreground">
+                Aponte este domínio para a infraestrutura Wootech. Ele será usado para identificar sua revenda.
+              </p>
             </div>
 
             <div className="space-y-2">

@@ -11,7 +11,6 @@ import {
   Clock,
   Briefcase,
   Palette,
-  Layers,
   Wand2,
   ArrowRight,
   KeyRound,
@@ -22,8 +21,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { InfraPanel } from "@/components/reseller/infra-panel";
-import { LicensePanel } from "@/components/reseller/license-panel";
-import { StackPanel } from "@/components/reseller/stack-panel";
 import { BrandingPanel } from "@/components/reseller/branding-panel";
 import { CreateCompanyDialog } from "@/components/reseller/create-company-dialog";
 
@@ -173,10 +170,6 @@ export default function ResellerPortalPage() {
             <ShieldCheck className="size-4" />
             <span>Infraestrutura</span>
           </TabsTrigger>
-          <TabsTrigger value="stacks" className="gap-1.5">
-            <Layers className="size-4" />
-            <span>Stacks & Licenças</span>
-          </TabsTrigger>
         </TabsList>
 
         {/* Tab 1: Overview */}
@@ -281,11 +274,6 @@ export default function ResellerPortalPage() {
           <InfraPanel canEdit={isSuperAdmin} />
         </TabsContent>
 
-        {/* Tab 4: Stacks & Licenses */}
-        <TabsContent value="stacks" className="space-y-6">
-          <StackPanel canEdit={isSuperAdmin} />
-          <LicensePanel canView={isSuperAdmin} />
-        </TabsContent>
       </Tabs>
     </div>
   );
