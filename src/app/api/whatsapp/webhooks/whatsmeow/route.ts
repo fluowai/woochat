@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse, after } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply';
 import { reopenClosedConversation } from '@/lib/conversations/reopen';
@@ -7,18 +6,7 @@ import { transcribeAudio } from '@/lib/voice/voicebox-client';
 import { syncMediaToMinio } from '@/lib/storage/minio-media-sync';
 import { fetchWhatsAppProfilePic } from '@/lib/whatsapp/avatar';
 import { handleIncomingLeadReply } from '@/lib/cadences/stop-on-reply';
-
-// Lazy-initialized admin client
-let _adminClient: any = null;
-function supabaseAdmin() {
-  if (!_adminClient) {
-    _adminClient = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    );
-  }
-  return _adminClient;
-}
+import { getRequestAdminClient } from '@/lib/tenancy/request-admin';
 
 export const maxDuration = 60;
 
@@ -29,6 +17,7 @@ export const maxDuration = 60;
 export async function POST(req: NextRequest) {
   try {
     const rawBody = await req.json().catch(() => null);
+    const host = req.headers.get('host') ?? '';
     if (!rawBody) {
       return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
     }
@@ -36,7 +25,7 @@ export async function POST(req: NextRequest) {
     // Process asynchronously via after() to guarantee prompt 200 HTTP response to Whatsmeow
     after(async () => {
       try {
-        await processWhatsmeowWebhook(rawBody);
+        await processWhatsmeowWebhook(rawBody, host);
       } catch (err) {
         console.error('[whatsmeow webhook] Processing failed:', err);
       }
@@ -49,8 +38,8 @@ export async function POST(req: NextRequest) {
   }
 }
 
-async function processWhatsmeowWebhook(payload: any) {
-  const db = supabaseAdmin();
+async function processWhatsmeowWebhook(payload: any, host: string) {
+  const db = await getRequestAdminClient(host);
 
   const event = payload.event || payload.type || 'messages.upsert';
   if (event === 'connection.update') {
@@ -60,10 +49,10 @@ async function processWhatsmeowWebhook(payload: any) {
   const msgList = Array.isArray(payload.data?.messages)
     ? payload.data.messages
     : Array.isArray(payload.messages)
-    ? payload.messages
-    : payload.message || payload.data
-    ? [payload.data || payload.message]
-    : [];
+      ? payload.messages
+      : payload.message || payload.data
+        ? [payload.data || payload.message]
+        : [];
 
   if (msgList.length === 0) return;
 
@@ -182,21 +171,30 @@ async function processWhatsmeowWebhook(payload: any) {
 
     if (isGroup) {
       phone = remoteJid;
-      contactName = m.groupSubject || m.subject || key.groupName || 'Grupo WhatsApp';
+      contactName =
+        m.groupSubject || m.subject || key.groupName || 'Grupo WhatsApp';
     } else {
       const rawPhone = remoteJid.split('@')[0];
       phone = normalizePhone(rawPhone);
       if (!fromMe) {
-        contactName = m.pushName || m.sender?.name || m.verifiedBizName || phone;
+        contactName =
+          m.pushName || m.sender?.name || m.verifiedBizName || phone;
       } else {
         contactName = phone;
       }
     }
 
     const participant = key.participant || m.participant || m.senderJid || '';
-    const authorName = m.pushName || (participant ? participant.split('@')[0] : '');
+    const authorName =
+      m.pushName || (participant ? participant.split('@')[0] : '');
 
-    if (isGroup && !fromMe && authorName && contentText && !contentText.startsWith(`[${authorName}]`)) {
+    if (
+      isGroup &&
+      !fromMe &&
+      authorName &&
+      contentText &&
+      !contentText.startsWith(`[${authorName}]`)
+    ) {
       contentText = `[${authorName}]: ${contentText}`;
     }
 
@@ -253,7 +251,10 @@ async function processWhatsmeowWebhook(payload: any) {
           curName === 'Paulo' ||
           /^\+?\d+$/.test(curName);
 
-        if (isPlaceholder || (m.pushName && curName !== m.pushName && !isGroup)) {
+        if (
+          isPlaceholder ||
+          (m.pushName && curName !== m.pushName && !isGroup)
+        ) {
           updates.name = m.pushName;
         }
       }
@@ -269,10 +270,7 @@ async function processWhatsmeowWebhook(payload: any) {
       }
 
       if (Object.keys(updates).length > 0) {
-        await db
-          .from('contacts')
-          .update(updates)
-          .eq('id', contactId);
+        await db.from('contacts').update(updates).eq('id', contactId);
       }
     } else {
       if (!avatarUrl) {
@@ -295,7 +293,10 @@ async function processWhatsmeowWebhook(payload: any) {
         .single();
 
       if (contactError) {
-        console.error('[whatsmeow webhook] Failed to create contact:', contactError);
+        console.error(
+          '[whatsmeow webhook] Failed to create contact:',
+          contactError
+        );
         continue;
       }
       contactId = newContact.id;
@@ -329,7 +330,10 @@ async function processWhatsmeowWebhook(payload: any) {
         .single();
 
       if (convError) {
-        console.error('[whatsmeow webhook] Failed to create conversation:', convError);
+        console.error(
+          '[whatsmeow webhook] Failed to create conversation:',
+          convError
+        );
         continue;
       }
       conversationId = newConv.id;
@@ -346,7 +350,8 @@ async function processWhatsmeowWebhook(payload: any) {
     }
 
     // 4. Insert message with resolved content_type and metadata support
-    const resolvedContentType = (mediaType && mediaType !== 'text') ? mediaType : 'text';
+    const resolvedContentType =
+      mediaType && mediaType !== 'text' ? mediaType : 'text';
     const resolvedMediaType = mediaType === 'text' ? null : mediaType;
 
     const { data: insertedMsg, error: msgError } = await db
@@ -373,7 +378,10 @@ async function processWhatsmeowWebhook(payload: any) {
       .maybeSingle();
 
     if (msgError) {
-      console.warn('[whatsmeow webhook] Insert message notice:', msgError.message);
+      console.warn(
+        '[whatsmeow webhook] Insert message notice:',
+        msgError.message
+      );
     }
 
     // 5. Update conversation timestamp
@@ -392,11 +400,19 @@ async function processWhatsmeowWebhook(payload: any) {
         accountId,
         phone,
         replyContent: contentText,
-      }).catch((err) => console.warn('[whatsmeow webhook] Stop-on-reply notice:', err));
+      }).catch((err) =>
+        console.warn('[whatsmeow webhook] Stop-on-reply notice:', err)
+      );
     }
 
     // 6. Trigger AI auto-reply if inbound
-    if (!fromMe && conversationId && contactId && configOwnerUserId && contentText.trim()) {
+    if (
+      !fromMe &&
+      conversationId &&
+      contactId &&
+      configOwnerUserId &&
+      contentText.trim()
+    ) {
       try {
         await dispatchInboundToAiReply({
           accountId,

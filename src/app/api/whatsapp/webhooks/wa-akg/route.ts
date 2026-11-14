@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse, after } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply';
 import { reopenClosedConversation } from '@/lib/conversations/reopen';
@@ -7,18 +6,7 @@ import { transcribeAudio } from '@/lib/voice/voicebox-client';
 import { syncMediaToMinio } from '@/lib/storage/minio-media-sync';
 import { fetchWhatsAppProfilePic } from '@/lib/whatsapp/avatar';
 import { handleIncomingLeadReply } from '@/lib/cadences/stop-on-reply';
-
-// Lazy-initialized admin client
-let _adminClient: any = null;
-function supabaseAdmin() {
-  if (!_adminClient) {
-    _adminClient = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    );
-  }
-  return _adminClient;
-}
+import { getRequestAdminClient } from '@/lib/tenancy/request-admin';
 
 export const maxDuration = 60;
 
@@ -29,6 +17,7 @@ export const maxDuration = 60;
 export async function POST(req: NextRequest) {
   try {
     const rawBody = await req.json().catch(() => null);
+    const host = req.headers.get('host') ?? '';
     if (!rawBody) {
       return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
     }
@@ -36,7 +25,7 @@ export async function POST(req: NextRequest) {
     // Process asynchronously via after() to guarantee prompt 200 HTTP response to WA-AKG
     after(async () => {
       try {
-        await processAkgWebhook(rawBody);
+        await processAkgWebhook(rawBody, host);
       } catch (err) {
         console.error('[wa-akg webhook] Processing failed:', err);
       }
@@ -49,8 +38,8 @@ export async function POST(req: NextRequest) {
   }
 }
 
-async function processAkgWebhook(payload: any) {
-  const db = supabaseAdmin();
+async function processAkgWebhook(payload: any, host: string) {
+  const db = await getRequestAdminClient(host);
 
   // Extract message data regardless of Baileys event envelope variations
   const event = payload.event || payload.type || 'messages.upsert';
@@ -62,10 +51,10 @@ async function processAkgWebhook(payload: any) {
   const msgList = Array.isArray(payload.data?.messages)
     ? payload.data.messages
     : Array.isArray(payload.messages)
-    ? payload.messages
-    : payload.message || payload.data
-    ? [payload.data || payload.message]
-    : [];
+      ? payload.messages
+      : payload.message || payload.data
+        ? [payload.data || payload.message]
+        : [];
 
   if (msgList.length === 0) return;
 
@@ -192,7 +181,9 @@ async function processAkgWebhook(payload: any) {
     if (mediaUrl) {
       // If relative URL from WA-AKG (e.g. /api/media/...), qualify with WA_AKG_BASE_URL
       if (mediaUrl.startsWith('/')) {
-        const akgBase = (process.env.WA_AKG_BASE_URL || 'http://localhost:3001').replace(/\/+$/, '');
+        const akgBase = (
+          process.env.WA_AKG_BASE_URL || 'http://localhost:3001'
+        ).replace(/\/+$/, '');
         mediaUrl = `${akgBase}${mediaUrl}`;
       }
       try {
@@ -211,10 +202,19 @@ async function processAkgWebhook(payload: any) {
       if (!groupSubject) {
         try {
           const { Client } = require('pg');
-          const dbUrl = (process.env.DATABASE_URL || '').replace(':6543/', ':5432/');
-          const pgClient = new Client({ connectionString: dbUrl, ssl: { rejectUnauthorized: false } });
+          const dbUrl = (process.env.DATABASE_URL || '').replace(
+            ':6543/',
+            ':5432/'
+          );
+          const pgClient = new Client({
+            connectionString: dbUrl,
+            ssl: { rejectUnauthorized: false },
+          });
           await pgClient.connect();
-          const gRes = await pgClient.query('SELECT subject FROM woohub."Group" WHERE jid = $1 LIMIT 1', [remoteJid]);
+          const gRes = await pgClient.query(
+            'SELECT subject FROM woohub."Group" WHERE jid = $1 LIMIT 1',
+            [remoteJid]
+          );
           await pgClient.end().catch(() => {});
           if (gRes.rows[0]?.subject) {
             groupSubject = gRes.rows[0].subject;
@@ -228,16 +228,24 @@ async function processAkgWebhook(payload: any) {
       // For inbound messages (!fromMe), m.pushName is the sender's real WhatsApp display name.
       // For outbound messages (fromMe), m.pushName is the instance owner, NOT the contact!
       if (!fromMe) {
-        contactName = m.pushName || m.sender?.name || m.verifiedBizName || phone;
+        contactName =
+          m.pushName || m.sender?.name || m.verifiedBizName || phone;
       } else {
         contactName = phone;
       }
     }
 
     const participant = key.participant || m.participant || m.senderJid || '';
-    const authorName = m.pushName || (participant ? participant.split('@')[0] : '');
+    const authorName =
+      m.pushName || (participant ? participant.split('@')[0] : '');
 
-    if (isGroup && !fromMe && authorName && contentText && !contentText.startsWith(`[${authorName}]`)) {
+    if (
+      isGroup &&
+      !fromMe &&
+      authorName &&
+      contentText &&
+      !contentText.startsWith(`[${authorName}]`)
+    ) {
       contentText = `[${authorName}]: ${contentText}`;
     }
 
@@ -276,7 +284,11 @@ async function processAkgWebhook(payload: any) {
       .limit(1)
       .maybeSingle();
 
-    const sessionKey = payload.sessionId || payload.session || payload.data?.sessionId || 'default';
+    const sessionKey =
+      payload.sessionId ||
+      payload.session ||
+      payload.data?.sessionId ||
+      'default';
 
     if (existingContact) {
       contactId = existingContact.id;
@@ -293,7 +305,10 @@ async function processAkgWebhook(payload: any) {
           curName === 'Paulo' ||
           /^\+?\d+$/.test(curName);
 
-        if (isPlaceholder || (m.pushName && curName !== m.pushName && !isGroup)) {
+        if (
+          isPlaceholder ||
+          (m.pushName && curName !== m.pushName && !isGroup)
+        ) {
           updates.name = m.pushName;
         }
       }
@@ -307,10 +322,7 @@ async function processAkgWebhook(payload: any) {
       }
 
       if (Object.keys(updates).length > 0) {
-        await db
-          .from('contacts')
-          .update(updates)
-          .eq('id', contactId);
+        await db.from('contacts').update(updates).eq('id', contactId);
       }
     } else {
       let avatarUrl: string | null = null;
@@ -332,7 +344,10 @@ async function processAkgWebhook(payload: any) {
         .single();
 
       if (contactError) {
-        console.error('[wa-akg webhook] Failed to create contact:', contactError);
+        console.error(
+          '[wa-akg webhook] Failed to create contact:',
+          contactError
+        );
         continue;
       }
       contactId = newContact.id;
@@ -368,7 +383,10 @@ async function processAkgWebhook(payload: any) {
         .single();
 
       if (convError) {
-        console.error('[wa-akg webhook] Failed to create conversation:', convError);
+        console.error(
+          '[wa-akg webhook] Failed to create conversation:',
+          convError
+        );
         continue;
       }
       conversationId = newConv.id;
@@ -383,7 +401,8 @@ async function processAkgWebhook(payload: any) {
           message_id: messageId,
           sender_type: fromMe ? 'agent' : 'customer',
           content_type: mediaType,
-          content_text: contentText || (mediaType !== 'text' ? `[${mediaType}]` : ''),
+          content_text:
+            contentText || (mediaType !== 'text' ? `[${mediaType}]` : ''),
           media_url: mediaUrl,
           status: 'delivered',
           created_at: new Date().toISOString(),
@@ -411,12 +430,16 @@ async function processAkgWebhook(payload: any) {
             .eq('id', insertedMsg.id);
         }
       } catch (sttErr) {
-        console.warn('[wa-akg webhook] STT transcription ignored error:', sttErr);
+        console.warn(
+          '[wa-akg webhook] STT transcription ignored error:',
+          sttErr
+        );
       }
     }
 
     // 4. Update conversation's last message time & unread count
-    const previewText = contentText || (mediaType !== 'text' ? `[${mediaType}]` : '');
+    const previewText =
+      contentText || (mediaType !== 'text' ? `[${mediaType}]` : '');
     if (!fromMe) {
       const { error: bumpErr } = await db.rpc('bump_conversation_on_inbound', {
         p_conversation_id: conversationId,
@@ -424,7 +447,10 @@ async function processAkgWebhook(payload: any) {
       });
 
       if (bumpErr) {
-        console.warn('[wa-akg webhook] bump_conversation_on_inbound error, updating directly:', bumpErr);
+        console.warn(
+          '[wa-akg webhook] bump_conversation_on_inbound error, updating directly:',
+          bumpErr
+        );
         await db
           .from('conversations')
           .update({
@@ -447,56 +473,65 @@ async function processAkgWebhook(payload: any) {
         .eq('id', conversationId);
     }
 
-      // 4.1 Dispatch Realtime WebSocket Broadcast immediately to open inboxes
-      try {
-        const realtimeChannel = db.channel('inbox-realtime');
-        await realtimeChannel.send({
-          type: 'broadcast',
-          event: 'inbox_update',
-          payload: {
-            type: 'message',
+    // 4.1 Dispatch Realtime WebSocket Broadcast immediately to open inboxes
+    try {
+      const realtimeChannel = db.channel('inbox-realtime');
+      await realtimeChannel.send({
+        type: 'broadcast',
+        event: 'inbox_update',
+        payload: {
+          type: 'message',
+          conversation_id: conversationId,
+          message: {
+            id: insertedMsg?.id || `msg_${messageId}`,
             conversation_id: conversationId,
-            message: {
-              id: insertedMsg?.id || `msg_${messageId}`,
-              conversation_id: conversationId,
-              message_id: messageId,
-              sender_type: fromMe ? 'agent' : 'customer',
-              content_type: mediaType,
-              content_text: contentText || (mediaType !== 'text' ? `[${mediaType}]` : ''),
-              media_url: mediaUrl,
-              status: 'delivered',
-              created_at: new Date().toISOString(),
-              ai_generated: false,
-            },
-            account_id: accountId,
+            message_id: messageId,
+            sender_type: fromMe ? 'agent' : 'customer',
+            content_type: mediaType,
+            content_text:
+              contentText || (mediaType !== 'text' ? `[${mediaType}]` : ''),
+            media_url: mediaUrl,
+            status: 'delivered',
+            created_at: new Date().toISOString(),
+            ai_generated: false,
           },
-        });
-      } catch (bcErr) {
-        // best-effort
-      }
+          account_id: accountId,
+        },
+      });
+    } catch (bcErr) {
+      // best-effort
+    }
 
-      // 4.9 Stop any active outbound cadences on reply
-      if (!fromMe && !isGroup && accountId && phone) {
-        await handleIncomingLeadReply({
+    // 4.9 Stop any active outbound cadences on reply
+    if (!fromMe && !isGroup && accountId && phone) {
+      await handleIncomingLeadReply({
+        accountId,
+        phone,
+        replyContent: contentText,
+      }).catch((err) =>
+        console.warn('[wa-akg webhook] Stop-on-reply error:', err)
+      );
+    }
+
+    // 5. Trigger Hermes AI Auto-Reply if inbound (only when text or transcribed audio present)
+    if (
+      !fromMe &&
+      conversationId &&
+      contactId &&
+      configOwnerUserId &&
+      contentText.trim()
+    ) {
+      try {
+        await dispatchInboundToAiReply({
           accountId,
-          phone,
-          replyContent: contentText,
-        }).catch((err) => console.warn('[wa-akg webhook] Stop-on-reply error:', err));
+          conversationId,
+          contactId,
+          configOwnerUserId,
+          inboundMessageId: messageId,
+        });
+      } catch (aiErr) {
+        console.warn('[wa-akg webhook] AI auto-reply dispatch error:', aiErr);
       }
-
-      // 5. Trigger Hermes AI Auto-Reply if inbound (only when text or transcribed audio present)
-      if (!fromMe && conversationId && contactId && configOwnerUserId && contentText.trim()) {
-        try {
-          await dispatchInboundToAiReply({
-            accountId,
-            conversationId,
-            contactId,
-            configOwnerUserId,
-            inboundMessageId: messageId,
-          });
-        } catch (aiErr) {
-          console.warn('[wa-akg webhook] AI auto-reply dispatch error:', aiErr);
-        }
-      }
+    }
   }
 }
