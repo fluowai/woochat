@@ -94,6 +94,17 @@ describe('renderStackBundle', () => {
     expect(bundle.compose).toContain('image: ghcr.io/fluowai/woochat:latest');
   });
 
+  it('keeps public auxiliary dependencies outside the private image hub', () => {
+    expect(bundle.compose).toContain('image: ghcr.io/fluowai/whatsmeow:latest');
+    expect(bundle.compose).toContain('image: ghcr.io/fluowai/woocalls:latest');
+    expect(bundle.compose).not.toContain(
+      'image: hub.wootech.com.br/fluowai/whatsmeow:latest',
+    );
+    expect(bundle.compose).not.toContain(
+      'image: hub.wootech.com.br/fluowai/woocalls:latest',
+    );
+  });
+
   it('routes the host through Traefik', () => {
     expect(bundle.compose).toContain('Host(`acme.wootech.com.br`)');
   });

@@ -261,7 +261,8 @@ services:
   # 3. Motor de WhatsApp (WooMeow / Whatsmeow Engine)
   # ----------------------------------------------------------------------------
   ${waAkg}:
-    image: hub.wootech.com.br/fluowai/whatsmeow:latest
+    # Dependência auxiliar pública; somente o CRM proprietário usa o hub.
+    image: ghcr.io/fluowai/whatsmeow:latest
     container_name: ${waAkg}
     restart: unless-stopped
     networks:
@@ -277,7 +278,8 @@ services:
   # 4. Motor de ligações e voz (WooCalls)
   # ----------------------------------------------------------------------------
   ${waCalls}:
-    image: hub.wootech.com.br/fluowai/woocalls:latest
+    # Dependência auxiliar pública; somente o CRM proprietário usa o hub.
+    image: ghcr.io/fluowai/woocalls:latest
     container_name: ${waCalls}
     restart: unless-stopped
     networks:

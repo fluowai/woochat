@@ -162,7 +162,7 @@ function buildPortainerCompose(params: {
 # WooChat / Wootech CRM — Stack Oficial Autorizada (Docker Swarm / Portainer)
 # Instalação: ${params.installationId}
 # Domínio Restrito (Lock Anti-Pirataria): ${host}
-# Imagens: Distribuídas exclusivamente via hub.wootech.com.br (privadas)
+# Imagem proprietária via hub.wootech.com.br; dependências públicas via GHCR
 # ==============================================================================
 
 version: '3.8'
@@ -220,7 +220,7 @@ services:
         - "traefik.http.services.woocrm.loadbalancer.server.port=3000"
 
   woocrm-whatsmeow:
-    image: hub.wootech.com.br/fluowai/whatsmeow:latest
+    image: ghcr.io/fluowai/whatsmeow:latest
     container_name: woocrm-whatsmeow
     restart: unless-stopped
     networks:
@@ -243,7 +243,7 @@ services:
         - "traefik.http.services.wa-akg.loadbalancer.server.port=3001"
 
   woocrm-wacalls:
-    image: hub.wootech.com.br/fluowai/woocalls:latest
+    image: ghcr.io/fluowai/woocalls:latest
     container_name: woocrm-wacalls
     restart: unless-stopped
     networks:
