@@ -1,16 +1,19 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { getScopedTenantDb } from '@/lib/tenancy/runtime';
 
 // Lazy, shared service-role client for automation engine work.
 // Mirrors the pattern used by the webhook handler
 // (src/app/api/whatsapp/webhook/route.ts).
-let _adminClient: SupabaseClient | null = null
+let _adminClient: SupabaseClient | null = null;
 
 export function supabaseAdmin(): SupabaseClient {
+  const scoped = getScopedTenantDb();
+  if (scoped) return scoped;
   if (!_adminClient) {
     _adminClient = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    )
+      process.env.SUPABASE_SERVICE_ROLE_KEY!
+    );
   }
-  return _adminClient
+  return _adminClient;
 }
