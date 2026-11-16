@@ -32,12 +32,23 @@ function base64Url(bytes: Buffer): string {
  * para não ser adivinhável e curta o suficiente para colar num `.env`.
  */
 export function generateStackPassword(
-  bytes: number = DEFAULT_STACK_PASSWORD_BYTES,
+  bytes: number = DEFAULT_STACK_PASSWORD_BYTES
 ): string {
   if (!Number.isInteger(bytes) || bytes < 16) {
     throw new Error('stack password must use at least 16 random bytes');
   }
-  return base64Url(randomBytes(bytes));
+  const alphabet =
+    'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_';
+  const required = ['a', 'A', '0'];
+  const values = [
+    ...required,
+    ...base64Url(randomBytes(bytes)).slice(0, bytes - required.length),
+  ];
+  for (let index = values.length - 1; index > 0; index -= 1) {
+    const swap = randomBytes(1)[0] % (index + 1);
+    [values[index], values[swap]] = [values[swap], values[index]];
+  }
+  return values.join('').replace(/[^A-Za-z0-9_-]/g, alphabet[0]);
 }
 
 /**
@@ -62,7 +73,7 @@ export function isValidStackPasswordFormat(password: string): boolean {
 export function hashStackPassword(password: string): string {
   if (!isValidStackPasswordFormat(password)) {
     throw new Error(
-      `stack password must be at least ${MIN_STACK_PASSWORD_LENGTH} characters and mix character classes`,
+      `stack password must be at least ${MIN_STACK_PASSWORD_LENGTH} characters and mix character classes`
     );
   }
   const salt = randomBytes(SCRYPT_SALT_BYTES);

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { supabaseAdmin } from '@/lib/flows/admin-client';
 
 const DELETE_CHUNK_SIZE = 200;
 
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const db = ctx.supabase;
+    const db = supabaseAdmin();
     let deletedCount = 0;
 
     if (deleteAll) {
