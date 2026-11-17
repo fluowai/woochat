@@ -26,7 +26,7 @@ async function identity() {
 }
 
 function sessionName(accountId: string, displayName?: string) {
-  const acctSlug = accountId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 12);
+  const acctSlug = accountId.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 12);
   const nameSlug = (displayName || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')

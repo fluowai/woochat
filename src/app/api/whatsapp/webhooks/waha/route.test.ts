@@ -1,0 +1,247 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { NextRequest } from 'next/server';
+
+const state = vi.hoisted(() => ({
+  channels: [
+    {
+      id: 'ch-vendas',
+      account_id: 'acct-1',
+      user_id: 'user-owner-1',
+      name: 'Vendas 01',
+      phone_number_id: 'account_acct_1_vendas_01_aaaa1111',
+      connection_state: 'disconnected',
+      last_error: null as string | null,
+    },
+    {
+      id: 'ch-suporte',
+      account_id: 'acct-1',
+      user_id: 'user-owner-1',
+      name: 'Suporte 02',
+      phone_number_id: 'account_acct_1_suporte_02_bbbb2222',
+      connection_state: 'disconnected',
+      last_error: null as string | null,
+    },
+  ],
+  contacts: [] as Array<Record<string, unknown>>,
+  conversations: [] as Array<Record<string, unknown>>,
+  messages: [] as Array<Record<string, unknown>>,
+}));
+
+vi.mock('@/lib/contacts/dedupe', () => ({
+  findExistingContact: vi.fn(
+    async (_db: unknown, accountId: string, phone: string) => {
+      return (
+        state.contacts.find(
+          (c) => c.account_id === accountId && c.phone === phone
+        ) || null
+      );
+    }
+  ),
+  isUniqueViolation: vi.fn(() => false),
+}));
+
+vi.mock('@/lib/cadences/stop-on-reply', () => ({
+  handleIncomingLeadReply: vi.fn(async () => ({ canceledEnrollments: [] })),
+}));
+
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: vi.fn(() => ({
+    from(table: string) {
+      const filters: Record<string, unknown> = {};
+      let pendingInsert: Record<string, unknown> | null = null;
+      let pendingUpdate: Record<string, unknown> | null = null;
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const builder: any = {
+        select: () => builder,
+        eq: (col: string, val: unknown) => {
+          filters[col] = val;
+          if (pendingUpdate && table === 'whatsapp_channels') {
+            for (const ch of state.channels) {
+              if (ch.id === filters.id) Object.assign(ch, pendingUpdate);
+            }
+          }
+          if (pendingUpdate && table === 'conversations') {
+            for (const cv of state.conversations) {
+              if (cv.id === filters.id) Object.assign(cv, pendingUpdate);
+            }
+          }
+          return builder;
+        },
+        order: () => builder,
+        limit: () => {
+          if (table === 'conversations') {
+            const matched = state.conversations.filter(
+              (c) =>
+                c.account_id === filters.account_id &&
+                c.contact_id === filters.contact_id
+            );
+            return Promise.resolve({ data: matched, error: null });
+          }
+          return builder;
+        },
+        insert: (row: Record<string, unknown>) => {
+          pendingInsert = row;
+          if (table === 'messages') {
+            state.messages.push({
+              id: `msg-${state.messages.length + 1}`,
+              ...row,
+            });
+          }
+          return builder;
+        },
+        upsert: async (row: Record<string, unknown>) => {
+          if (table === 'messages') {
+            const idx = state.messages.findIndex(
+              (m) =>
+                m.conversation_id === row.conversation_id &&
+                m.message_id === row.message_id
+            );
+            if (idx >= 0) {
+              state.messages[idx] = { ...state.messages[idx], ...row };
+            } else {
+              state.messages.push({
+                id: `msg-${state.messages.length + 1}`,
+                ...row,
+              });
+            }
+          }
+          return { data: row, error: null };
+        },
+        update: (row: Record<string, unknown>) => {
+          pendingUpdate = row;
+          return builder;
+        },
+        maybeSingle: async () => {
+          if (table === 'whatsapp_channels') {
+            const found = state.channels.find(
+              (c) => c.phone_number_id === filters.phone_number_id
+            );
+            return { data: found || null, error: null };
+          }
+          return { data: null, error: null };
+        },
+        single: async () => {
+          if (table === 'contacts' && pendingInsert) {
+            const created = {
+              id: `contact-${state.contacts.length + 1}`,
+              ...pendingInsert,
+            };
+            state.contacts.push(created);
+            return { data: created, error: null };
+          }
+          if (table === 'conversations' && pendingInsert) {
+            const created = {
+              id: `conv-${state.conversations.length + 1}`,
+              ...pendingInsert,
+            };
+            state.conversations.push(created);
+            return { data: created, error: null };
+          }
+          return { data: null, error: null };
+        },
+      };
+      return builder;
+    },
+  })),
+}));
+
+import { POST } from './route';
+
+describe('POST /api/whatsapp/webhooks/waha', () => {
+  beforeEach(() => {
+    vi.stubEnv('WAHA_WEBHOOK_SECRET', 'test-secret-123');
+    state.channels[0].connection_state = 'disconnected';
+    state.channels[1].connection_state = 'disconnected';
+    state.contacts = [];
+    state.conversations = [];
+    state.messages = [];
+  });
+
+  it('rejects requests with invalid webhook secret (401)', async () => {
+    const res = await POST(
+      new NextRequest('http://localhost:2109/api/whatsapp/webhooks/waha', {
+        method: 'POST',
+        body: JSON.stringify({ event: 'session.status' }),
+      })
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it('updates connection_state for the specific named WAHA session on session.status event', async () => {
+    const res = await POST(
+      new NextRequest(
+        'http://localhost:2109/api/whatsapp/webhooks/waha?secret=test-secret-123',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            event: 'session.status',
+            session: 'account_acct_1_vendas_01_aaaa1111',
+            payload: {
+              name: 'account_acct_1_vendas_01_aaaa1111',
+              status: 'WORKING',
+            },
+          }),
+        }
+      )
+    );
+    expect(res.status).toBe(200);
+    expect(state.channels[0].connection_state).toBe('connected');
+    expect(state.channels[1].connection_state).toBe('disconnected');
+  });
+
+  it('persists inbound WAHA messages with valid schema fields and binds conversation to the named instance channel_id', async () => {
+    const res = await POST(
+      new NextRequest(
+        'http://localhost:2109/api/whatsapp/webhooks/waha?secret=test-secret-123',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            id: 'evt_1',
+            event: 'message',
+            session: 'account_acct_1_suporte_02_bbbb2222',
+            payload: {
+              id: 'false_5511999991111@c.us_MSG001',
+              from: '5511999991111@c.us',
+              fromMe: false,
+              body: 'Olá, preciso de suporte!',
+              _data: { notifyName: 'Carlos Cliente' },
+            },
+          }),
+        }
+      )
+    );
+
+    expect(res.status).toBe(200);
+    expect(state.contacts).toHaveLength(1);
+    expect(state.contacts[0]).toMatchObject({
+      account_id: 'acct-1',
+      user_id: 'user-owner-1',
+      phone: '5511999991111',
+      name: 'Carlos Cliente',
+    });
+
+    expect(state.conversations).toHaveLength(1);
+    expect(state.conversations[0]).toMatchObject({
+      account_id: 'acct-1',
+      user_id: 'user-owner-1',
+      channel_id: 'ch-suporte',
+      status: 'open',
+      last_message_text: 'Olá, preciso de suporte!',
+    });
+
+    expect(state.messages).toHaveLength(1);
+    expect(state.messages[0]).toMatchObject({
+      conversation_id: 'conv-1',
+      sender_type: 'customer',
+      content_type: 'text',
+      content_text: 'Olá, preciso de suporte!',
+      message_id: 'false_5511999991111@c.us_MSG001',
+      status: 'delivered',
+    });
+    expect(
+      (state.messages[0].metadata as Record<string, unknown>).channel_name
+    ).toBe('Suporte 02');
+    expect(state.channels[1].connection_state).toBe('connected');
+  });
+});

@@ -64,15 +64,24 @@ export async function resolveConversationByPhone(
     .eq('account_id', accountId)
     .maybeSingle();
   if (!config) {
-    const chQuery = db
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const chQuery: any = db
       .from('whatsapp_channels')
       .select('id')
       .eq('account_id', accountId);
-    const { data: channel } =
-      typeof chQuery.limit === 'function'
-        ? await chQuery.limit(1).maybeSingle()
-        : await chQuery.maybeSingle();
-    if (channel) config = channel;
+    if (typeof chQuery.limit === 'function') {
+      const limited = chQuery.limit(1);
+      if (limited && typeof limited.maybeSingle === 'function') {
+        const { data: channel } = await limited.maybeSingle();
+        if (channel) config = channel;
+      } else {
+        const { data: rows } = await limited;
+        if (Array.isArray(rows) && rows[0]) config = rows[0];
+      }
+    } else if (typeof chQuery.maybeSingle === 'function') {
+      const { data: channel } = await chQuery.maybeSingle();
+      if (channel) config = channel;
+    }
   }
   if (!config) {
     throw new SendMessageError(

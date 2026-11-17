@@ -6396,23 +6396,6 @@ CREATE POLICY brand_settings_admin ON brand_settings
 
 
 -- ------------------------------------------------------------
--- MIGRATION: 051_default_currency_brl.sql
--- ------------------------------------------------------------
--- ============================================================
--- 051_default_currency_brl
---
--- Atualiza a moeda padrão da plataforma e do pipeline para Real (BRL / R$).
--- ============================================================
-
-ALTER TABLE accounts
-  ALTER COLUMN default_currency SET DEFAULT 'BRL';
-
-UPDATE accounts
-  SET default_currency = 'BRL'
-  WHERE default_currency = 'USD' OR default_currency IS NULL;
-
-
--- ------------------------------------------------------------
 -- MIGRATION: 051_stack_licenses.sql
 -- ------------------------------------------------------------
 -- ============================================================
@@ -6653,6 +6636,23 @@ ALTER TABLE whatsapp_config ADD COLUMN IF NOT EXISTS app_secret TEXT;
 
 COMMENT ON COLUMN whatsapp_config.app_secret IS
   'Encrypted Meta App Secret (AES-256-GCM) configured via Settings UI for HMAC webhook signature verification.';
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 055_default_currency_brl.sql
+-- ------------------------------------------------------------
+-- ============================================================
+-- 051_default_currency_brl
+--
+-- Atualiza a moeda padrão da plataforma e do pipeline para Real (BRL / R$).
+-- ============================================================
+
+ALTER TABLE accounts
+  ALTER COLUMN default_currency SET DEFAULT 'BRL';
+
+UPDATE accounts
+  SET default_currency = 'BRL'
+  WHERE default_currency = 'USD' OR default_currency IS NULL;
 
 
 -- ------------------------------------------------------------
@@ -7011,7 +7011,80 @@ CREATE POLICY audit_log_insert ON audit_log
 
 
 -- ------------------------------------------------------------
--- MIGRATION: 059_conversation_assignment_visibility.sql
+-- MIGRATION: 059_stack_access_credentials.sql
+-- ------------------------------------------------------------
+-- ============================================================
+-- 059_stack_access_credentials
+--
+-- Credencial de controlo de cada stack self-hosted:
+--   * installation_id — a stack gerada para um super admin
+--   * password_hash   — hash scrypt da senha de controlo (nunca em claro)
+--
+-- O control plane emite a senha uma única vez (no download do pacote de
+-- instalação) e guarda apenas o hash. A stack usa a senha no arranque
+-- (src/lib/licensing/boot-gate.ts) e nos endpoints de controlo.
+--
+-- Control-plane table: service_role escreve; nenhum papel de cliente
+-- lê. ADDITIVE & IDEMPOTENT. Follows 048–050 conventions.
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS stack_access_credentials (
+  installation_id TEXT PRIMARY KEY,
+  reseller_id UUID NOT NULL REFERENCES resellers(id) ON DELETE CASCADE,
+  password_hash TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  rotated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  rotated_by UUID REFERENCES auth.users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_stack_access_credentials_reseller
+  ON stack_access_credentials(reseller_id);
+
+COMMENT ON TABLE stack_access_credentials IS
+  'Hash scrypt da senha de controlo de cada stack self-hosted; a senha em claro só existe no .env da stack.';
+
+-- ============================================================
+-- RLS
+--
+-- Service_role bypasses RLS (Supabase default) and owns every write
+-- path — no client policies, matching the stack_licenses convention
+-- in 051.
+-- ============================================================
+ALTER TABLE stack_access_credentials ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS stack_access_credentials_select ON stack_access_credentials;
+CREATE POLICY stack_access_credentials_select ON stack_access_credentials
+  FOR SELECT USING ((SELECT is_platform_member('support')));
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 060_reseller_branding.sql
+-- ------------------------------------------------------------
+-- ============================================================
+-- 060_reseller_branding.sql
+-- White-label visual identity, custom branding & onboarding status
+-- ============================================================
+
+ALTER TABLE resellers
+  ADD COLUMN IF NOT EXISTS branding JSONB DEFAULT '{
+    "brand_name": null,
+    "brand_short": null,
+    "tagline": null,
+    "logo_url": null,
+    "logo_dark_url": null,
+    "favicon_url": null,
+    "primary_color": null,
+    "theme_preset": null,
+    "support_url": null,
+    "terms_url": null,
+    "onboarding_completed": false
+  }'::jsonb;
+
+COMMENT ON COLUMN resellers.branding IS 'Custom white-label branding, logos, theme colors, and onboarding state.';
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 061_conversation_assignment_visibility.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 059_conversation_assignment_visibility.sql
@@ -7091,79 +7164,6 @@ CREATE POLICY conversations_update ON conversations FOR UPDATE USING (
 
 COMMENT ON POLICY conversations_select ON conversations IS 
 'Visibility: platform/reseller managers see all; account admins/owners see all; agents see unassigned queue items or only conversations assigned to them';
-
-
--- ------------------------------------------------------------
--- MIGRATION: 059_stack_access_credentials.sql
--- ------------------------------------------------------------
--- ============================================================
--- 059_stack_access_credentials
---
--- Credencial de controlo de cada stack self-hosted:
---   * installation_id — a stack gerada para um super admin
---   * password_hash   — hash scrypt da senha de controlo (nunca em claro)
---
--- O control plane emite a senha uma única vez (no download do pacote de
--- instalação) e guarda apenas o hash. A stack usa a senha no arranque
--- (src/lib/licensing/boot-gate.ts) e nos endpoints de controlo.
---
--- Control-plane table: service_role escreve; nenhum papel de cliente
--- lê. ADDITIVE & IDEMPOTENT. Follows 048–050 conventions.
--- ============================================================
-
-CREATE TABLE IF NOT EXISTS stack_access_credentials (
-  installation_id TEXT PRIMARY KEY,
-  reseller_id UUID NOT NULL REFERENCES resellers(id) ON DELETE CASCADE,
-  password_hash TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  rotated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  rotated_by UUID REFERENCES auth.users(id) ON DELETE SET NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_stack_access_credentials_reseller
-  ON stack_access_credentials(reseller_id);
-
-COMMENT ON TABLE stack_access_credentials IS
-  'Hash scrypt da senha de controlo de cada stack self-hosted; a senha em claro só existe no .env da stack.';
-
--- ============================================================
--- RLS
---
--- Service_role bypasses RLS (Supabase default) and owns every write
--- path — no client policies, matching the stack_licenses convention
--- in 051.
--- ============================================================
-ALTER TABLE stack_access_credentials ENABLE ROW LEVEL SECURITY;
-
-DROP POLICY IF EXISTS stack_access_credentials_select ON stack_access_credentials;
-CREATE POLICY stack_access_credentials_select ON stack_access_credentials
-  FOR SELECT USING ((SELECT is_platform_member('support')));
-
-
--- ------------------------------------------------------------
--- MIGRATION: 060_reseller_branding.sql
--- ------------------------------------------------------------
--- ============================================================
--- 060_reseller_branding.sql
--- White-label visual identity, custom branding & onboarding status
--- ============================================================
-
-ALTER TABLE resellers
-  ADD COLUMN IF NOT EXISTS branding JSONB DEFAULT '{
-    "brand_name": null,
-    "brand_short": null,
-    "tagline": null,
-    "logo_url": null,
-    "logo_dark_url": null,
-    "favicon_url": null,
-    "primary_color": null,
-    "theme_preset": null,
-    "support_url": null,
-    "terms_url": null,
-    "onboarding_completed": false
-  }'::jsonb;
-
-COMMENT ON COLUMN resellers.branding IS 'Custom white-label branding, logos, theme colors, and onboarding state.';
 
 
 -- ------------------------------------------------------------

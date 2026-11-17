@@ -19,7 +19,7 @@ const __dirname = path.dirname(__filename);
 const projectRoot = path.resolve(__dirname, '..');
 
 const migrationsDir = path.join(projectRoot, 'supabase', 'migrations');
-const outputFile = path.join(migrationsDir, '000_FULL_DATABASE_SETUP.sql');
+const outputFile = path.join(projectRoot, 'supabase', '000_FULL_DATABASE_SETUP.sql');
 const verifyFile = path.join(projectRoot, 'supabase', 'ci', 'verify-schema.sql');
 
 const files = fs.readdirSync(migrationsDir)

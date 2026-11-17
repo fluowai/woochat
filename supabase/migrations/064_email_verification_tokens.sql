@@ -25,6 +25,7 @@ CREATE INDEX IF NOT EXISTS idx_email_verification_tokens_expires
 ALTER TABLE email_verification_tokens ENABLE ROW LEVEL SECURITY;
 
 -- Apenas service_role pode acessar esta tabela
+DROP POLICY IF EXISTS email_verification_tokens_service_only ON email_verification_tokens;
 CREATE POLICY email_verification_tokens_service_only
   ON email_verification_tokens FOR ALL
   USING (false)
@@ -51,6 +52,7 @@ CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_expires
 ALTER TABLE password_reset_tokens ENABLE ROW LEVEL SECURITY;
 
 -- Apenas service_role pode acessar esta tabela
+DROP POLICY IF EXISTS password_reset_tokens_service_only ON password_reset_tokens;
 CREATE POLICY password_reset_tokens_service_only
   ON password_reset_tokens FOR ALL
   USING (false)
