@@ -1618,3 +1618,10 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Criados `supabase/migrations/079_waha_provider.sql`, `docker-compose.waha.yml` e variáveis WAHA no exemplo de ambiente.
 - Atualizados os bundles Portainer para `devlikeapro/waha` e removidos os nomes de providers legados do código ativo.
 - Verificação final: 158 arquivos/1622 testes aprovados; typecheck aprovado; lint aprovado com 0 erros e 225 avisos; build webpack aprovado; `GET http://127.0.0.1:2109/api/health` retornou 200; endpoint de instâncias sem sessão retornou 401.
+# 2026-11-17 — Correção do payload WAHA em `/api/whatsapp/instances`
+
+- Corrigido `src/lib/whatsapp/providers/waha-provider.ts`: `config.webhooks[0].events` agora é sempre um array de strings, aceitando configuração JSON ou CSV em `WAHA_WEBHOOK_EVENTS` e usando `['session.status', 'message']` por padrão.
+- Corrigido o fluxo de criação em `src/app/api/whatsapp/instances/route.ts`: falha em `POST /api/sessions` interrompe a operação e não chama `start`.
+- Adicionados logs de erro WAHA com status e corpo preservados, com redaction de chaves, tokens, segredos, senhas e autorizações.
+- Sessão inexistente (`404`) no GET passou a ser exposta à interface como `disconnected` (HTTP 200).
+- Testes do provider: 4/4 aprovados. Build/publicação Docker ficaram pendentes porque Docker e GitHub CLI não estão disponíveis neste ambiente.

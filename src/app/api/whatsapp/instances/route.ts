@@ -30,8 +30,30 @@ export async function GET() {
     }
     return NextResponse.json({ success: true, sessionId: name, status: status.status, qrCode });
   } catch (error) {
+    if (error && typeof error === 'object' && 'status' in error && error.status === 404) {
+      return NextResponse.json({ success: true, sessionId: name, status: 'disconnected', qrCode: null });
+    }
     return NextResponse.json({ success: false, sessionId: name, status: 'offline', error: error instanceof Error ? error.message : 'WAHA unavailable' }, { status: 503 });
   }
+}
+
+function safeWahaBody(body: string) {
+  return body
+    .replace(/("?(?:api[_-]?key|token|secret|password|authorization|access[_-]?token)"?\s*[:=]\s*)[^,}\s]+/gi, '$1[REDACTED]')
+    .replace(/([?&](?:api[_-]?key|token|secret|password|authorization|access[_-]?token)=)[^&\s]+/gi, '$1[REDACTED]');
+}
+
+function logWahaError(operation: string, error: unknown) {
+  if (error && typeof error === 'object' && 'status' in error) {
+    const e = error as { status?: unknown; body?: unknown; message?: unknown };
+    console.error('[WAHA] operation failed', {
+      operation,
+      status: e.status,
+      body: safeWahaBody(String(e.body ?? e.message ?? '')),
+    });
+    return;
+  }
+  console.error('[WAHA] operation failed', { operation, error: error instanceof Error ? error.message : String(error) });
 }
 
 export async function POST() {
@@ -39,11 +61,12 @@ export async function POST() {
   if (!current) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const name = sessionName(current.accountId);
   try {
-    await wahaSessions.create(name).catch(() => null);
+    await wahaSessions.create(name);
     await wahaSessions.start(name);
     await admin().from('whatsapp_channels').upsert({ account_id: current.accountId, user_id: current.user.id, provider: 'waha', name: 'WhatsApp WAHA', phone_number_id: name, connection_state: 'disconnected', updated_at: new Date().toISOString() }, { onConflict: 'phone_number_id' });
     return NextResponse.json({ success: true, sessionId: name, status: 'scan_qr' });
   } catch (error) {
+    logWahaError('create-or-start-session', error);
     return NextResponse.json({ success: false, error: error instanceof Error ? error.message : 'Unable to start WAHA session' }, { status: 502 });
   }
 }

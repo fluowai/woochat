@@ -40,11 +40,13 @@ const apiKey = () => process.env.WAHA_API_KEY || '';
 
 class WahaApiError extends Error {
   status: number;
+  body: string;
   code?: string | number;
-  constructor(message: string, status: number, code?: string | number) {
+  constructor(message: string, status: number, body = message, code?: string | number) {
     super(message);
     this.name = 'WahaApiError';
     this.status = status;
+    this.body = body;
     this.code = code;
   }
 }
@@ -60,16 +62,24 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   });
   if (!response.ok) {
     const body = await response.text().catch(() => '');
-    throw new WahaApiError(
-      body || `WAHA API error: ${response.status}`,
-      response.status
-    );
+    throw new WahaApiError(body || `WAHA API error: ${response.status}`, response.status, body);
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 
 const session = (value: string) => encodeURIComponent(value || 'default');
+const webhookEvents = () => {
+  const configured = process.env.WAHA_WEBHOOK_EVENTS;
+  if (!configured) return ['session.status', 'message'];
+  try {
+    const parsed: unknown = JSON.parse(configured);
+    if (Array.isArray(parsed) && parsed.every((event) => typeof event === 'string')) return parsed;
+  } catch {
+    // Accept the common comma-separated environment format as a compatibility fallback.
+  }
+  return configured.split(',').map((event) => event.trim()).filter(Boolean);
+};
 const chatId = (to: string) =>
   to.includes('@') ? to : `${to.replace(/\D/g, '')}@c.us`;
 
@@ -197,7 +207,12 @@ export const wahaSessions = {
       method: 'POST',
       body: JSON.stringify({
         name,
-        config: { webhooks: [{ url: process.env.WAHA_WEBHOOK_URL || '' }] },
+        config: {
+          webhooks: [{
+            url: process.env.WAHA_WEBHOOK_URL || '',
+            events: webhookEvents(),
+          }],
+        },
       }),
     }),
   start: (name: string) =>

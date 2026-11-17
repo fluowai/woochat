@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { wahaProvider } from './waha-provider';
+import { wahaProvider, wahaSessions } from './waha-provider';
 
 afterEach(() => vi.restoreAllMocks());
 
 describe('waha provider', () => {
   it('sends text using a WAHA session and chat id', async () => {
+    vi.stubEnv('WAHA_BASE_URL', 'http://localhost:3000');
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: 'waha-message-1' }), { status: 200 })));
     const result = await wahaProvider.sendText({ phoneNumberId: 'account_demo', accessToken: '', to: '5511999999999', text: 'Olá' });
     expect(result.messageId).toBe('waha-message-1');
@@ -15,5 +16,27 @@ describe('waha provider', () => {
   it('normalizes authentication and transient errors', () => {
     expect(wahaProvider.normalizeError(Object.assign(new Error('unauthorized'), { status: 401 })).category).toBe('auth');
     expect(wahaProvider.normalizeError(Object.assign(new Error('busy'), { status: 503 })).retryable).toBe(true);
+  });
+
+  it('creates sessions with webhook events as an array of strings', async () => {
+    vi.stubEnv('WAHA_WEBHOOK_URL', 'https://example.test/api/whatsapp/webhooks/waha');
+    vi.stubEnv('WAHA_WEBHOOK_EVENTS', 'session.status,message');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 201 })));
+
+    await wahaSessions.create('account_demo');
+
+    const body = JSON.parse((fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1].body);
+    expect(body.config.webhooks[0].events).toEqual(['session.status', 'message']);
+    expect(body.config.webhooks[0].events.every((event: unknown) => typeof event === 'string')).toBe(true);
+  });
+
+  it('accepts a JSON array from the webhook events environment variable', async () => {
+    vi.stubEnv('WAHA_WEBHOOK_EVENTS', '["session.status","message"]');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 201 })));
+
+    await wahaSessions.create('account_demo');
+
+    const body = JSON.parse((fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1].body);
+    expect(body.config.webhooks[0].events).toEqual(['session.status', 'message']);
   });
 });

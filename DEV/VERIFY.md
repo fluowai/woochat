@@ -133,3 +133,13 @@ Evolução de testes:
 | Build | ✅ `npm run build:webpack`; compilação, TypeScript e 130 páginas concluídos |
 | Smoke localhost | ✅ `GET http://127.0.0.1:2109/api/health` → HTTP 200 |
 | Autenticação WAHA | ✅ `GET /api/whatsapp/instances` sem sessão → HTTP 401 |
+# 2026-11-17 — Correção do payload WAHA
+
+| Gate | Resultado |
+|---|---|
+| Teste do provider WAHA | ✅ `npx vitest run src/lib/whatsapp/providers/waha-provider.test.ts` — 4/4 |
+| Integridade do diff | ✅ `git diff --check` |
+| Typecheck | ⚠️ iniciado, mas ficou sem saída por mais de 90s no Windows e foi interrompido |
+| Lint | ⚠️ processo ficou sem saída por mais de 30s no Windows |
+| Build da imagem `ghcr.io/fluowai/woochat` | ⏸️ Docker CLI/daemon indisponível |
+| Publicação/atualização Portainer | ⏸️ GitHub CLI não instalado/autenticado; workflow existente em `.github/workflows/deploy-portainer.yml` |
