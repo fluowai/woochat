@@ -1625,3 +1625,10 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Adicionados logs de erro WAHA com status e corpo preservados, com redaction de chaves, tokens, segredos, senhas e autorizações.
 - Sessão inexistente (`404`) no GET passou a ser exposta à interface como `disconnected` (HTTP 200).
 - Testes do provider: 4/4 aprovados. Build/publicação Docker ficaram pendentes porque Docker e GitHub CLI não estão disponíveis neste ambiente.
+# 2026-11-17 — Instâncias WAHA nomeadas e múltiplas por plano
+
+- A rota `/api/whatsapp/instances` passou a listar múltiplos canais WAHA por conta, usando uma sessão única por instância em vez de `account_<id>` fixo.
+- A criação recebe `name`, aplica `plan_limits.max_channels` no servidor e grava o nome amigável em `whatsapp_channels`.
+- Adicionadas ações por instância: `PUT` para `reconnect`/`disconnect` e `DELETE` por `id` ou `sessionId`.
+- A tela `/channels` agora exibe um card por instância, QR Code individual, status e ações de reconectar, desconectar, excluir e atualizar.
+- Corrigido o conflito `422 Session already exists`: novas criações usam identificador WAHA único; sessões antigas continuam listadas e podem ser reconectadas.

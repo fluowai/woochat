@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
-import { sendReactionMessage } from '@/lib/whatsapp/meta-api';
+import { resolveProvider, type ProviderId } from '@/lib/whatsapp/providers';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import {
@@ -69,7 +69,7 @@ export async function POST(request: Request) {
 
     const { data: conversation, error: convError } = await supabase
       .from('conversations')
-      .select('id, account_id, contact:contacts(phone, wa_user_id)')
+      .select('id, account_id, channel_id, contact:contacts(phone, wa_user_id)')
       .eq('id', targetMessage.conversation_id)
       .eq('account_id', accountId)
       .maybeSingle();
@@ -94,24 +94,64 @@ export async function POST(request: Request) {
       );
     }
 
-    // WhatsApp config + access token. Account-scoped post-multi-user.
-    const { data: config, error: configError } = await supabase
-      .from('whatsapp_config')
-      .select('phone_number_id, access_token')
-      .eq('account_id', accountId)
-      .single();
+    // WhatsApp config + access token (supports both Meta whatsapp_config and WAHA whatsapp_channels).
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let config: any = null;
+    const convChannelId = (conversation as { channel_id?: string | null }).channel_id;
+    if (convChannelId) {
+      const { data: boundChannel } = await supabase
+        .from('whatsapp_channels')
+        .select('phone_number_id, access_token, provider')
+        .eq('id', convChannelId)
+        .eq('account_id', accountId)
+        .maybeSingle();
+      if (boundChannel) config = boundChannel;
+    }
 
-    if (configError || !config) {
+    if (!config) {
+      const { data: wcConfig } = await supabase
+        .from('whatsapp_config')
+        .select('phone_number_id, access_token, provider, status')
+        .eq('account_id', accountId)
+        .single();
+      if (wcConfig && wcConfig.status !== 'disconnected') {
+        config = wcConfig;
+      }
+    }
+
+    if (!config) {
+      const chQuery = supabase
+        .from('whatsapp_channels')
+        .select('phone_number_id, access_token, provider')
+        .eq('account_id', accountId)
+        .eq('connection_state', 'connected');
+      const { data: ch } =
+        typeof chQuery.limit === 'function'
+          ? await chQuery.limit(1).maybeSingle()
+          : await chQuery.maybeSingle();
+      if (ch) config = ch;
+    }
+
+    if (!config) {
       return NextResponse.json(
         { error: t('common.whatsappNotConfiguredDot') },
         { status: 400 },
       );
     }
 
-    const accessToken = decrypt(config.access_token);
+    let accessToken = '';
+    if (config.access_token) {
+      try {
+        accessToken = decrypt(config.access_token);
+      } catch {
+        accessToken = config.access_token;
+      }
+    }
+
+    const provider = resolveProvider((config.provider as ProviderId) || 'meta');
 
     try {
-      await sendReactionMessage({
+      await provider.sendReaction({
         phoneNumberId: config.phone_number_id,
         accessToken,
         to: sendTarget.target,

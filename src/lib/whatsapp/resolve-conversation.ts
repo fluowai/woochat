@@ -58,11 +58,22 @@ export async function resolveConversationByPhone(
 
   // Fail fast (and create nothing) when the account has no WhatsApp
   // connected — the same error the send would raise anyway.
-  const { data: config } = await db
+  let { data: config } = await db
     .from('whatsapp_config')
     .select('id')
     .eq('account_id', accountId)
     .maybeSingle();
+  if (!config) {
+    const chQuery = db
+      .from('whatsapp_channels')
+      .select('id')
+      .eq('account_id', accountId);
+    const { data: channel } =
+      typeof chQuery.limit === 'function'
+        ? await chQuery.limit(1).maybeSingle()
+        : await chQuery.maybeSingle();
+    if (channel) config = channel;
+  }
   if (!config) {
     throw new SendMessageError(
       'whatsapp_not_configured',

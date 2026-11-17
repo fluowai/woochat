@@ -2,45 +2,196 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { wahaSessions } from '@/lib/whatsapp/providers/waha-provider';
+import { checkAccountQuota } from '@/lib/platform/plan-quotas';
 
 function admin() {
-  return createAdminClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+  return createAdminClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
 }
 
 async function identity() {
   const supabase = await createServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) return null;
-  const { data } = await admin().from('profiles').select('account_id').or(`id.eq.${user.id},user_id.eq.${user.id}`).maybeSingle();
+  const { data } = await admin()
+    .from('profiles')
+    .select('account_id')
+    .or(`id.eq.${user.id},user_id.eq.${user.id}`)
+    .maybeSingle();
   return data?.account_id ? { user, accountId: data.account_id } : null;
 }
 
-const sessionName = (accountId: string) => `account_${accountId.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+function sessionName(accountId: string, displayName?: string) {
+  const acctSlug = accountId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 12);
+  const nameSlug = (displayName || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 20);
+  const rand = crypto.randomUUID().slice(0, 8);
+  return nameSlug
+    ? `account_${acctSlug}_${nameSlug}_${rand}`
+    : `account_${acctSlug}_${rand}`;
+}
 
-export async function GET() {
-  const current = await identity();
-  if (!current) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const name = sessionName(current.accountId);
+const isMissingSession = (error: unknown) =>
+  Boolean(
+    error &&
+      typeof error === 'object' &&
+      'status' in error &&
+      (error as { status?: number }).status === 404
+  );
+
+const isAlreadyStateError = (error: unknown) =>
+  Boolean(
+    error &&
+      typeof error === 'object' &&
+      'status' in error &&
+      (error as { status?: number }).status === 422
+  );
+
+export function toConnectionState(
+  status?: string | null
+): 'connected' | 'disconnected' | 'error' {
+  const upper = String(status || '').toUpperCase();
+  if (
+    ['WORKING', 'CONNECTED', 'ONLINE', 'AUTHENTICATED'].some((s) =>
+      upper.includes(s)
+    )
+  ) {
+    return 'connected';
+  }
+  if (upper.includes('FAIL') || upper.includes('ERROR')) {
+    return 'error';
+  }
+  return 'disconnected';
+}
+
+async function fetchQrDataUrl(name: string): Promise<string | null> {
+  const qrFetcher =
+    typeof wahaSessions.qr === 'function'
+      ? () => wahaSessions.qr(name)
+      : () => wahaSessions.screenshot(name);
+  const screenshot = await qrFetcher().catch(() => null);
+  if (!screenshot?.data) return null;
+  return screenshot.data.startsWith('data:')
+    ? screenshot.data
+    : `data:${screenshot.mimetype || 'image/png'};base64,${screenshot.data}`;
+}
+
+async function readInstance(name: string) {
   try {
     const status = await wahaSessions.status(name);
     let qrCode: string | null = null;
     if (String(status.status).toUpperCase().includes('SCAN')) {
-      const screenshot = await wahaSessions.screenshot(name).catch(() => null);
-      if (screenshot?.data) qrCode = screenshot.data.startsWith('data:') ? screenshot.data : `data:${screenshot.mimetype || 'image/png'};base64,${screenshot.data}`;
+      qrCode = await fetchQrDataUrl(name);
     }
-    return NextResponse.json({ success: true, sessionId: name, status: status.status, qrCode });
+    return {
+      status: status.status,
+      qrCode,
+      me: status.me ?? null,
+    };
   } catch (error) {
-    if (error && typeof error === 'object' && 'status' in error && error.status === 404) {
-      return NextResponse.json({ success: true, sessionId: name, status: 'disconnected', qrCode: null });
+    if (isMissingSession(error)) {
+      return { status: 'disconnected', qrCode: null, me: null };
     }
-    return NextResponse.json({ success: false, sessionId: name, status: 'offline', error: error instanceof Error ? error.message : 'WAHA unavailable' }, { status: 503 });
+    throw error;
+  }
+}
+
+export async function GET() {
+  const current = await identity();
+  if (!current) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  try {
+    const db = admin();
+    const { data: channels, error } = await db
+      .from('whatsapp_channels')
+      .select(
+        'id,name,phone_number_id,connection_state,last_error,created_at,updated_at'
+      )
+      .eq('account_id', current.accountId)
+      .eq('provider', 'waha')
+      .order('created_at', { ascending: true });
+    if (error) throw error;
+
+    const instances = await Promise.all(
+      (channels ?? []).map(async (channel) => {
+        if (!channel.phone_number_id) {
+          return {
+            ...channel,
+            sessionId: null,
+            status: 'disconnected',
+            qrCode: null,
+          };
+        }
+        let live: {
+          status: string;
+          qrCode: string | null;
+          me?: { id?: string; pushName?: string } | null;
+        };
+        try {
+          live = await readInstance(channel.phone_number_id);
+          const derivedState = toConnectionState(live.status);
+          if (derivedState !== channel.connection_state) {
+            await db
+              .from('whatsapp_channels')
+              .update({
+                connection_state: derivedState,
+                last_error: derivedState === 'connected' ? null : channel.last_error,
+                updated_at: new Date().toISOString(),
+              })
+              .eq('id', channel.id);
+            channel.connection_state = derivedState;
+          }
+        } catch {
+          live = {
+            status: channel.connection_state,
+            qrCode: null,
+            me: null,
+          };
+        }
+        return {
+          ...channel,
+          sessionId: channel.phone_number_id,
+          status: live.status,
+          qrCode: live.qrCode,
+          me: live.me ?? null,
+        };
+      })
+    );
+    return NextResponse.json({ success: true, instances });
+  } catch (error) {
+    logWahaError('list-sessions', error);
+    return NextResponse.json(
+      {
+        success: false,
+        instances: [],
+        status: 'offline',
+        error: error instanceof Error ? error.message : 'WAHA unavailable',
+      },
+      { status: 503 }
+    );
   }
 }
 
 function safeWahaBody(body: string) {
   return body
-    .replace(/("?(?:api[_-]?key|token|secret|password|authorization|access[_-]?token)"?\s*[:=]\s*)[^,}\s]+/gi, '$1[REDACTED]')
-    .replace(/([?&](?:api[_-]?key|token|secret|password|authorization|access[_-]?token)=)[^&\s]+/gi, '$1[REDACTED]');
+    .replace(
+      /("?(?:api[_-]?key|token|secret|password|authorization|access[_-]?token)"?\s*[:=]\s*)[^,}\s]+/gi,
+      '$1[REDACTED]'
+    )
+    .replace(
+      /([?&](?:api[_-]?key|token|secret|password|authorization|access[_-]?token)=)[^&\s]+/gi,
+      '$1[REDACTED]'
+    );
 }
 
 function logWahaError(operation: string, error: unknown) {
@@ -53,29 +204,241 @@ function logWahaError(operation: string, error: unknown) {
     });
     return;
   }
-  console.error('[WAHA] operation failed', { operation, error: error instanceof Error ? error.message : String(error) });
+  console.error('[WAHA] operation failed', {
+    operation,
+    error: error instanceof Error ? error.message : String(error),
+  });
 }
 
-export async function POST() {
+export async function POST(request: NextRequest) {
   const current = await identity();
-  if (!current) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const name = sessionName(current.accountId);
+  if (!current) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  const body = await request.json().catch(() => ({}));
+  const displayName =
+    typeof body?.name === 'string' ? body.name.trim().slice(0, 80) : '';
+  if (!displayName) {
+    return NextResponse.json(
+      { success: false, error: 'Informe um nome para a instância.' },
+      { status: 400 }
+    );
+  }
+
+  const db = admin();
+
+  // Prevent duplicate instance names inside the same account so each named
+  // instance stays clearly separated.
+  const { data: existingChannels } = await db
+    .from('whatsapp_channels')
+    .select('id,name')
+    .eq('account_id', current.accountId)
+    .eq('provider', 'waha');
+
+  const duplicate = (existingChannels ?? []).some(
+    (ch) => ch.name?.trim().toLowerCase() === displayName.toLowerCase()
+  );
+  if (duplicate) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: `Já existe uma instância chamada "${displayName}" nesta conta. Escolha um nome diferente para identificá-la separadamente.`,
+      },
+      { status: 409 }
+    );
+  }
+
+  const quota = await checkAccountQuota(current.accountId, 'channels', 1);
+  if (!quota.allowed) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: `Limite do seu plano atingido (${quota.current}/${quota.limit} instâncias). Faça upgrade para continuar.`,
+        quota,
+      },
+      { status: 409 }
+    );
+  }
+
+  const name = sessionName(current.accountId, displayName);
   try {
     await wahaSessions.create(name);
     await wahaSessions.start(name);
-    await admin().from('whatsapp_channels').upsert({ account_id: current.accountId, user_id: current.user.id, provider: 'waha', name: 'WhatsApp WAHA', phone_number_id: name, connection_state: 'disconnected', updated_at: new Date().toISOString() }, { onConflict: 'phone_number_id' });
-    return NextResponse.json({ success: true, sessionId: name, status: 'scan_qr' });
+    const live = await readInstance(name);
+    const derivedState = toConnectionState(live.status);
+    const { data: channel, error } = await db
+      .from('whatsapp_channels')
+      .insert({
+        account_id: current.accountId,
+        user_id: current.user.id,
+        provider: 'waha',
+        name: displayName,
+        phone_number_id: name,
+        connection_state: derivedState,
+        updated_at: new Date().toISOString(),
+      })
+      .select(
+        'id,name,phone_number_id,connection_state,created_at,updated_at'
+      )
+      .single();
+    if (error) throw error;
+    return NextResponse.json({
+      success: true,
+      instance: {
+        ...channel,
+        sessionId: name,
+        status: live.status,
+        qrCode: live.qrCode,
+        me: live.me ?? null,
+      },
+    });
   } catch (error) {
     logWahaError('create-or-start-session', error);
-    return NextResponse.json({ success: false, error: error instanceof Error ? error.message : 'Unable to start WAHA session' }, { status: 502 });
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Unable to start WAHA session',
+      },
+      { status: 502 }
+    );
   }
 }
 
-export async function DELETE(_request: NextRequest) {
+export async function PUT(request: NextRequest) {
   const current = await identity();
-  if (!current) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const name = sessionName(current.accountId);
-  await wahaSessions.logout(name).catch(() => null);
-  await admin().from('whatsapp_channels').delete().eq('account_id', current.accountId).eq('provider', 'waha');
-  return NextResponse.json({ success: true, sessionId: name });
+  if (!current) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  const body = await request.json().catch(() => ({}));
+  const action = body?.action === 'disconnect' ? 'disconnect' : 'reconnect';
+  const id = typeof body?.id === 'string' ? body.id : null;
+  const sessionId = typeof body?.sessionId === 'string' ? body.sessionId : null;
+
+  const db = admin();
+  let query = db
+    .from('whatsapp_channels')
+    .select('id,name,phone_number_id,connection_state')
+    .eq('account_id', current.accountId)
+    .eq('provider', 'waha');
+  if (id) query = query.eq('id', id);
+  else if (sessionId) query = query.eq('phone_number_id', sessionId);
+  else {
+    return NextResponse.json(
+      { success: false, error: 'Instância não informada.' },
+      { status: 400 }
+    );
+  }
+
+  const { data: channel } = await query.maybeSingle();
+  if (!channel?.phone_number_id) {
+    return NextResponse.json(
+      { success: false, error: 'Instância não encontrada.' },
+      { status: 404 }
+    );
+  }
+
+  try {
+    if (action === 'disconnect') {
+      try {
+        await wahaSessions.stop(channel.phone_number_id);
+      } catch (stopErr) {
+        if (!isMissingSession(stopErr) && !isAlreadyStateError(stopErr)) {
+          throw stopErr;
+        }
+      }
+      await db
+        .from('whatsapp_channels')
+        .update({
+          connection_state: 'disconnected',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', channel.id);
+      return NextResponse.json({
+        success: true,
+        status: 'disconnected',
+        sessionId: channel.phone_number_id,
+      });
+    }
+
+    try {
+      await wahaSessions.start(channel.phone_number_id);
+    } catch (startErr) {
+      if (isMissingSession(startErr)) {
+        await wahaSessions.create(channel.phone_number_id);
+        await wahaSessions.start(channel.phone_number_id);
+      } else if (!isAlreadyStateError(startErr)) {
+        throw startErr;
+      }
+    }
+
+    const live = await readInstance(channel.phone_number_id);
+    const derivedState = toConnectionState(live.status);
+    await db
+      .from('whatsapp_channels')
+      .update({
+        connection_state: derivedState,
+        last_error: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', channel.id);
+    return NextResponse.json({
+      success: true,
+      instance: {
+        ...channel,
+        connection_state: derivedState,
+        sessionId: channel.phone_number_id,
+        status: live.status,
+        qrCode: live.qrCode,
+        me: live.me ?? null,
+      },
+    });
+  } catch (error) {
+    logWahaError(`${action}-session`, error);
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : `Unable to ${action} WAHA session`,
+      },
+      { status: 502 }
+    );
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  const current = await identity();
+  if (!current) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  const id = new URL(request.url).searchParams.get('id');
+  const sessionId = new URL(request.url).searchParams.get('sessionId');
+  const db = admin();
+  let query = db
+    .from('whatsapp_channels')
+    .select('id,phone_number_id')
+    .eq('account_id', current.accountId)
+    .eq('provider', 'waha');
+  if (id) query = query.eq('id', id);
+  else if (sessionId) query = query.eq('phone_number_id', sessionId);
+  const { data: channel } = await query.maybeSingle();
+  if (!channel?.phone_number_id) return NextResponse.json({ success: true });
+  await wahaSessions.logout(channel.phone_number_id).catch(() => null);
+  await wahaSessions.stop(channel.phone_number_id).catch(() => null);
+  if (typeof wahaSessions.delete === 'function') {
+    await wahaSessions.delete(channel.phone_number_id).catch(() => null);
+  }
+  await db
+    .from('whatsapp_channels')
+    .delete()
+    .eq('id', channel.id)
+    .eq('account_id', current.accountId);
+  return NextResponse.json({
+    success: true,
+    sessionId: channel.phone_number_id,
+  });
 }

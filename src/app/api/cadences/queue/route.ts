@@ -10,6 +10,8 @@ import {
 } from '@/lib/cadences/engine';
 import { getCurrentAccount } from '@/lib/auth/account';
 import { sendCommercialEmail } from '@/lib/email/smtp-client';
+import { resolveProvider, type ProviderId } from '@/lib/whatsapp/providers';
+import { decrypt } from '@/lib/whatsapp/encryption';
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -147,6 +149,72 @@ export async function POST(request: Request) {
           if (!emailRes.success) {
             dispatchStatus = emailRes.skipped ? 'skipped' : 'failed';
             errorMsg = emailRes.skipReason || emailRes.error;
+          }
+        }
+      } else if (currentStep.channel === 'whatsapp') {
+        if (!leadCtx.phone) {
+          dispatchStatus = 'skipped';
+          errorMsg = 'Lead sem telefone/WhatsApp cadastrado';
+        } else {
+          const { data: connChannel } = await supabase
+            .from('whatsapp_channels')
+            .select('id, provider, phone_number_id, access_token')
+            .eq('account_id', enr.account_id)
+            .eq('connection_state', 'connected')
+            .limit(1)
+            .maybeSingle();
+
+          let waChannel = connChannel;
+          if (!waChannel) {
+            const { data: wcConfig } = await supabase
+              .from('whatsapp_config')
+              .select('id, provider, phone_number_id, access_token, status')
+              .eq('account_id', enr.account_id)
+              .maybeSingle();
+            if (wcConfig && wcConfig.status === 'connected') {
+              waChannel = wcConfig;
+            }
+          }
+          if (!waChannel) {
+            const { data: fallbackWaha } = await supabase
+              .from('whatsapp_channels')
+              .select('id, provider, phone_number_id, access_token')
+              .eq('account_id', enr.account_id)
+              .eq('provider', 'waha')
+              .limit(1)
+              .maybeSingle();
+            if (fallbackWaha) waChannel = fallbackWaha;
+          }
+
+          if (!waChannel?.phone_number_id) {
+            dispatchStatus = 'failed';
+            errorMsg = 'Nenhum canal WhatsApp conectado para disparo';
+          } else {
+            let accessToken = '';
+            if (waChannel.access_token) {
+              try {
+                accessToken = decrypt(waChannel.access_token);
+              } catch {
+                accessToken = waChannel.access_token;
+              }
+            }
+            const provider = resolveProvider(
+              (waChannel.provider as ProviderId) || 'meta'
+            );
+            try {
+              await provider.sendText({
+                phoneNumberId: waChannel.phone_number_id,
+                accessToken,
+                to: leadCtx.phone,
+                text: renderedBody,
+              });
+            } catch (waErr) {
+              dispatchStatus = 'failed';
+              errorMsg =
+                waErr instanceof Error
+                  ? waErr.message
+                  : 'Falha ao enviar mensagem pelo WhatsApp';
+            }
           }
         }
       }

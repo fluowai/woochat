@@ -143,3 +143,11 @@ Evolução de testes:
 | Lint | ⚠️ processo ficou sem saída por mais de 30s no Windows |
 | Build da imagem `ghcr.io/fluowai/woochat` | ⏸️ Docker CLI/daemon indisponível |
 | Publicação/atualização Portainer | ⏸️ GitHub CLI não instalado/autenticado; workflow existente em `.github/workflows/deploy-portainer.yml` |
+# 2026-11-17 — Instâncias WAHA nomeadas e múltiplas por plano
+
+| Gate | Resultado |
+|---|---|
+| Testes direcionados | ✅ `npx vitest run src/lib/platform/plan-quotas.test.ts src/lib/whatsapp/providers/waha-provider.test.ts` — 6/6 |
+| Lint | ⚠️ ESLint ficou sem saída por mais de 60s no Windows |
+| Typecheck | ⚠️ `tsc --noEmit` ficou sem saída por mais de 30s no Windows |
+| Revisão de diff | ✅ sem alterações fora do fluxo de canais, quota e documentação |

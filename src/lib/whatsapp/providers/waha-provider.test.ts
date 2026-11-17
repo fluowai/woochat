@@ -38,5 +38,23 @@ describe('waha provider', () => {
 
     const body = JSON.parse((fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1].body);
     expect(body.config.webhooks[0].events).toEqual(['session.status', 'message']);
+    expect(body.config.webhooks[0].url).toMatch(/^https?:\/\/.+\/api\/whatsapp\/webhooks\/waha/);
+  });
+
+  it('converts binary PNG QR responses into base64 data URLs', async () => {
+    const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(pngBytes, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        })
+      )
+    );
+
+    const qr = await wahaSessions.qr('account_demo');
+    expect(qr.mimetype).toBe('image/png');
+    expect(qr.data).toMatch(/^data:image\/png;base64,/);
   });
 });

@@ -53,7 +53,12 @@ class WahaApiError extends Error {
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  headers.set('Content-Type', 'application/json');
+  if (!headers.has('Content-Type') && init.body) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (!headers.has('Accept')) {
+    headers.set('Accept', 'application/json, image/png;q=0.9, */*;q=0.8');
+  }
   if (apiKey()) headers.set('X-Api-Key', apiKey());
   const response = await fetch(`${baseUrl()}${path}`, {
     ...init,
@@ -65,10 +70,30 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new WahaApiError(body || `WAHA API error: ${response.status}`, response.status, body);
   }
   if (response.status === 204) return undefined as T;
+  const contentType = response.headers?.get?.('content-type') || '';
+  if (contentType.startsWith('image/')) {
+    const buffer = Buffer.from(await response.arrayBuffer());
+    const mimetype = contentType.split(';')[0].trim() || 'image/png';
+    return {
+      mimetype,
+      data: `data:${mimetype};base64,${buffer.toString('base64')}`,
+    } as unknown as T;
+  }
   return (await response.json()) as T;
 }
 
 const session = (value: string) => encodeURIComponent(value || 'default');
+const webhookUrl = () => {
+  const raw =
+    process.env.WAHA_WEBHOOK_URL ||
+    `${(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/+$/, '')}/api/whatsapp/webhooks/waha`;
+  const secret = process.env.WAHA_WEBHOOK_SECRET;
+  if (secret && !raw.includes('secret=')) {
+    const sep = raw.includes('?') ? '&' : '?';
+    return `${raw}${sep}secret=${encodeURIComponent(secret)}`;
+  }
+  return raw;
+};
 const webhookEvents = () => {
   const configured = process.env.WAHA_WEBHOOK_EVENTS;
   if (!configured) return ['session.status', 'message'];
@@ -209,7 +234,7 @@ export const wahaSessions = {
         name,
         config: {
           webhooks: [{
-            url: process.env.WAHA_WEBHOOK_URL || '',
+            url: webhookUrl(),
             events: webhookEvents(),
           }],
         },
@@ -230,8 +255,23 @@ export const wahaSessions = {
       method: 'POST',
       body: '{}',
     }),
+  delete: (name: string) =>
+    request(`/api/sessions/${session(name)}`, {
+      method: 'DELETE',
+    }),
   status: (name: string) =>
     request<WahaSessionStatus>(`/api/sessions/${session(name)}`),
+  qr: async (name: string) => {
+    try {
+      return await request<{ mimetype?: string; data?: string }>(
+        `/api/${session(name)}/auth/qr`
+      );
+    } catch {
+      return request<{ mimetype?: string; data?: string }>(
+        `/api/screenshot?session=${session(name)}`
+      );
+    }
+  },
   screenshot: (name: string) =>
     request<{ mimetype?: string; data?: string }>(
       `/api/screenshot?session=${session(name)}`

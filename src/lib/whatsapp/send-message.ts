@@ -252,19 +252,56 @@ export async function sendMessageToConversation(
   const sanitizedPhone = hasValidPhone ? sendTarget : '';
 
   // WhatsApp config, account-scoped.
-  let { data: config } = await db
-    .from('whatsapp_config')
-    .select('*')
-    .eq('account_id', accountId)
-    .single();
+  // Priority:
+  //  1. Explicit `conversation.channel_id` (named WAHA / multi-channel instance bound to this conversation)
+  //  2. Active `whatsapp_config` row (when status !== 'disconnected')
+  //  3. Connected `whatsapp_channels` row (using limit(1) so multiple connected instances never fail with PGRST116)
+  //  4. Any WAHA `whatsapp_channels` row for the account as fallback
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let config: any = null;
+
+  const convChannelId = (conversation as { channel_id?: string | null })
+    .channel_id;
+  if (convChannelId) {
+    const { data: boundChannel } = await db
+      .from('whatsapp_channels')
+      .select('*')
+      .eq('id', convChannelId)
+      .eq('account_id', accountId)
+      .maybeSingle();
+    if (boundChannel) {
+      config = {
+        id: boundChannel.id,
+        account_id: boundChannel.account_id,
+        phone_number_id: boundChannel.phone_number_id,
+        provider: boundChannel.provider,
+        access_token: boundChannel.access_token,
+        status: boundChannel.connection_state,
+      };
+    }
+  }
 
   if (!config) {
-    const { data: channel } = await db
+    const { data: wcConfig } = await db
+      .from('whatsapp_config')
+      .select('*')
+      .eq('account_id', accountId)
+      .single();
+    if (wcConfig && wcConfig.status !== 'disconnected') {
+      config = wcConfig;
+    }
+  }
+
+  if (!config) {
+    const connectedQuery = db
       .from('whatsapp_channels')
       .select('*')
       .eq('account_id', accountId)
-      .eq('connection_state', 'connected')
-      .maybeSingle();
+      .eq('connection_state', 'connected');
+    const { data: channel } =
+      typeof connectedQuery.limit === 'function'
+        ? await connectedQuery.limit(1).maybeSingle()
+        : await connectedQuery.maybeSingle();
 
     if (channel) {
       config = {
@@ -274,6 +311,29 @@ export async function sendMessageToConversation(
         provider: channel.provider,
         access_token: channel.access_token,
         status: 'connected',
+      };
+    }
+  }
+
+  if (!config) {
+    const wahaQuery = db
+      .from('whatsapp_channels')
+      .select('*')
+      .eq('account_id', accountId)
+      .eq('provider', 'waha');
+    const { data: wahaChannel } =
+      typeof wahaQuery.limit === 'function'
+        ? await wahaQuery.limit(1).maybeSingle()
+        : await wahaQuery.maybeSingle();
+
+    if (wahaChannel) {
+      config = {
+        id: wahaChannel.id,
+        account_id: wahaChannel.account_id,
+        phone_number_id: wahaChannel.phone_number_id,
+        provider: wahaChannel.provider,
+        access_token: wahaChannel.access_token,
+        status: wahaChannel.connection_state,
       };
     }
   }

@@ -144,19 +144,28 @@ export async function POST(request: Request) {
       )
     }
 
-    let { data: config } = await supabase
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let config: any = null
+    const { data: wcConfig } = await supabase
       .from('whatsapp_config')
       .select('*')
       .eq('account_id', accountId)
       .single()
 
+    if (wcConfig && wcConfig.status !== 'disconnected') {
+      config = wcConfig
+    }
+
     if (!config) {
-      const { data: channel } = await supabase
+      const connQuery = supabase
         .from('whatsapp_channels')
         .select('*')
         .eq('account_id', accountId)
         .eq('connection_state', 'connected')
-        .maybeSingle()
+      const { data: channel } =
+        typeof connQuery.limit === 'function'
+          ? await connQuery.limit(1).maybeSingle()
+          : await connQuery.maybeSingle()
 
       if (channel) {
         config = {
@@ -165,6 +174,28 @@ export async function POST(request: Request) {
           phone_number_id: channel.phone_number_id,
           provider: channel.provider,
           access_token: channel.access_token,
+        }
+      }
+    }
+
+    if (!config) {
+      const wahaQuery = supabase
+        .from('whatsapp_channels')
+        .select('*')
+        .eq('account_id', accountId)
+        .eq('provider', 'waha')
+      const { data: wahaChannel } =
+        typeof wahaQuery.limit === 'function'
+          ? await wahaQuery.limit(1).maybeSingle()
+          : await wahaQuery.maybeSingle()
+
+      if (wahaChannel) {
+        config = {
+          id: wahaChannel.id,
+          account_id: wahaChannel.account_id,
+          phone_number_id: wahaChannel.phone_number_id,
+          provider: wahaChannel.provider,
+          access_token: wahaChannel.access_token,
         }
       }
     }
