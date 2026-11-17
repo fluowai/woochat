@@ -1,7 +1,7 @@
 -- ============================================================
 -- WOODESK COMERCIAL (WOOTECH) — SETUP COMPLETO DE BANCO DE DADOS
--- Gerado a partir das migrações 001 a 069+
--- Pode ser colado e executado diretamente no SQL Editor do Supabase
+-- Gerado a partir das migrações 001 a 050
+-- Pode ser executado diretamente no SQL Editor do Supabase
 -- ============================================================
 
 -- ------------------------------------------------------------
@@ -8253,6 +8253,18 @@ CREATE INDEX IF NOT EXISTS idx_resellers_subscription_ends_at ON public.reseller
 -- MIGRATION: 079_waha_provider.sql
 -- ------------------------------------------------------------
 -- Enable WAHA as the QR-based WhatsApp provider.
+-- Legacy connectors (Evolution/Wuzapi) are no longer supported by the active
+-- provider registry. Preserve their stored configuration as Meta rows before
+-- tightening the constraint; otherwise a clean replay or an existing tenant
+-- with legacy data fails while recreating the check constraint.
+UPDATE whatsapp_config
+SET provider = 'meta'
+WHERE provider NOT IN ('meta', 'waha');
+
+UPDATE whatsapp_channels
+SET provider = 'meta'
+WHERE provider NOT IN ('meta', 'waha');
+
 ALTER TABLE whatsapp_config DROP CONSTRAINT IF EXISTS whatsapp_config_provider_check;
 ALTER TABLE whatsapp_config ADD CONSTRAINT whatsapp_config_provider_check CHECK (provider IN ('meta', 'waha'));
 
