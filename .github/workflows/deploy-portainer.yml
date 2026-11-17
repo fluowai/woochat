@@ -61,7 +61,7 @@ jobs:
       # cada deploy aponte para uma imagem concreta.
       image: ${{ steps.deploy-image.outputs.image }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install yq (para preparar o compose da stack)
         run: |
@@ -164,7 +164,7 @@ jobs:
     # PORTAINER_AUTODEPLOY = true e o segredo PORTAINER_API_KEY.
     if: ${{ vars.PORTAINER_AUTODEPLOY == 'true' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install yq
         run: |
