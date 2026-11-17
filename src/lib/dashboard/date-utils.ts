@@ -45,7 +45,7 @@ export function lastNDayKeys(n: number): string[] {
  * getDay() uses 0 = Sunday which is awkward for most business charts.
  */
 export function mondayIndex(d: Date): number {
-  const jsDow = d.getDay() // 0..6 with Sunday=0
+  const jsDow = d.getUTCDay() // Date-only values are calendar dates, not local instants.
   return (jsDow + 6) % 7
 }
 

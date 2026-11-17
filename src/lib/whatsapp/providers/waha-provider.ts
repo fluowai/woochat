@@ -1,0 +1,156 @@
+import type {
+  DownloadMediaArgs,
+  GetMediaUrlArgs,
+  MetaSendResult,
+  SendInteractiveButtonsArgs,
+  SendInteractiveListArgs,
+  SendMediaMessageArgs,
+  SendReactionMessageArgs,
+  SendTemplateMessageArgs,
+  SendTextMessageArgs,
+  SendTypingIndicatorArgs,
+} from '@/lib/whatsapp/meta-api';
+import type {
+  NormalizedProviderError,
+  ProviderCapabilities,
+  ProviderErrorCategory,
+  WhatsAppProvider,
+} from '@/lib/whatsapp/providers/types';
+
+const capabilities: ProviderCapabilities = {
+  text: true,
+  media: true,
+  templates: false,
+  qrConnect: true,
+  reactions: true,
+  typingIndicator: true,
+  interactiveButtons: false,
+  interactiveLists: false,
+  statusCallbacks: true,
+  inboundWebhooks: true,
+  requiresApprovedTemplates: false,
+};
+
+const baseUrl = () => (process.env.WAHA_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '');
+const apiKey = () => process.env.WAHA_API_KEY || '';
+
+class WahaApiError extends Error {
+  status: number;
+  code?: string | number;
+  constructor(message: string, status: number, code?: string | number) {
+    super(message);
+    this.name = 'WahaApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  headers.set('Content-Type', 'application/json');
+  if (apiKey()) headers.set('X-Api-Key', apiKey());
+  const response = await fetch(`${baseUrl()}${path}`, {
+    ...init,
+    headers,
+    signal: init.signal || AbortSignal.timeout(15000),
+  });
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    throw new WahaApiError(body || `WAHA API error: ${response.status}`, response.status);
+  }
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+const session = (value: string) => encodeURIComponent(value || 'default');
+const chatId = (to: string) => (to.includes('@') ? to : `${to.replace(/\D/g, '')}@c.us`);
+
+function unsupported<T>(): Promise<T> {
+  return Promise.reject(new WahaApiError('WAHA does not support this message type through the current adapter.', 422));
+}
+
+export const wahaProvider: WhatsAppProvider = {
+  id: 'waha',
+  label: 'WAHA (WhatsApp HTTP API)',
+  available: true,
+  capabilities,
+
+  async sendText(args: SendTextMessageArgs): Promise<MetaSendResult> {
+    const result = await request<{ id?: string; messageId?: string }>('/api/sendText', {
+      method: 'POST',
+      body: JSON.stringify({ session: args.phoneNumberId || 'default', chatId: chatId(args.to), text: args.text }),
+    });
+    return { messageId: result.id || result.messageId || crypto.randomUUID() };
+  },
+
+  async sendMedia(args: SendMediaMessageArgs): Promise<MetaSendResult> {
+    const result = await request<{ id?: string; messageId?: string }>('/api/sendFile', {
+      method: 'POST',
+      body: JSON.stringify({
+        session: args.phoneNumberId || 'default',
+        chatId: chatId(args.to),
+        file: { url: args.link },
+        caption: args.caption,
+        filename: args.filename,
+      }),
+    });
+    return { messageId: result.id || result.messageId || crypto.randomUUID() };
+  },
+
+  sendTemplate: () => unsupported(),
+  sendInteractiveButtons: (_args: SendInteractiveButtonsArgs) => unsupported(),
+  sendInteractiveList: (_args: SendInteractiveListArgs) => unsupported(),
+
+  async sendReaction(args: SendReactionMessageArgs): Promise<void> {
+    await request('/api/reaction', {
+      method: 'POST',
+      body: JSON.stringify({ session: args.phoneNumberId || 'default', chatId: chatId(args.to), messageId: args.targetMessageId, reaction: args.emoji }),
+    });
+  },
+
+  async sendTypingIndicator(args: SendTypingIndicatorArgs): Promise<void> {
+    await request(`/api/startTyping/${session(args.phoneNumberId || 'default')}`, {
+      method: 'POST',
+      body: JSON.stringify({ chatId: args.messageId }),
+    });
+  },
+
+  getMediaUrl: async (_args: GetMediaUrlArgs) => unsupported(),
+  downloadMedia: async (_args: DownloadMediaArgs) => unsupported(),
+
+  normalizeError(err: unknown): NormalizedProviderError {
+    const message = err instanceof Error ? err.message : String(err);
+    const status = err instanceof WahaApiError
+      ? err.status
+      : err && typeof err === 'object' && typeof (err as { status?: unknown }).status === 'number'
+        ? (err as { status: number }).status
+        : undefined;
+    const category: ProviderErrorCategory = status === 401 || status === 403
+      ? 'auth'
+      : status === 429
+        ? 'rate_limit'
+        : status && status >= 500
+          ? 'server'
+          : status && status >= 400
+            ? 'payload'
+            : /timeout|fetch failed|network/i.test(message)
+              ? 'network'
+              : 'unknown';
+    return { provider: 'waha', category, retryable: category === 'network' || category === 'rate_limit' || category === 'server', status, message, raw: err };
+  },
+};
+
+export interface WahaSessionStatus {
+  name: string;
+  status: string;
+  me?: { id?: string; pushName?: string };
+}
+
+export const wahaSessions = {
+  create: (name: string) => request('/api/sessions', { method: 'POST', body: JSON.stringify({ name, config: { webhooks: [{ url: process.env.WAHA_WEBHOOK_URL || '' }] } }) }),
+  start: (name: string) => request(`/api/sessions/${session(name)}/start`, { method: 'POST', body: '{}' }),
+  stop: (name: string) => request(`/api/sessions/${session(name)}/stop`, { method: 'POST', body: '{}' }),
+  logout: (name: string) => request(`/api/sessions/${session(name)}/logout`, { method: 'POST', body: '{}' }),
+  status: (name: string) => request<WahaSessionStatus>(`/api/sessions/${session(name)}`),
+  screenshot: (name: string) => request<{ mimetype?: string; data?: string }>(`/api/screenshot?session=${session(name)}`),
+};

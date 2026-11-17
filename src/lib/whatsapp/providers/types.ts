@@ -6,12 +6,7 @@
 // WhatsApp Business Cloud API) is implemented — it wraps the
 // existing `meta-api.ts` so behaviour is byte-for-byte the same.
 //
-// `wuzapi` is a DECLARED, CAPABILITY-DESCRIBED STUB
-// (`available: false`). It exists so the CRM never has to be
-// duplicated when a non-Meta connector is added, and so callers
-// can reason about feature parity (templates vs QR connect, etc.)
-// before flipping a channel over. It is NOT functional and any
-// send attempt throws `ProviderUnavailableError`.
+// Future non-Meta connectors must implement this interface explicitly.
 //
 // Capabilities are deliberately explicit: "approved templates",
 // "QR connect" and "status webhooks" are NOT interchangeable
@@ -32,9 +27,9 @@ import type {
   SendTypingIndicatorArgs,
 } from '@/lib/whatsapp/meta-api';
 
-export type ProviderId = 'meta' | 'whatsmeow' | 'wa-akg' | 'woohub' | 'wuzapi' | 'woocalls';
+export type ProviderId = 'meta' | 'waha';
 
-export const PROVIDER_IDS: readonly ProviderId[] = ['meta', 'whatsmeow', 'wa-akg', 'woohub', 'wuzapi', 'woocalls'];
+export const PROVIDER_IDS: readonly ProviderId[] = ['meta', 'waha'];
 
 /**
  * What a provider can actually do. Keep these honest — a `false`

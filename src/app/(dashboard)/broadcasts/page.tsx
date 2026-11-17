@@ -235,7 +235,7 @@ export default function BroadcastsPage() {
               <div className="flex items-center gap-1.5 mt-1">
                 <span className="text-xs font-semibold text-foreground">Meta Oficial</span>
                 <span className="text-muted-foreground text-xs">&amp;</span>
-                <span className="text-xs font-semibold text-emerald-400">WooHub API</span>
+                <span className="text-xs font-semibold text-emerald-400">Meta Cloud API</span>
               </div>
             </div>
             <div className="h-10 w-10 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center">

@@ -118,3 +118,18 @@ Evolução de testes:
 1. Criar projeto no Supabase e aplicar as migrações `047`, `048`, `049`, `050`.
 2. Preencher `.env.local` com as chaves reais de API da Meta e Supabase.
 3. Iniciar instâncias via Docker Compose ou Portainer utilizando o template fornecido em `docs/deployment-portainer.md`.
+# 2026-11-17 — Limpeza WhatsMeow
+
+- `node scripts/bundle-migrations.mjs`: passou, bundle regenerado com as migrações atuais.
+- `npm run typecheck`: não concluiu após aproximadamente dois minutos sem produzir saída; interrompido para evitar processo travado.
+- Pendências: lint/testes e varredura final de referências devem ser executados após os ajustes residuais do cleanup.
+# 2026-11-17 — Migração WAHA
+
+| Gate | Resultado |
+|---|---|
+| Testes completos | ✅ 158 arquivos / 1622 testes |
+| Typecheck | ✅ `npm run typecheck` |
+| Lint | ✅ 0 erros; 225 avisos existentes/qualitativos |
+| Build | ✅ `npm run build:webpack`; compilação, TypeScript e 130 páginas concluídos |
+| Smoke localhost | ✅ `GET http://127.0.0.1:2109/api/health` → HTTP 200 |
+| Autenticação WAHA | ✅ `GET /api/whatsapp/instances` sem sessão → HTTP 401 |

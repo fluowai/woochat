@@ -35,8 +35,6 @@ const BASE: StackBundleInput = {
     credentialsMasterKey: Buffer.alloc(32, 7).toString('base64'),
     metaAppSecret: 'meta-secret',
     automationCronSecret: 'cron-secret',
-    waAkgApiKey: 'akg-key',
-    wacallsApiKey: 'calls-key',
   },
 };
 

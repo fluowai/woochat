@@ -102,8 +102,6 @@ function buildStackSecrets(): StackBundleInput['secrets'] {
     credentialsMasterKey: randomBytes(32).toString('base64'),
     metaAppSecret: randomHex(32),
     automationCronSecret: randomHex(32),
-    waAkgApiKey: randomHex(24),
-    wacallsApiKey: randomHex(24),
   };
 }
 

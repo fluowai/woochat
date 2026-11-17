@@ -57,7 +57,7 @@ function getMimeType(filename: string): string {
 }
 
 /**
- * Downloads media from WA-AKG and uploads it to the MinIO woochat bucket.
+ * Downloads remote media and uploads it to the MinIO woochat bucket.
  * Returns the permanent public URL in MinIO:
  * https://storage.wootech.com.br/woochat/media/<filename>
  */
@@ -88,25 +88,14 @@ export async function syncMediaToMinio(
   const s3Key = `media/${filename}`;
   const finalPublicUrl = `${publicBase}/${bucket}/${s3Key}`;
 
-  // Candidate base URLs to fetch media from WA-AKG
+  // Only absolute URLs are resolved until the next WhatsApp provider is defined.
   const candidates: string[] = [];
 
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
     candidates.push(trimmed);
   } else {
-    const relPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
-    if (process.env.WA_AKG_BASE_URL) {
-      candidates.push(`${process.env.WA_AKG_BASE_URL.replace(/\/+$/, '')}${relPath}`);
-    }
-    // Docker Swarm internal hostname
-    candidates.push(`http://woocrm-wa-akg:3001${relPath}`);
-    // Remote host fallback
-    candidates.push(`http://core.wootech.com.br:3001${relPath}`);
-    // Public proxy fallback
-    candidates.push(`https://woochat.wootech.com.br/wa-api${relPath}`);
+    return trimmed;
   }
-
-  const apiKey = process.env.WA_AKG_API_KEY || 'wootech-akg-secret-key-123';
 
   let downloadedBuffer: Buffer | null = null;
   let detectedContentType: string | null = null;
@@ -114,10 +103,6 @@ export async function syncMediaToMinio(
   for (const url of candidates) {
     try {
       const res = await fetch(url, {
-        headers: {
-          'X-API-Key': apiKey,
-          Authorization: `Bearer ${apiKey}`,
-        },
         signal: AbortSignal.timeout(10000),
       });
 

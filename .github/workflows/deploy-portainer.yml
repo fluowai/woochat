@@ -182,7 +182,7 @@ jobs:
           ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
           META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
           AUTOMATION_CRON_SECRET: ${{ secrets.AUTOMATION_CRON_SECRET }}
-          WA_AKG_API_KEY: ${{ secrets.WA_AKG_API_KEY }}
+          WAHA_API_KEY: ${{ secrets.WAHA_API_KEY }}
         run: |
           umask 077
           env_file="$RUNNER_TEMP/stack.env"
@@ -190,7 +190,7 @@ jobs:
           for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY \
                       SUPABASE_SERVICE_ROLE_KEY SUPABASE_JWT_SECRET DATABASE_URL \
                       ENCRYPTION_KEY META_APP_SECRET AUTOMATION_CRON_SECRET \
-                      WA_AKG_API_KEY; do
+                      WAHA_API_KEY; do
             value="${!name:-}"
             if [ -z "$value" ]; then
               echo "::warning::o segredo $name não está definido — a stack vai ficar sem ele"

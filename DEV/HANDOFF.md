@@ -38,3 +38,9 @@
    - `ENCRYPTION_KEY` (chave hex de 64 caracteres pronta).
 3. **Conectar App do Meta for Developers** com o número do WhatsApp Business e validar o webhook em `https://seu-dominio.com/api/whatsapp/webhook`.
 4. **Configurar Agendador Cron HTTP** para chamar `/api/automations/cron` e `/api/flows/cron` a cada minuto.
+# Próximo contexto — WAHA
+
+O código ativo não deve mais depender de WhatsMeow/WooHub/WA-AKG. O próximo trabalho é revisar e aprovar `DEV/SPECS/WAHA_MIGRATION_PLAN.md` antes de implementar o provider WAHA.
+# Handoff — WAHA implementado
+
+O servidor local está ativo em `http://127.0.0.1:2109`. Configure `WAHA_BASE_URL`, `WAHA_API_KEY`, `WAHA_WEBHOOK_SECRET` e `WAHA_WEBHOOK_URL` antes de parear uma sessão real. Para subir o engine local: `docker compose -f docker-compose.waha.yml up -d`.

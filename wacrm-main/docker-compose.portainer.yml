@@ -4,8 +4,8 @@
 # Rede Overlay Externa: woo-network (ID: 90dc9qtro0euu4ype94xoawb7)
 # Repositório Principal: https://github.com/fluowai/woochat
 # Domínio Principal: https://woochat.wootech.com.br (e woocrm.wootech.com.br)
-# Motor WhatsApp: WooHub API (https://github.com/fluowai/woohubapi2)
-# Motor VoIP: WooCalls (https://github.com/fluowai/woocalls)
+# Motor WhatsApp: WAHA HTTP API
+# Motor VoIP: desativado durante a migração do provedor
 # Motor Funis: WooFunnel Typebot (https://github.com/fluowai/woofunnel)
 # ==============================================================================
 
@@ -37,37 +37,31 @@ services:
       # Banco de Dados Supabase (Nuvem Oficial AWS sa-east-1)
       - NEXT_PUBLIC_SUPABASE_URL=https://tmcwacoaxkjfmlilmolz.supabase.co
       - NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRtY3dhY29heGtqZm1saWxtb2x6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4NDIxMTYsImV4cCI6MjEwNzQxODExNn0.TP6YSPoAUgJGWGLE8BWjP6OVME3gBsG8uFXZEl6fQtQ
-      - SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRtY3dhY29heGtqZm1saWxtb2x6Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5MTg0MjExNiwiZXhwIjoyMTA3NDE4MTE2fQ.UleTkEcUpyX53QSVAej_gA9xMjRTw62veTfOzkYyvHM
-      - SUPABASE_JWT_SECRET=5pztxCcpNzSyMi5qEUFNPRztLHSjQbovI29A2WDyHU89cySgGEiRtdTpNyhuYni+24xOmHQPA0VCiX7NoNp0OQ==
-      - DATABASE_URL=postgresql://postgres.tmcwacoaxkjfmlilmolz:VrtYoeNB5apKoaQV@aws-1-sa-east-1.pooler.supabase.com:6543/postgres
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY:?required}
+      - SUPABASE_JWT_SECRET=${SUPABASE_JWT_SECRET:?required}
+      - DATABASE_URL=${DATABASE_URL:?required}
 
       # Segurança, Assinatura e Criptografia
-      - ENCRYPTION_KEY=3cdba78c2171eb633c0db70c04a3076a2262a52c6500871f439727872091fdd2
-      - META_APP_SECRET=placeholder-meta-app-secret-dev
-      - AUTOMATION_CRON_SECRET=wootech-cron-secret-8180c32094e6042d
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:?required}
+      - META_APP_SECRET=${META_APP_SECRET:?required}
+      - AUTOMATION_CRON_SECRET=${AUTOMATION_CRON_SECRET:?required}
 
       # E-mail Transacional & Marketing (Resend)
       - RESEND_API_KEY=${RESEND_API_KEY:-re_placeholder_resend_api_key}
       - RESEND_FROM_EMAIL=${RESEND_FROM_EMAIL:-noreply@woochat.wootech.com.br}
       - RESEND_FROM_NAME=${RESEND_FROM_NAME:-Wootech CRM}
 
-      # Motores Auxiliares Conectados (WhatsApp WooMeow Whatsmeow & Ligações WooCalls)
-      - WHATSMEOW_BASE_URL=http://woocrm-whatsmeow:3001
-      - WHATSMEOW_API_KEY=wootech-akg-secret-key-123
-      - WA_AKG_BASE_URL=http://woocrm-whatsmeow:3001
-      - WA_AKG_API_KEY=wootech-akg-secret-key-123
-      - WACALLS_BASE_URL=http://woocrm-wacalls:8080
-      - WACALLS_API_KEY=wootech-calls-secret-2026
-      - WACALLS_WS_URL=wss://woochat.wootech.com.br/calls/ws
-      - WACALLS_HTTP_URL=http://woocrm-wacalls:8080
-      - NEXT_PUBLIC_WACALLS_WS_URL=wss://woochat.wootech.com.br/calls/ws
+      # WAHA HTTP API
+      - WAHA_BASE_URL=http://woocrm-waha:3000
+      - WAHA_API_KEY=${WAHA_API_KEY:?required}
+      - WAHA_WEBHOOK_SECRET=${WAHA_WEBHOOK_SECRET:?required}
 
       # Armazenamento MinIO S3 Dedicado (WooChat)
       - STORAGE_PROVIDER=minio
       - MINIO_ENDPOINT=https://storage.wootech.com.br
       - MINIO_BUCKET=woochat
-      - MINIO_ACCESS_KEY=VLL4JDNIPJKPPF30PXA4
-      - MINIO_SECRET_KEY=M7si1sb+Yb9w+g+mVCvNtX+IrTI3EsV+9YPyvfmL
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:?required}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:?required}
       - MINIO_REGION=us-east-1
       - MINIO_PUBLIC_BASE_URL=https://storage.wootech.com.br
 
@@ -77,6 +71,12 @@ services:
 
       # Cache Redis
       - REDIS_URL=redis://woocrm-redis:6379
+
+      # Prospecção B2B (Opcional — sem estas vars usa OpenStreetMap e BrasilAPI gratuitos)
+      - GOSOM_SCRAPER_URL=${GOSOM_SCRAPER_URL:-}
+      - GOSOM_SCRAPER_API_KEY=${GOSOM_SCRAPER_API_KEY:-}
+      - SERPER_API_KEY=${SERPER_API_KEY:-}
+      - MINHA_RECEITA_URL=${MINHA_RECEITA_URL:-}
 
     deploy:
       replicas: 1
@@ -92,79 +92,25 @@ services:
         - "traefik.http.services.woocrm.loadbalancer.server.port=3000"
 
   # ----------------------------------------------------------------------------
-  # 2. Motor de WhatsApp: WooMeow (Golang Whatsmeow Engine - MinIO Native)
-  # ----------------------------------------------------------------------------
-  woocrm-whatsmeow:
-    image: ghcr.io/fluowai/whatsmeow:latest
-    ports:
-      - target: 3001
-        published: 3001
-        protocol: tcp
-        mode: host
+  # 2. Motor de WhatsApp: WAHA
+  woocrm-waha:
+    image: devlikeapro/waha:latest
     networks:
       - woo-network
     environment:
-      # Conexão direta com Supabase Cloud PostgreSQL para store de sessões Whatsmeow
-      - DATABASE_URL=postgresql://postgres.tmcwacoaxkjfmlilmolz:VrtYoeNB5apKoaQV@aws-1-sa-east-1.pooler.supabase.com:5432/postgres
-      - API_KEY=wootech-akg-secret-key-123
-      - PORT=3001
-      - WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/whatsmeow
-      - STORAGE_PROVIDER=minio
-      - MINIO_ENDPOINT=https://storage.wootech.com.br
-      - MINIO_BUCKET=woochat
-      - MINIO_ACCESS_KEY=VLL4JDNIPJKPPF30PXA4
-      - MINIO_SECRET_KEY=M7si1sb+Yb9w+g+mVCvNtX+IrTI3EsV+9YPyvfmL
-      - MINIO_PUBLIC_BASE_URL=https://storage.wootech.com.br
-      - MINIO_REGION=us-east-1
-      - TZ=America/Sao_Paulo
+      - WHATSAPP_DEFAULT_ENGINE=${WHATSAPP_DEFAULT_ENGINE:-NOWEB}
+      - WAHA_API_KEY=${WAHA_API_KEY:?required}
+      - WAHA_DASHBOARD_USERNAME=${WAHA_DASHBOARD_USERNAME:-admin}
+      - WAHA_DASHBOARD_PASSWORD=${WAHA_DASHBOARD_PASSWORD:?required}
+      - WHATSAPP_HOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/waha
+      - WHATSAPP_HOOK_EVENTS=session.status,message
     volumes:
-      - woocrm-whatsmeow-data:/app/data
+      - woocrm-waha-data:/app/.sessions
     deploy:
       replicas: 1
       restart_policy:
         condition: any
-      labels:
-        - "traefik.enable=true"
-        - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.whatsmeow.rule=Host(`woochat.wootech.com.br`) && (PathPrefix(`/wa-api`) || PathPrefix(`/api/sessions`))"
-        - "traefik.http.routers.whatsmeow.entrypoints=websecure"
-        - "traefik.http.routers.whatsmeow.tls=true"
-        - "traefik.http.routers.whatsmeow.tls.certresolver=letsencrypt"
-        - "traefik.http.services.whatsmeow.loadbalancer.server.port=3001"
 
-  # ----------------------------------------------------------------------------
-  # 3. Motor de Ligações e Voz: WooCalls (fluowai/woocalls)
-  # ----------------------------------------------------------------------------
-  woocrm-wacalls:
-    image: ghcr.io/fluowai/woocalls:latest
-    ports:
-      - target: 8080
-        published: 8080
-        protocol: tcp
-        mode: host
-    networks:
-      - woo-network
-    environment:
-      - PORT=8080
-      - API_KEY=wootech-calls-secret-2026
-      - WA_AKG_URL=http://woocrm-whatsmeow:3001
-      - CRM_WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/calls
-    volumes:
-      - woocrm-wacalls-data:/data
-    deploy:
-      replicas: 1
-      restart_policy:
-        condition: any
-      labels:
-        - "traefik.enable=true"
-        - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.wacalls.rule=Host(`woochat.wootech.com.br`) && (PathPrefix(`/calls/ws`) || PathPrefix(`/wacalls`))"
-        - "traefik.http.routers.wacalls.entrypoints=websecure"
-        - "traefik.http.routers.wacalls.tls=true"
-        - "traefik.http.routers.wacalls.tls.certresolver=letsencrypt"
-        - "traefik.http.services.wacalls.loadbalancer.server.port=8080"
-
-  # ----------------------------------------------------------------------------
   # 4. Cache & PubSub em Memória (Redis 7)
   # ----------------------------------------------------------------------------
   woocrm-redis:
@@ -189,7 +135,7 @@ services:
     depends_on:
       - woocrm-app
     environment:
-      - CRON_SECRET=wootech-cron-secret-8180c32094e6042d
+      - CRON_SECRET=${AUTOMATION_CRON_SECRET:?required}
     command: >
       sh -c "
       apk add --no-cache curl tzdata &&
@@ -215,7 +161,7 @@ services:
     environment:
       - POSTGRES_DB=typebot
       - POSTGRES_USER=typebot
-      - POSTGRES_PASSWORD=typebot-secret-pass-2026
+      - POSTGRES_PASSWORD=${TYPEBOT_DB_PASSWORD:?required}
     volumes:
       - typebot-db-data:/var/lib/postgresql/data
     deploy:
@@ -236,8 +182,8 @@ services:
       - NODE_ENV=production
       - NEXTAUTH_URL=https://builder.woocrm.wootech.com.br
       - NEXT_PUBLIC_VIEWER_URL=https://bot.woocrm.wootech.com.br
-      - ENCRYPTION_SECRET=3cdba78c2171eb633c0db70c04a3076a2262a52c6500871f439727872091fdd2
-      - DATABASE_URL=postgresql://typebot:typebot-secret-pass-2026@typebot-db:5432/typebot
+      - ENCRYPTION_SECRET=${TYPEBOT_ENCRYPTION_SECRET:?required}
+      - DATABASE_URL=postgresql://typebot:${TYPEBOT_DB_PASSWORD:?required}@typebot-db:5432/typebot
       - DISABLE_TELEMETRY=true
       - ADMIN_EMAIL=admin@wootech.com.br
       - DEFAULT_WORKSPACE_NAME=Wootech
@@ -267,8 +213,8 @@ services:
       - NODE_ENV=production
       - NEXTAUTH_URL=https://bot.woocrm.wootech.com.br
       - NEXT_PUBLIC_VIEWER_URL=https://bot.woocrm.wootech.com.br
-      - ENCRYPTION_SECRET=3cdba78c2171eb633c0db70c04a3076a2262a52c6500871f439727872091fdd2
-      - DATABASE_URL=postgresql://typebot:typebot-secret-pass-2026@typebot-db:5432/typebot
+      - ENCRYPTION_SECRET=${TYPEBOT_ENCRYPTION_SECRET:?required}
+      - DATABASE_URL=postgresql://typebot:${TYPEBOT_DB_PASSWORD:?required}@typebot-db:5432/typebot
       - DISABLE_TELEMETRY=true
     deploy:
       replicas: 1
@@ -334,12 +280,10 @@ networks:
 # Volumes Persistentes
 # ==============================================================================
 volumes:
+  woocrm-waha-data:
+    name: woocrm-waha-data
   woocrm-redis-data:
     name: woocrm-redis-data
-  woocrm-whatsmeow-data:
-    name: woocrm-whatsmeow-data
-  woocrm-wacalls-data:
-    name: woocrm-wacalls-data
   typebot-db-data:
     name: typebot-db-data
   woocrm-hub-data:

@@ -1603,3 +1603,18 @@ Formato: `[data] o quê · por quê · arquivos`.
   completa dos consumidores de storage/auth e remoção definitiva das rotas de
   stack após os testes de isolamento.
 
+# 2026-11-17 — Remoção do WhatsMeow e preparação para WAHA
+
+- Removidos o serviço Go WhatsMeow, seus provedores Next.js, webhooks, sincronizadores, workflow de build, migrações de ponte e o serviço de chamadas acoplado ao protocolo.
+- Removidos os pontos de UI e scripts que ofereciam WooHub/WA-AKG como integração ativa.
+- O registry de providers ficou temporariamente restrito ao Meta; endpoints legados de instâncias respondem `410` durante a transição.
+- Criado `DEV/SPECS/WAHA_MIGRATION_PLAN.md` com escopo, decisões pendentes, critérios de aceite e referência oficial.
+- Verificação: `node scripts/bundle-migrations.mjs` concluído; `npm run typecheck` excedeu dois minutos sem saída no ambiente Windows e foi interrompido.
+# 2026-11-17 — Implementação WAHA concluída
+
+- Implementado `waha-provider.ts` com envio de texto/mídia, reação, typing, normalização de erros e adaptador de sessões.
+- Criados `/api/whatsapp/instances` para criar/iniciar/status/logout de sessões por conta e `/api/whatsapp/webhooks/waha` com segredo, atualização de status e persistência inbound.
+- Reativada a tela `/channels` com conexão, atualização, QR retornado pelo WAHA e desconexão.
+- Criados `supabase/migrations/079_waha_provider.sql`, `docker-compose.waha.yml` e variáveis WAHA no exemplo de ambiente.
+- Atualizados os bundles Portainer para `devlikeapro/waha` e removidos os nomes de providers legados do código ativo.
+- Verificação final: 158 arquivos/1622 testes aprovados; typecheck aprovado; lint aprovado com 0 erros e 225 avisos; build webpack aprovado; `GET http://127.0.0.1:2109/api/health` retornou 200; endpoint de instâncias sem sessão retornou 401.

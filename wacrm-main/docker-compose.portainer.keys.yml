@@ -4,8 +4,8 @@
 # Rede Overlay Externa: woo-network (ID: 90dc9qtro0euu4ype94xoawb7)
 # Repositório Principal: https://github.com/fluowai/woochat
 # Domínio Principal: https://woochat.wootech.com.br (e woocrm.wootech.com.br)
-# Motor WhatsApp: WA-AKG (https://github.com/mrifqidaffaaditya/wa-akg)
-# Motor VoIP: WaCalls (https://github.com/JotaDev66/WaCalls)
+# Motor WhatsApp: WAHA HTTP API
+# Motor VoIP: desativado durante a migração do provedor
 # ==============================================================================
 
 version: '3.8'
@@ -48,14 +48,10 @@ services:
       # E-mail Transacional & Marketing (Resend)
       - RESEND_API_KEY=${RESEND_API_KEY:?required}
 
-      # Motores Auxiliares Conectados (WhatsApp WA-AKG & Ligações WaCalls)
-      - WA_AKG_BASE_URL=http://woocrm-wa-akg:3001
-      - WA_AKG_API_KEY=${WA_AKG_API_KEY:?required}
-      - WACALLS_BASE_URL=http://woocrm-wacalls:8080
-      - WACALLS_API_KEY=${WACALLS_API_KEY:?required}
-      - WACALLS_WS_URL=wss://woochat.wootech.com.br/calls/ws
-      - WACALLS_HTTP_URL=http://woocrm-wacalls:8080
-      - NEXT_PUBLIC_WACALLS_WS_URL=wss://woochat.wootech.com.br/calls/ws
+      # WAHA HTTP API
+      - WAHA_BASE_URL=http://woocrm-waha:3000
+      - WAHA_API_KEY=${WAHA_API_KEY:?required}
+      - WAHA_WEBHOOK_SECRET=${WAHA_WEBHOOK_SECRET:?required}
 
       # Armazenamento MinIO S3 Dedicado (WooChat)
       - STORAGE_PROVIDER=minio
@@ -76,76 +72,32 @@ services:
       labels:
         - "traefik.enable=true"
         - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.woocrm.rule=Host(`woochat.wootech.com.br`) || Host(`woocrm.wootech.com.br`)"
+        - "traefik.http.routers.woocrm.rule=Host(`woochat.wootech.com.br`)"
         - "traefik.http.routers.woocrm.entrypoints=websecure"
         - "traefik.http.routers.woocrm.tls=true"
         - "traefik.http.routers.woocrm.tls.certresolver=letsencrypt"
         - "traefik.http.services.woocrm.loadbalancer.server.port=3000"
 
   # ----------------------------------------------------------------------------
-  # 2. Motor de WhatsApp QR Code: WA-AKG (Baileys Multi-Device)
-  # ----------------------------------------------------------------------------
-  woocrm-wa-akg:
-    image: ghcr.io/mrifqidaffaaditya/wa-akg:latest
-    ports:
-      - target: 3001
-        published: 3001
-        protocol: tcp
-        mode: host
+  # 2. Motor de WhatsApp: WAHA
+  woocrm-waha:
+    image: devlikeapro/waha:latest
     networks:
       - woo-network
     environment:
-      - PORT=3001
-      - API_KEY=${API_KEY:?required}
-      - WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/wa-akg
+      - WHATSAPP_DEFAULT_ENGINE=${WHATSAPP_DEFAULT_ENGINE:-NOWEB}
+      - WAHA_API_KEY=${WAHA_API_KEY:?required}
+      - WAHA_DASHBOARD_USERNAME=${WAHA_DASHBOARD_USERNAME:-admin}
+      - WAHA_DASHBOARD_PASSWORD=${WAHA_DASHBOARD_PASSWORD:?required}
+      - WHATSAPP_HOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/waha
+      - WHATSAPP_HOOK_EVENTS=session.status,message
     volumes:
-      - woocrm-wa-akg-sessions:/app/sessions
+      - woocrm-waha-data:/app/.sessions
     deploy:
       replicas: 1
       restart_policy:
         condition: any
-      labels:
-        - "traefik.enable=true"
-        - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.wa-akg.rule=Host(`wa.wootech.com.br`) || (Host(`woochat.wootech.com.br`) && PathPrefix(`/wa-api`))"
-        - "traefik.http.routers.wa-akg.entrypoints=websecure"
-        - "traefik.http.routers.wa-akg.tls=true"
-        - "traefik.http.routers.wa-akg.tls.certresolver=letsencrypt"
-        - "traefik.http.services.wa-akg.loadbalancer.server.port=3001"
 
-  # ----------------------------------------------------------------------------
-  # 3. Motor de Ligações e Voz: WaCalls (VoIP WhatsApp WebRTC / Go)
-  # ----------------------------------------------------------------------------
-  woocrm-wacalls:
-    image: jotadev66/wacalls:latest
-    ports:
-      - target: 8080
-        published: 8080
-        protocol: tcp
-        mode: host
-    networks:
-      - woo-network
-    environment:
-      - PORT=8080
-      - API_KEY=${API_KEY:?required}
-      - WA_AKG_URL=http://woocrm-wa-akg:3001
-      - CRM_WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/calls
-    volumes:
-      - woocrm-wacalls-data:/data
-    deploy:
-      replicas: 1
-      restart_policy:
-        condition: any
-      labels:
-        - "traefik.enable=true"
-        - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.wacalls.rule=Host(`calls.wootech.com.br`) || (Host(`woochat.wootech.com.br`) && PathPrefix(`/calls`))"
-        - "traefik.http.routers.wacalls.entrypoints=websecure"
-        - "traefik.http.routers.wacalls.tls=true"
-        - "traefik.http.routers.wacalls.tls.certresolver=letsencrypt"
-        - "traefik.http.services.wacalls.loadbalancer.server.port=8080"
-
-  # ----------------------------------------------------------------------------
   # 4. Cache & PubSub em Memória (Redis 7)
   # ----------------------------------------------------------------------------
   woocrm-redis:
@@ -170,7 +122,7 @@ services:
     depends_on:
       - woocrm-app
     environment:
-      - CRON_SECRET=${CRON_SECRET:?required}
+      - CRON_SECRET=${AUTOMATION_CRON_SECRET:?required}
     command: >
       sh -c "
       apk add --no-cache curl tzdata &&
@@ -196,7 +148,7 @@ services:
     environment:
       - POSTGRES_DB=typebot
       - POSTGRES_USER=typebot
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?required}
+      - POSTGRES_PASSWORD=${TYPEBOT_DB_PASSWORD:?required}
     volumes:
       - typebot-db-data:/var/lib/postgresql/data
     deploy:
@@ -217,8 +169,8 @@ services:
       - NODE_ENV=production
       - NEXTAUTH_URL=https://builder.woocrm.wootech.com.br
       - NEXT_PUBLIC_VIEWER_URL=https://bot.woocrm.wootech.com.br
-      - ENCRYPTION_SECRET=${ENCRYPTION_SECRET:?required}
-      - DATABASE_URL=${DATABASE_URL:?required}
+      - ENCRYPTION_SECRET=${TYPEBOT_ENCRYPTION_SECRET:?required}
+      - DATABASE_URL=postgresql://typebot:${TYPEBOT_DB_PASSWORD:?required}@typebot-db:5432/typebot
       - DISABLE_TELEMETRY=true
       - ADMIN_EMAIL=admin@wootech.com.br
       - DEFAULT_WORKSPACE_NAME=Wootech
@@ -248,8 +200,8 @@ services:
       - NODE_ENV=production
       - NEXTAUTH_URL=https://bot.woocrm.wootech.com.br
       - NEXT_PUBLIC_VIEWER_URL=https://bot.woocrm.wootech.com.br
-      - ENCRYPTION_SECRET=${ENCRYPTION_SECRET:?required}
-      - DATABASE_URL=${DATABASE_URL:?required}
+      - ENCRYPTION_SECRET=${TYPEBOT_ENCRYPTION_SECRET:?required}
+      - DATABASE_URL=postgresql://typebot:${TYPEBOT_DB_PASSWORD:?required}@typebot-db:5432/typebot
       - DISABLE_TELEMETRY=true
     deploy:
       replicas: 1
@@ -264,6 +216,46 @@ services:
         - "traefik.http.routers.typebot-viewer.tls.certresolver=letsencrypt"
         - "traefik.http.services.typebot-viewer.loadbalancer.server.port=3000"
 
+  # ----------------------------------------------------------------------------
+  # 9. Proxy privado de imagens Docker (hub.wootech.com.br)
+  #     O serviço precisa estar na stack central: as stacks geradas pelos
+  #     clientes apenas consomem este endpoint durante o pull das imagens.
+  # ----------------------------------------------------------------------------
+  woocrm-hub:
+    image: registry:2
+    networks:
+      - woo-network
+    environment:
+      - REGISTRY_PROXY_REMOTEURL=https://ghcr.io
+      - REGISTRY_PROXY_USERNAME=fluowai
+      # Substitua este marcador pelo token GitHub com permissao read:packages.
+      - REGISTRY_PROXY_PASSWORD=COLE_SEU_TOKEN_GITHUB_AQUI
+      - REGISTRY_STORAGE_DELETE_ENABLED=false
+    volumes:
+      - woocrm-hub-data:/var/lib/registry
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=woo-network"
+      - "traefik.http.routers.woocrm-hub.rule=Host(`hub.wootech.com.br`)"
+      - "traefik.http.routers.woocrm-hub.entrypoints=websecure"
+      - "traefik.http.routers.woocrm-hub.tls=true"
+      - "traefik.http.routers.woocrm-hub.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.woocrm-hub.priority=100"
+      - "traefik.http.services.woocrm-hub.loadbalancer.server.port=5000"
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+      labels:
+        - "traefik.enable=true"
+        - "traefik.docker.network=woo-network"
+        - "traefik.http.routers.woocrm-hub.rule=Host(`hub.wootech.com.br`)"
+        - "traefik.http.routers.woocrm-hub.entrypoints=websecure"
+        - "traefik.http.routers.woocrm-hub.tls=true"
+        - "traefik.http.routers.woocrm-hub.tls.certresolver=letsencrypt"
+        - "traefik.http.routers.woocrm-hub.priority=100"
+        - "traefik.http.services.woocrm-hub.loadbalancer.server.port=5000"
+
 # ==============================================================================
 # Redes (Network Topology - Docker Swarm)
 # ==============================================================================
@@ -276,11 +268,11 @@ networks:
 # Volumes Persistentes
 # ==============================================================================
 volumes:
+  woocrm-waha-data:
+    name: woocrm-waha-data
   woocrm-redis-data:
     name: woocrm-redis-data
-  woocrm-wa-akg-sessions:
-    name: woocrm-wa-akg-sessions
-  woocrm-wacalls-data:
-    name: woocrm-wacalls-data
   typebot-db-data:
     name: typebot-db-data
+  woocrm-hub-data:
+    name: woocrm-hub-data

@@ -272,7 +272,7 @@ export default function PlatformAdminPage() {
               {metrics.totalChannels}
             </div>
             <p className="text-muted-foreground mt-1 text-xs">
-              Instâncias WooHub & Meta Cloud
+              Instâncias WAHA & Meta Cloud
             </p>
           </CardContent>
         </Card>
@@ -330,7 +330,7 @@ export default function PlatformAdminPage() {
                 <span>WhatsApp Engine</span>
               </div>
               <p className="text-foreground text-sm font-bold">
-                WooHub API :3001
+                WAHA HTTP API :3000
               </p>
               <p className="text-muted-foreground text-[11px]">
                 Conexão WhatsApp QR Code
@@ -343,7 +343,7 @@ export default function PlatformAdminPage() {
                 <span>Motor VoIP / Voz</span>
               </div>
               <p className="text-foreground text-sm font-bold">
-                WooCalls :8080
+                Voz: indisponível
               </p>
               <p className="text-muted-foreground text-[11px]">
                 WebRTC Calling Daemon

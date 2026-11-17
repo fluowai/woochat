@@ -6519,18 +6519,6 @@ CREATE POLICY stacks_select ON stacks
 
 
 -- ------------------------------------------------------------
--- MIGRATION: 051_whatsapp_channels_wa_akg_provider.sql
--- ------------------------------------------------------------
--- ============================================================
--- 051_whatsapp_channels_wa_akg_provider.sql
--- Allow 'wa-akg' and 'woohub' provider in whatsapp_channels
--- ============================================================
-
-ALTER TABLE whatsapp_channels DROP CONSTRAINT IF EXISTS whatsapp_channels_provider_check;
-ALTER TABLE whatsapp_channels ADD CONSTRAINT whatsapp_channels_provider_check CHECK (provider IN ('meta', 'evolution', 'wuzapi', 'wa-akg', 'woohub'));
-
-
--- ------------------------------------------------------------
 -- MIGRATION: 052_reseller_data_sources.sql
 -- ------------------------------------------------------------
 -- ============================================================
@@ -6665,19 +6653,6 @@ ALTER TABLE whatsapp_config ADD COLUMN IF NOT EXISTS app_secret TEXT;
 
 COMMENT ON COLUMN whatsapp_config.app_secret IS
   'Encrypted Meta App Secret (AES-256-GCM) configured via Settings UI for HMAC webhook signature verification.';
-
-
--- ------------------------------------------------------------
--- MIGRATION: 055_whatsapp_config_wa_akg_provider.sql
--- ------------------------------------------------------------
--- ============================================================
--- 055_whatsapp_config_wa_akg_provider.sql
--- Allow 'wa-akg' and 'woohub' provider in whatsapp_config
--- ============================================================
-
-ALTER TABLE whatsapp_config DROP CONSTRAINT IF EXISTS whatsapp_config_provider_check;
-ALTER TABLE whatsapp_config ADD CONSTRAINT whatsapp_config_provider_check 
-  CHECK (provider IN ('meta', 'evolution', 'wuzapi', 'wa-akg', 'woohub'));
 
 
 -- ------------------------------------------------------------
@@ -7192,26 +7167,6 @@ COMMENT ON COLUMN resellers.branding IS 'Custom white-label branding, logos, the
 
 
 -- ------------------------------------------------------------
--- MIGRATION: 061_whatsapp_channels_woocalls.sql
--- ------------------------------------------------------------
--- ============================================================
--- 061_whatsapp_channels_woocalls.sql
--- Allow 'woocalls' provider in whatsapp_channels and add voice line flag
--- ============================================================
-
-ALTER TABLE whatsapp_channels DROP CONSTRAINT IF EXISTS whatsapp_channels_provider_check;
-ALTER TABLE whatsapp_channels ADD CONSTRAINT whatsapp_channels_provider_check 
-  CHECK (provider IN ('meta', 'evolution', 'wuzapi', 'wa-akg', 'woohub', 'woocalls'));
-
--- Flag indicating whether this WhatsApp line is allocated as the primary voice line for WooCalls VoIP
-ALTER TABLE whatsapp_channels 
-  ADD COLUMN IF NOT EXISTS is_voice_allocated BOOLEAN DEFAULT FALSE;
-
-CREATE INDEX IF NOT EXISTS idx_whatsapp_channels_voice 
-  ON whatsapp_channels(account_id, is_voice_allocated);
-
-
--- ------------------------------------------------------------
 -- MIGRATION: 062_round_robin_sla.sql
 -- ------------------------------------------------------------
 -- ============================================================
@@ -7370,29 +7325,6 @@ GRANT EXECUTE ON FUNCTION public.record_conversation_agent_response(UUID) TO ser
 
 
 -- ------------------------------------------------------------
--- MIGRATION: 063_woohub_apikey_seed.sql
--- ------------------------------------------------------------
--- ==============================================================================
--- 063_woohub_apikey_seed.sql
--- Garante que o usuário Super Admin no schema isolado woohub possua a apiKey
--- 'wootech-akg-secret-key-123' para autenticação mútua com o container woocrm-app.
--- ==============================================================================
-
-DO $$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM information_schema.tables 
-    WHERE table_schema = 'woohub' AND table_name = 'User'
-  ) THEN
-    UPDATE woohub."User"
-    SET "apiKey" = 'wootech-akg-secret-key-123',
-        "updatedAt" = NOW()
-    WHERE "apiKey" IS NULL AND (email = 'admin@wootech.com.br' OR role = 'SUPERADMIN');
-  END IF;
-END $$;
-
-
--- ------------------------------------------------------------
 -- MIGRATION: 064_email_verification_tokens.sql
 -- ------------------------------------------------------------
 -- ==============================================================================
@@ -7539,330 +7471,797 @@ EXECUTE FUNCTION public.fn_sync_conversation_on_message();
 
 
 -- ------------------------------------------------------------
--- MIGRATION: 067_resolve_whatsapp_jid.sql
+-- MIGRATION: 070_add_messages_metadata.sql
 -- ------------------------------------------------------------
 -- ============================================================
--- 067_resolve_whatsapp_jid.sql
--- Resolves any phone number (including Brazilian 9th digit variations)
--- to its true canonical WhatsApp JID based on registered woohub contacts
--- and historical inbound messages.
+-- 070_add_messages_metadata.sql
+-- Add metadata jsonb column to public.messages for rich payload data
+-- (audio transcription, whatsapp engine metadata, pushName, etc.)
 -- ============================================================
 
-CREATE OR REPLACE FUNCTION public.fn_resolve_whatsapp_jid(p_phone text)
-RETURNS text
-LANGUAGE plpgsql
-SECURITY DEFINER
-AS $$
-DECLARE
-  v_digits text;
-  v_ddd text;
-  v_alternate text;
-  v_canonical text;
-BEGIN
-  IF p_phone IS NULL OR p_phone = '' THEN
-    RETURN NULL;
-  END IF;
+ALTER TABLE public.messages
+  ADD COLUMN IF NOT EXISTS metadata JSONB DEFAULT '{}'::jsonb;
 
-  IF p_phone LIKE '%@%' THEN
-    RETURN p_phone;
-  END IF;
-
-  v_digits := regexp_replace(p_phone, '\D', '', 'g');
-
-  -- Auto-prefix Brazil 55 for national 10 or 11 digits
-  IF (length(v_digits) = 10 OR length(v_digits) = 11) AND NOT (v_digits LIKE '55%') THEN
-    v_digits := '55' || v_digits;
-  END IF;
-
-  -- Brazil 9th digit check (55 + 2 DDD + 8 or 9 digits)
-  IF v_digits LIKE '55%' AND (length(v_digits) = 12 OR length(v_digits) = 13) THEN
-    v_ddd := substring(v_digits FROM 3 FOR 2);
-    
-    IF length(v_digits) = 13 AND substring(v_digits FROM 5 FOR 1) = '9' THEN
-      -- 13 digits (with 9) -> alternate is 12 digits (without 9)
-      v_alternate := '55' || v_ddd || substring(v_digits FROM 6);
-    ELSIF length(v_digits) = 12 THEN
-      -- 12 digits (without 9) -> alternate is 13 digits (with 9)
-      v_alternate := '55' || v_ddd || '9' || substring(v_digits FROM 5);
-    END IF;
-
-    -- 1. Check if alternate or current exists in woohub."Contact" with name or notify
-    SELECT jid INTO v_canonical
-    FROM woohub."Contact"
-    WHERE jid IN (v_digits || '@s.whatsapp.net', v_alternate || '@s.whatsapp.net')
-      AND (notify IS NOT NULL OR name IS NOT NULL OR "remoteJidAlt" IS NOT NULL)
-    LIMIT 1;
-
-    IF v_canonical IS NOT NULL THEN
-      RETURN v_canonical;
-    END IF;
-
-    -- 2. Check if alternate or current has inbound messages fromMe = false
-    SELECT "remoteJid" INTO v_canonical
-    FROM woohub."Message"
-    WHERE "remoteJid" IN (v_digits || '@s.whatsapp.net', v_alternate || '@s.whatsapp.net')
-      AND "fromMe" = false
-    ORDER BY "timestamp" DESC
-    LIMIT 1;
-
-    IF v_canonical IS NOT NULL THEN
-      RETURN v_canonical;
-    END IF;
-  END IF;
-
-  RETURN v_digits || '@s.whatsapp.net';
-END;
-$$;
+-- Create GIN index on metadata for fast queries if filtered
+CREATE INDEX IF NOT EXISTS idx_messages_metadata ON public.messages USING gin (metadata);
 
 
 -- ------------------------------------------------------------
--- MIGRATION: 068_bridge_woohub_to_crm_trigger.sql
+-- MIGRATION: 071_tenant_integrations.sql
 -- ------------------------------------------------------------
 -- ============================================================
--- 068_bridge_woohub_to_crm_trigger.sql
--- Direct database-level bridge trigger between woohub."Message"
--- and public.messages.
+-- 071_tenant_integrations.sql
 --
--- Guarantees 0-latency, 100% reliable synchronization without
--- relying on HTTP webhooks or external queues.
+-- Woodesk / WooChat — Central de Integrações por Tenant
+-- Armazena credenciais encriptadas (AES-256-GCM) e configurações
+-- de serviços de terceiros cadastradas pelo próprio usuário/empresa.
+--
+-- Providers suportados:
+--   - google_places (Google Maps / Places API)
+--   - cnpj_provider (BrasilAPI, ReceitaWS, CNPJ.ws)
+--   - ai_provider (OpenAI, Gemini, Anthropic, Groq, Custom LLM)
+--   - smtp (E-mail Outbound)
+--   - imap (E-mail Inbound)
+--   - calendar (Google Calendar, Cal.com, Calendly)
+--   - webhook (Webhooks Externos)
+--
+-- Idempotente, não-destrutiva e com RLS restrito.
 -- ============================================================
 
-CREATE OR REPLACE FUNCTION public.fn_bridge_woohub_to_crm()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-SECURITY DEFINER
-AS $$
-DECLARE
-  v_conv_id uuid;
-  v_contact_id uuid;
-  v_account_id uuid;
-  v_user_id uuid;
-  v_phone text;
-  v_digits text;
-  v_name text;
-  v_content_type text;
-  v_msg_key text;
-  v_is_group boolean;
-BEGIN
-  -- Ignore status broadcasts and newsletters
-  IF NEW."remoteJid" IS NULL OR NEW."remoteJid" = '' 
-     OR NEW."remoteJid" LIKE '%@newsletter' 
-     OR NEW."remoteJid" LIKE '%@broadcast' THEN
-    RETURN NEW;
-  END IF;
+CREATE TABLE IF NOT EXISTS public.tenant_integrations (
+  id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id            uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  provider_type         text NOT NULL,
+  provider_name         text NOT NULL,
+  credentials_encrypted text NOT NULL,
+  config                jsonb NOT NULL DEFAULT '{}'::jsonb,
+  status                text NOT NULL DEFAULT 'untested' CHECK (status IN ('active', 'untested', 'error', 'disabled')),
+  last_tested_at        timestamptz,
+  last_error            text,
+  consecutive_failures  integer NOT NULL DEFAULT 0,
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  updated_at            timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT uq_tenant_integrations_account_provider UNIQUE (account_id, provider_type)
+);
 
-  v_msg_key := COALESCE(NULLIF(NEW."keyId", ''), NEW.id);
-  IF v_msg_key IS NULL THEN
-    RETURN NEW;
-  END IF;
+CREATE INDEX IF NOT EXISTS idx_tenant_integrations_account_provider
+  ON public.tenant_integrations (account_id, provider_type);
 
-  v_is_group := NEW."remoteJid" LIKE '%@g.us';
+CREATE INDEX IF NOT EXISTS idx_tenant_integrations_status
+  ON public.tenant_integrations (account_id, status);
 
-  -- 1. Try finding conversation directly via matching contact phone
-  IF v_is_group THEN
-    SELECT c.id INTO v_conv_id
-    FROM public.conversations c
-    JOIN public.contacts co ON c.contact_id = co.id
-    WHERE co.phone = NEW."remoteJid"
-    LIMIT 1;
-  ELSE
-    v_digits := regexp_replace(replace(NEW."remoteJid", '@s.whatsapp.net', ''), '\D', '', 'g');
-    SELECT c.id INTO v_conv_id
-    FROM public.conversations c
-    JOIN public.contacts co ON c.contact_id = co.id
-    WHERE (
-      co.phone = '+' || v_digits
-      OR co.phone = v_digits
-      OR (length(v_digits) >= 10 AND co.phone LIKE '%' || right(v_digits, 8))
+DROP TRIGGER IF EXISTS set_updated_at ON public.tenant_integrations;
+CREATE TRIGGER set_updated_at BEFORE UPDATE ON public.tenant_integrations
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+-- Habilitar Row-Level Security
+ALTER TABLE public.tenant_integrations ENABLE ROW LEVEL SECURITY;
+
+-- Política de Leitura: Membros da conta (ou platform members)
+DROP POLICY IF EXISTS tenant_integrations_select ON public.tenant_integrations;
+CREATE POLICY tenant_integrations_select ON public.tenant_integrations FOR SELECT
+  USING (
+    is_account_member(account_id)
+    OR (SELECT is_platform_member('mega_admin'))
+  );
+
+-- Política de Inserção: apenas admin/owner da conta (ou platform members)
+DROP POLICY IF EXISTS tenant_integrations_insert ON public.tenant_integrations;
+CREATE POLICY tenant_integrations_insert ON public.tenant_integrations FOR INSERT
+  WITH CHECK (
+    is_account_member(account_id, 'admin')
+    OR (SELECT is_platform_member('mega_admin'))
+  );
+
+-- Política de Atualização: apenas admin/owner da conta (ou platform members)
+DROP POLICY IF EXISTS tenant_integrations_update ON public.tenant_integrations;
+CREATE POLICY tenant_integrations_update ON public.tenant_integrations FOR UPDATE
+  USING (
+    is_account_member(account_id, 'admin')
+    OR (SELECT is_platform_member('mega_admin'))
+  );
+
+-- Política de Exclusão: apenas admin/owner da conta (ou platform members)
+DROP POLICY IF EXISTS tenant_integrations_delete ON public.tenant_integrations;
+CREATE POLICY tenant_integrations_delete ON public.tenant_integrations FOR DELETE
+  USING (
+    is_account_member(account_id, 'admin')
+    OR (SELECT is_platform_member('mega_admin'))
+  );
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 072_companies_and_prospecting.sql
+-- ------------------------------------------------------------
+-- ============================================================
+-- 072_companies_and_prospecting.sql
+--
+-- Woodesk / WooChat — Módulo de Prospecção Ativa B2B & Empresas
+-- Armazena dados cadastrais de pessoas jurídicas (Receita Federal),
+-- quadro societário (QSA), listas de prospecção e leads capturados
+-- via Google Places / Maps, consultas CNPJ e importações XLSX.
+--
+-- Idempotente, não-destrutiva e com RLS restrito.
+-- ============================================================
+
+-- 1. Tabela de Empresas (Pessoas Jurídicas)
+CREATE TABLE IF NOT EXISTS public.companies (
+  id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id            uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  cnpj                  text,
+  razao_social          text NOT NULL,
+  nome_fantasia         text,
+  cnae_principal        text,
+  cnae_principal_desc   text,
+  cnaes_secundarios     jsonb NOT NULL DEFAULT '[]'::jsonb,
+  natureza_juridica     text,
+  porte                 text,
+  situacao_cadastral    text DEFAULT 'ATIVA',
+  data_abertura         date,
+  capital_social        numeric(15, 2) DEFAULT 0,
+  logradouro            text,
+  numero                text,
+  complemento           text,
+  bairro                text,
+  municipio             text,
+  uf                    text,
+  cep                   text,
+  telefone              text,
+  email                 text,
+  website               text,
+  qsa                   jsonb NOT NULL DEFAULT '[]'::jsonb,
+  website_scraped_data  jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  updated_at            timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT uq_companies_account_cnpj UNIQUE (account_id, cnpj)
+);
+
+CREATE INDEX IF NOT EXISTS idx_companies_account_id ON public.companies (account_id);
+CREATE INDEX IF NOT EXISTS idx_companies_cnpj ON public.companies (account_id, cnpj);
+CREATE INDEX IF NOT EXISTS idx_companies_uf_municipio ON public.companies (account_id, uf, municipio);
+
+DROP TRIGGER IF EXISTS set_companies_updated_at ON public.companies;
+CREATE TRIGGER set_companies_updated_at BEFORE UPDATE ON public.companies
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+ALTER TABLE public.companies ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS companies_select ON public.companies;
+CREATE POLICY companies_select ON public.companies FOR SELECT
+  USING (
+    is_account_member(account_id)
+    OR (SELECT is_platform_member('mega_admin'))
+  );
+
+DROP POLICY IF EXISTS companies_insert ON public.companies;
+CREATE POLICY companies_insert ON public.companies FOR INSERT
+  WITH CHECK (
+    is_account_member(account_id)
+    OR (SELECT is_platform_member('mega_admin'))
+  );
+
+DROP POLICY IF EXISTS companies_update ON public.companies;
+CREATE POLICY companies_update ON public.companies FOR UPDATE
+  USING (
+    is_account_member(account_id)
+    OR (SELECT is_platform_member('mega_admin'))
+  );
+
+DROP POLICY IF EXISTS companies_delete ON public.companies;
+CREATE POLICY companies_delete ON public.companies FOR DELETE
+  USING (
+    is_account_member(account_id, 'admin')
+    OR (SELECT is_platform_member('mega_admin'))
+  );
+
+-- 2. Tabela de Listas de Prospecção
+CREATE TABLE IF NOT EXISTS public.prospecting_lists (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id    uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  name          text NOT NULL,
+  description   text,
+  filters       jsonb NOT NULL DEFAULT '{}'::jsonb,
+  leads_count   integer NOT NULL DEFAULT 0,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_prospecting_lists_account ON public.prospecting_lists (account_id);
+
+DROP TRIGGER IF EXISTS set_prospecting_lists_updated_at ON public.prospecting_lists;
+CREATE TRIGGER set_prospecting_lists_updated_at BEFORE UPDATE ON public.prospecting_lists
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+ALTER TABLE public.prospecting_lists ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS prospecting_lists_select ON public.prospecting_lists;
+CREATE POLICY prospecting_lists_select ON public.prospecting_lists FOR SELECT
+  USING (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
+
+DROP POLICY IF EXISTS prospecting_lists_insert ON public.prospecting_lists;
+CREATE POLICY prospecting_lists_insert ON public.prospecting_lists FOR INSERT
+  WITH CHECK (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
+
+DROP POLICY IF EXISTS prospecting_lists_update ON public.prospecting_lists;
+CREATE POLICY prospecting_lists_update ON public.prospecting_lists FOR UPDATE
+  USING (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
+
+DROP POLICY IF EXISTS prospecting_lists_delete ON public.prospecting_lists;
+CREATE POLICY prospecting_lists_delete ON public.prospecting_lists FOR DELETE
+  USING (is_account_member(account_id, 'admin') OR (SELECT is_platform_member('mega_admin')));
+
+-- 3. Tabela de Leads Prospectados
+CREATE TABLE IF NOT EXISTS public.prospecting_leads (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id        uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  list_id           uuid REFERENCES public.prospecting_lists(id) ON DELETE SET NULL,
+  company_id        uuid REFERENCES public.companies(id) ON DELETE SET NULL,
+  name              text NOT NULL,
+  trade_name        text,
+  legal_name        text,
+  cnpj              text,
+  phone             text,
+  phone_normalized  text,
+  email             text,
+  website           text,
+  city              text,
+  state             text,
+  address           text,
+  rating            numeric(3, 2),
+  source            text NOT NULL DEFAULT 'google_places' CHECK (source IN ('google_places', 'google_search', 'cnpj_lookup', 'csv_import', 'xlsx_import', 'manual')),
+  source_metadata   jsonb NOT NULL DEFAULT '{}'::jsonb,
+  status            text NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'enriched', 'qualified', 'disqualified', 'converted_to_crm', 'archived')),
+  score             integer DEFAULT NULL,
+  score_tier        text DEFAULT NULL CHECK (score_tier IN ('A', 'B', 'C', NULL)),
+  score_reason      text DEFAULT NULL,
+  tags              text[] NOT NULL DEFAULT '{}'::text[],
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_prospecting_leads_account_status
+  ON public.prospecting_leads (account_id, status);
+
+CREATE INDEX IF NOT EXISTS idx_prospecting_leads_phone
+  ON public.prospecting_leads (account_id, phone_normalized);
+
+CREATE INDEX IF NOT EXISTS idx_prospecting_leads_cnpj
+  ON public.prospecting_leads (account_id, cnpj);
+
+DROP TRIGGER IF EXISTS set_prospecting_leads_updated_at ON public.prospecting_leads;
+CREATE TRIGGER set_prospecting_leads_updated_at BEFORE UPDATE ON public.prospecting_leads
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+ALTER TABLE public.prospecting_leads ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS prospecting_leads_select ON public.prospecting_leads;
+CREATE POLICY prospecting_leads_select ON public.prospecting_leads FOR SELECT
+  USING (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
+
+DROP POLICY IF EXISTS prospecting_leads_insert ON public.prospecting_leads;
+CREATE POLICY prospecting_leads_insert ON public.prospecting_leads FOR INSERT
+  WITH CHECK (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
+
+DROP POLICY IF EXISTS prospecting_leads_update ON public.prospecting_leads;
+CREATE POLICY prospecting_leads_update ON public.prospecting_leads FOR UPDATE
+  USING (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
+
+DROP POLICY IF EXISTS prospecting_leads_delete ON public.prospecting_leads;
+CREATE POLICY prospecting_leads_delete ON public.prospecting_leads FOR DELETE
+  USING (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 073_icp_definitions_and_scoring.sql
+-- ------------------------------------------------------------
+-- ============================================================
+-- 073_icp_definitions_and_scoring.sql
+--
+-- Woodesk / WooChat — Mecanismo de ICP e Lead Scoring com IA (0-100)
+-- Permite cadastrar múltiplos perfis de cliente ideal por tenant,
+-- ponderar regras determinísticas fiscais com avaliação semântica de IA,
+-- e registrar histórico imutável de qualificações de leads.
+--
+-- Idempotente, não-destrutiva e com RLS restrito.
+-- ============================================================
+
+-- 1. Tabela de Definições de ICP (Perfis de Cliente Ideal)
+CREATE TABLE IF NOT EXISTS public.icp_definitions (
+  id                      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id              uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  name                    text NOT NULL,
+  description             text,
+  is_active               boolean NOT NULL DEFAULT true,
+  target_cnaes            text[] NOT NULL DEFAULT '{}'::text[],
+  excluded_cnaes          text[] NOT NULL DEFAULT '{}'::text[],
+  target_states           text[] NOT NULL DEFAULT '{}'::text[],
+  target_cities           text[] NOT NULL DEFAULT '{}'::text[],
+  target_company_sizes    text[] NOT NULL DEFAULT '{ME,EPP,DEMAIS}'::text[],
+  min_capital_social      numeric(15, 2) NOT NULL DEFAULT 0,
+  max_capital_social      numeric(15, 2) DEFAULT NULL,
+  min_company_age_years   integer NOT NULL DEFAULT 0,
+  decision_maker_roles    text[] NOT NULL DEFAULT '{administrador,diretor,presidente,socio}'::text[],
+  positive_keywords       text[] NOT NULL DEFAULT '{}'::text[],
+  negative_keywords       text[] NOT NULL DEFAULT '{}'::text[],
+  weights                 jsonb NOT NULL DEFAULT '{"cnae": 30, "size_and_capital": 25, "location": 15, "ai_semantic": 30}'::jsonb,
+  ai_evaluation_prompt    text,
+  created_at              timestamptz NOT NULL DEFAULT now(),
+  updated_at              timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_icp_definitions_account ON public.icp_definitions (account_id, is_active);
+
+DROP TRIGGER IF EXISTS set_icp_definitions_updated_at ON public.icp_definitions;
+CREATE TRIGGER set_icp_definitions_updated_at BEFORE UPDATE ON public.icp_definitions
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+ALTER TABLE public.icp_definitions ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS icp_definitions_select ON public.icp_definitions;
+CREATE POLICY icp_definitions_select ON public.icp_definitions FOR SELECT
+  USING (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
+
+DROP POLICY IF EXISTS icp_definitions_insert ON public.icp_definitions;
+CREATE POLICY icp_definitions_insert ON public.icp_definitions FOR INSERT
+  WITH CHECK (is_account_member(account_id, 'admin') OR (SELECT is_platform_member('mega_admin')));
+
+DROP POLICY IF EXISTS icp_definitions_update ON public.icp_definitions;
+CREATE POLICY icp_definitions_update ON public.icp_definitions FOR UPDATE
+  USING (is_account_member(account_id, 'admin') OR (SELECT is_platform_member('mega_admin')));
+
+DROP POLICY IF EXISTS icp_definitions_delete ON public.icp_definitions;
+CREATE POLICY icp_definitions_delete ON public.icp_definitions FOR DELETE
+  USING (is_account_member(account_id, 'admin') OR (SELECT is_platform_member('mega_admin')));
+
+-- 2. Tabela de Qualificações de Leads (Histórico de Scoring e Veredito)
+CREATE TABLE IF NOT EXISTS public.lead_qualifications (
+  id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id                uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  lead_id                   uuid NOT NULL REFERENCES public.prospecting_leads(id) ON DELETE CASCADE,
+  icp_id                    uuid REFERENCES public.icp_definitions(id) ON DELETE SET NULL,
+  score                     integer NOT NULL CHECK (score >= 0 AND score <= 100),
+  tier                      text NOT NULL CHECK (tier IN ('A', 'B', 'C')),
+  status                    text NOT NULL CHECK (status IN ('qualified', 'in_review', 'disqualified')),
+  deterministic_breakdown   jsonb NOT NULL DEFAULT '{}'::jsonb,
+  semantic_ai_score         integer DEFAULT 0,
+  ai_summary                text,
+  ai_verified_facts         text[] NOT NULL DEFAULT '{}'::text[],
+  ai_inferences             text[] NOT NULL DEFAULT '{}'::text[],
+  evaluated_by              text NOT NULL DEFAULT 'ai_judge',
+  created_at                timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_lead_qualifications_lead ON public.lead_qualifications (account_id, lead_id);
+CREATE INDEX IF NOT EXISTS idx_lead_qualifications_score ON public.lead_qualifications (account_id, score DESC);
+
+ALTER TABLE public.lead_qualifications ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS lead_qualifications_select ON public.lead_qualifications;
+CREATE POLICY lead_qualifications_select ON public.lead_qualifications FOR SELECT
+  USING (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
+
+DROP POLICY IF EXISTS lead_qualifications_insert ON public.lead_qualifications;
+CREATE POLICY lead_qualifications_insert ON public.lead_qualifications FOR INSERT
+  WITH CHECK (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
+
+DROP POLICY IF EXISTS lead_qualifications_delete ON public.lead_qualifications;
+CREATE POLICY lead_qualifications_delete ON public.lead_qualifications FOR DELETE
+  USING (is_account_member(account_id, 'admin') OR (SELECT is_platform_member('mega_admin')));
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 074_cadences_and_sequences.sql
+-- ------------------------------------------------------------
+-- ============================================================
+-- 074_cadences_and_sequences.sql
+--
+-- Woodesk / WooChat — Motor de Cadências Multicanal
+-- Suporta fluxos de prospecção e nutrição multicanal:
+-- WhatsApp, E-mail, Tarefa Manual, Ligação Telefônica e LinkedIn.
+-- Inclui controle de atrasos (dias/horas), stop-on-reply,
+-- limites diários de envio, horários comerciais e personalização por IA.
+--
+-- Idempotente, não-destrutiva e com RLS restrito.
+-- ============================================================
+
+-- 1. Tabela Principal de Cadências
+CREATE TABLE IF NOT EXISTS public.cadences (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id          uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  name                text NOT NULL,
+  description         text,
+  is_active           boolean NOT NULL DEFAULT true,
+  settings            jsonb NOT NULL DEFAULT '{
+    "daily_limit": 50,
+    "stop_on_reply": true,
+    "business_hours_start": "08:00",
+    "business_hours_end": "18:00",
+    "send_weekends": false
+  }'::jsonb,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_cadences_account ON public.cadences(account_id, is_active);
+
+DROP TRIGGER IF EXISTS set_cadences_updated_at ON public.cadences;
+CREATE TRIGGER set_cadences_updated_at BEFORE UPDATE ON public.cadences
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+ALTER TABLE public.cadences ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS cadences_select ON public.cadences;
+CREATE POLICY cadences_select ON public.cadences FOR SELECT
+  USING (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
+
+DROP POLICY IF EXISTS cadences_insert ON public.cadences;
+CREATE POLICY cadences_insert ON public.cadences FOR INSERT
+  WITH CHECK (is_account_member(account_id, 'admin') OR (SELECT is_platform_member('mega_admin')));
+
+DROP POLICY IF EXISTS cadences_update ON public.cadences;
+CREATE POLICY cadences_update ON public.cadences FOR UPDATE
+  USING (is_account_member(account_id, 'admin') OR (SELECT is_platform_member('mega_admin')));
+
+DROP POLICY IF EXISTS cadences_delete ON public.cadences;
+CREATE POLICY cadences_delete ON public.cadences FOR DELETE
+  USING (is_account_member(account_id, 'admin') OR (SELECT is_platform_member('mega_admin')));
+
+-- 2. Passos / Etapas da Cadência
+CREATE TABLE IF NOT EXISTS public.cadence_steps (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  cadence_id          uuid NOT NULL REFERENCES public.cadences(id) ON DELETE CASCADE,
+  step_order          integer NOT NULL,
+  channel             text NOT NULL CHECK (channel IN ('whatsapp', 'email', 'task', 'call', 'linkedin')),
+  step_type           text NOT NULL DEFAULT 'automated_message' CHECK (step_type IN ('automated_message', 'manual_task')),
+  delay_days          integer NOT NULL DEFAULT 0 CHECK (delay_days >= 0),
+  delay_hours         integer NOT NULL DEFAULT 0 CHECK (delay_hours >= 0),
+  template_subject    text,
+  template_body       text NOT NULL,
+  ai_personalize      boolean NOT NULL DEFAULT false,
+  ai_prompt           text,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT uq_cadence_step_order UNIQUE (cadence_id, step_order)
+);
+
+CREATE INDEX IF NOT EXISTS idx_cadence_steps_cadence ON public.cadence_steps(cadence_id, step_order);
+
+ALTER TABLE public.cadence_steps ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS cadence_steps_select ON public.cadence_steps;
+CREATE POLICY cadence_steps_select ON public.cadence_steps FOR SELECT
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.cadences c
+      WHERE c.id = cadence_steps.cadence_id
+        AND (is_account_member(c.account_id) OR (SELECT is_platform_member('mega_admin')))
     )
-    ORDER BY c.updated_at DESC
-    LIMIT 1;
-  END IF;
+  );
 
-  -- 2. If conversation doesn't exist, resolve account and create contact & conv
-  IF v_conv_id IS NULL THEN
-    -- Resolve account_id from active channel or default
-    SELECT account_id, user_id INTO v_account_id, v_user_id
-    FROM public.whatsapp_channels
-    WHERE connection_state = 'connected'
-    ORDER BY updated_at DESC
-    LIMIT 1;
+DROP POLICY IF EXISTS cadence_steps_all ON public.cadence_steps;
+CREATE POLICY cadence_steps_all ON public.cadence_steps FOR ALL
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.cadences c
+      WHERE c.id = cadence_steps.cadence_id
+        AND (is_account_member(c.account_id, 'admin') OR (SELECT is_platform_member('mega_admin')))
+    )
+  );
 
-    IF v_account_id IS NULL THEN
-      SELECT id INTO v_account_id FROM public.accounts LIMIT 1;
-      v_user_id := '629b94f7-5e2b-470f-b995-ad5f293af073';
-    END IF;
+-- 3. Matrículas de Leads / Contatos nas Cadências
+CREATE TABLE IF NOT EXISTS public.cadence_enrollments (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  cadence_id          uuid NOT NULL REFERENCES public.cadences(id) ON DELETE CASCADE,
+  account_id          uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  lead_id             uuid REFERENCES public.prospecting_leads(id) ON DELETE SET NULL,
+  contact_id          uuid REFERENCES public.contacts(id) ON DELETE SET NULL,
+  status              text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'completed', 'replied', 'bounced', 'unsubscribed')),
+  current_step_order  integer NOT NULL DEFAULT 1,
+  next_step_at        timestamptz NOT NULL DEFAULT now(),
+  last_contacted_at   timestamptz,
+  enrolled_at         timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now()
+);
 
-    IF v_is_group THEN
-      v_phone := NEW."remoteJid";
-      SELECT subject INTO v_name FROM woohub."Group" WHERE jid = NEW."remoteJid" LIMIT 1;
-      v_name := COALESCE(v_name, 'Grupo WhatsApp');
+CREATE INDEX IF NOT EXISTS idx_cadence_enrollments_next ON public.cadence_enrollments(account_id, status, next_step_at);
+CREATE INDEX IF NOT EXISTS idx_cadence_enrollments_lead ON public.cadence_enrollments(lead_id);
+CREATE INDEX IF NOT EXISTS idx_cadence_enrollments_contact ON public.cadence_enrollments(contact_id);
 
-      INSERT INTO public.contacts (id, user_id, account_id, phone, name, company, created_at, updated_at)
-      VALUES (gen_random_uuid(), v_user_id, v_account_id, v_phone, v_name, 'Grupo WhatsApp', NOW(), NOW())
-      RETURNING id INTO v_contact_id;
-    ELSE
-      v_phone := '+' || v_digits;
-      v_name := COALESCE(NULLIF(NEW."pushName", ''), v_phone);
+DROP TRIGGER IF EXISTS set_cadence_enrollments_updated_at ON public.cadence_enrollments;
+CREATE TRIGGER set_cadence_enrollments_updated_at BEFORE UPDATE ON public.cadence_enrollments
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
-      INSERT INTO public.contacts (id, user_id, account_id, phone, name, created_at, updated_at)
-      VALUES (gen_random_uuid(), v_user_id, v_account_id, v_phone, v_name, NOW(), NOW())
-      RETURNING id INTO v_contact_id;
-    END IF;
+ALTER TABLE public.cadence_enrollments ENABLE ROW LEVEL SECURITY;
 
-    INSERT INTO public.conversations (
-      id, user_id, account_id, contact_id, status, last_message_text, last_message_at,
-      unread_count, ai_autoreply_disabled, ai_reply_count, created_at, updated_at
-    ) VALUES (
-      gen_random_uuid(), v_user_id, v_account_id, v_contact_id, 'open', '', NOW(),
-      0, v_is_group, 0, NOW(), NOW()
-    ) RETURNING id INTO v_conv_id;
-  END IF;
+DROP POLICY IF EXISTS cadence_enrollments_select ON public.cadence_enrollments;
+CREATE POLICY cadence_enrollments_select ON public.cadence_enrollments FOR SELECT
+  USING (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
 
-  -- 3. Resolve content type
-  v_content_type := LOWER(NEW.type::text);
-  IF v_content_type NOT IN ('image', 'audio', 'video', 'document', 'sticker') THEN
-    v_content_type := 'text';
-  END IF;
+DROP POLICY IF EXISTS cadence_enrollments_all ON public.cadence_enrollments;
+CREATE POLICY cadence_enrollments_all ON public.cadence_enrollments FOR ALL
+  USING (is_account_member(account_id, 'admin') OR (SELECT is_platform_member('mega_admin')));
 
-  -- 4. Insert message idempotently
-  INSERT INTO public.messages (
-    id,
-    conversation_id,
-    sender_type,
-    content_type,
-    content_text,
-    media_url,
-    message_id,
-    status,
-    created_at,
-    ai_generated
-  ) VALUES (
-    gen_random_uuid(),
-    v_conv_id,
-    CASE WHEN NEW."fromMe" THEN 'agent' ELSE 'customer' END,
-    v_content_type,
-    COALESCE(NEW.content, ''),
-    NEW."mediaUrl",
-    v_msg_key,
-    'delivered',
-    COALESCE(NEW."timestamp", NOW()),
-    false
-  ) ON CONFLICT (conversation_id, message_id) DO NOTHING;
+-- 4. Histórico de Execuções e Auditoria de Disparos
+CREATE TABLE IF NOT EXISTS public.cadence_logs (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id          uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  enrollment_id       uuid NOT NULL REFERENCES public.cadence_enrollments(id) ON DELETE CASCADE,
+  cadence_id          uuid NOT NULL REFERENCES public.cadences(id) ON DELETE CASCADE,
+  step_id             uuid REFERENCES public.cadence_steps(id) ON DELETE SET NULL,
+  channel             text NOT NULL,
+  status              text NOT NULL CHECK (status IN ('pending', 'sent', 'delivered', 'failed', 'replied', 'skipped')),
+  message_rendered    text,
+  error_message       text,
+  sent_at             timestamptz NOT NULL DEFAULT now()
+);
 
-  RETURN NEW;
-END;
-$$;
+CREATE INDEX IF NOT EXISTS idx_cadence_logs_enrollment ON public.cadence_logs(enrollment_id, sent_at);
+CREATE INDEX IF NOT EXISTS idx_cadence_logs_account ON public.cadence_logs(account_id, sent_at);
 
-DROP TRIGGER IF EXISTS trg_bridge_woohub_to_crm ON woohub."Message";
-CREATE TRIGGER trg_bridge_woohub_to_crm
-AFTER INSERT ON woohub."Message"
-FOR EACH ROW
-EXECUTE FUNCTION public.fn_bridge_woohub_to_crm();
+ALTER TABLE public.cadence_logs ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS cadence_logs_select ON public.cadence_logs;
+CREATE POLICY cadence_logs_select ON public.cadence_logs FOR SELECT
+  USING (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
+
+DROP POLICY IF EXISTS cadence_logs_insert ON public.cadence_logs;
+CREATE POLICY cadence_logs_insert ON public.cadence_logs FOR INSERT
+  WITH CHECK (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
 
 
 -- ------------------------------------------------------------
--- MIGRATION: 069_whatsmeow_provider.sql
+-- MIGRATION: 075_email_accounts_and_outbound.sql
 -- ------------------------------------------------------------
 -- ============================================================
--- 069_whatsmeow_provider.sql
--- Enables 'whatsmeow' provider in whatsapp_channels and whatsapp_config
+-- 075_email_accounts_and_outbound.sql
+--
+-- Woodesk / WooChat — E-mail Comercial Outbound & Suppression (LGPD)
+-- Registro completo de e-mails enviados e recebidos (threading RFC-5322),
+-- além de lista de supressão (opt-out / descadastro / hard-bounce) por tenant.
+--
+-- Idempotente, não-destrutiva e com RLS restrito.
 -- ============================================================
 
--- 1. whatsapp_channels provider check
-ALTER TABLE public.whatsapp_channels
-  DROP CONSTRAINT IF EXISTS whatsapp_channels_provider_check;
+-- 1. Tabela de Mensagens de E-mail Comerciais (Outbound / Inbound)
+CREATE TABLE IF NOT EXISTS public.email_messages (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id          uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  lead_id             uuid REFERENCES public.prospecting_leads(id) ON DELETE SET NULL,
+  contact_id          uuid REFERENCES public.contacts(id) ON DELETE SET NULL,
+  cadence_id          uuid REFERENCES public.cadences(id) ON DELETE SET NULL,
+  enrollment_id       uuid REFERENCES public.cadence_enrollments(id) ON DELETE SET NULL,
+  rfc_message_id      text,
+  in_reply_to         text,
+  direction           text NOT NULL CHECK (direction IN ('outbound', 'inbound')),
+  from_email          text NOT NULL,
+  to_email            text NOT NULL,
+  subject             text NOT NULL,
+  body_text           text,
+  body_html           text,
+  status              text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'sent', 'delivered', 'bounced', 'replied', 'failed')),
+  error_message       text,
+  opened_at           timestamptz,
+  replied_at          timestamptz,
+  sent_at             timestamptz NOT NULL DEFAULT now(),
+  created_at          timestamptz NOT NULL DEFAULT now()
+);
 
-ALTER TABLE public.whatsapp_channels
-  ADD CONSTRAINT whatsapp_channels_provider_check
-  CHECK (provider IN ('meta', 'evolution', 'wuzapi', 'wa-akg', 'woohub', 'woocalls', 'whatsmeow'));
+CREATE INDEX IF NOT EXISTS idx_email_messages_account ON public.email_messages(account_id, sent_at DESC);
+CREATE INDEX IF NOT EXISTS idx_email_messages_to ON public.email_messages(account_id, to_email);
+CREATE INDEX IF NOT EXISTS idx_email_messages_rfc ON public.email_messages(rfc_message_id);
 
--- 2. whatsapp_config provider check
-ALTER TABLE public.whatsapp_config
-  DROP CONSTRAINT IF EXISTS whatsapp_config_provider_check;
+ALTER TABLE public.email_messages ENABLE ROW LEVEL SECURITY;
 
-ALTER TABLE public.whatsapp_config
-  ADD CONSTRAINT whatsapp_config_provider_check
-  CHECK (provider IN ('meta', 'evolution', 'wuzapi', 'wa-akg', 'woohub', 'woocalls', 'whatsmeow'));
+DROP POLICY IF EXISTS email_messages_select ON public.email_messages;
+CREATE POLICY email_messages_select ON public.email_messages FOR SELECT
+  USING (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
 
--- 3. Ensure unique index on public.contacts for account_id and phone
-CREATE INDEX IF NOT EXISTS idx_contacts_account_phone ON public.contacts (account_id, phone);
+DROP POLICY IF EXISTS email_messages_insert ON public.email_messages;
+CREATE POLICY email_messages_insert ON public.email_messages FOR INSERT
+  WITH CHECK (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
 
--- 4. Update fn_resolve_whatsapp_jid to also check public.contacts and public.messages
-CREATE OR REPLACE FUNCTION public.fn_resolve_whatsapp_jid(p_phone text)
-RETURNS text
-LANGUAGE plpgsql
-SECURITY DEFINER
-AS $$
-DECLARE
-  v_digits text;
-  v_ddd text;
-  v_alternate text;
-  v_canonical text;
+DROP POLICY IF EXISTS email_messages_update ON public.email_messages;
+CREATE POLICY email_messages_update ON public.email_messages FOR UPDATE
+  USING (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
+
+-- 2. Lista de Supressão (Opt-out LGPD / Descadastramento / Hard Bounce)
+CREATE TABLE IF NOT EXISTS public.email_suppression_list (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id          uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  email               text NOT NULL,
+  reason              text NOT NULL DEFAULT 'opt_out' CHECK (reason IN ('opt_out', 'hard_bounce', 'spam_complaint', 'manual')),
+  notes               text,
+  created_at          timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_email_suppression_account_email
+  ON public.email_suppression_list(account_id, lower(email));
+
+ALTER TABLE public.email_suppression_list ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS email_suppression_select ON public.email_suppression_list;
+CREATE POLICY email_suppression_select ON public.email_suppression_list FOR SELECT
+  USING (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
+
+DROP POLICY IF EXISTS email_suppression_all ON public.email_suppression_list;
+CREATE POLICY email_suppression_all ON public.email_suppression_list FOR ALL
+  USING (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 076_sdr_agent_and_calendar.sql
+-- ------------------------------------------------------------
+-- ============================================================
+-- 076_sdr_agent_and_calendar.sql
+--
+-- Woodesk / WooChat — Agente SDR B2B (BANT) & Agendamento de Reuniões
+-- Suporta configuração de Playbook SDR, qualificação contínua de BANT
+-- em conversas WhatsApp/E-mail, handoff inteligente para closer humano
+-- e registro nativo + integrado (Google Calendar / Cal.com) de reuniões.
+--
+-- Idempotente, não-destrutiva e com RLS restrito.
+-- ============================================================
+
+-- 1. Configuração do Agente SDR por Tenant
+CREATE TABLE IF NOT EXISTS public.sdr_configurations (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id          uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  is_active           boolean NOT NULL DEFAULT false,
+  agent_name          text NOT NULL DEFAULT 'Agente SDR Wootech',
+  company_pitch       text,
+  bant_questions      jsonb NOT NULL DEFAULT '{"budget": true, "authority": true, "need": true, "timeline": true}'::jsonb,
+  objection_playbook  jsonb NOT NULL DEFAULT '[]'::jsonb,
+  handoff_rules       jsonb NOT NULL DEFAULT '{"min_bant_score": 70, "auto_offer_meeting": true, "booking_url": ""}'::jsonb,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT uq_sdr_config_account UNIQUE (account_id)
+);
+
+DROP TRIGGER IF EXISTS set_sdr_configurations_updated_at ON public.sdr_configurations;
+CREATE TRIGGER set_sdr_configurations_updated_at BEFORE UPDATE ON public.sdr_configurations
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+ALTER TABLE public.sdr_configurations ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS sdr_config_select ON public.sdr_configurations;
+CREATE POLICY sdr_config_select ON public.sdr_configurations FOR SELECT
+  USING (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
+
+DROP POLICY IF EXISTS sdr_config_all ON public.sdr_configurations;
+CREATE POLICY sdr_config_all ON public.sdr_configurations FOR ALL
+  USING (is_account_member(account_id, 'admin') OR (SELECT is_platform_member('mega_admin')));
+
+-- 2. Estado de Qualificação BANT em Conversas SDR
+CREATE TABLE IF NOT EXISTS public.sdr_qualifications (
+  id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id            uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  conversation_id       uuid REFERENCES public.conversations(id) ON DELETE CASCADE,
+  contact_id            uuid REFERENCES public.contacts(id) ON DELETE SET NULL,
+  lead_id               uuid REFERENCES public.prospecting_leads(id) ON DELETE SET NULL,
+  budget_status         text NOT NULL DEFAULT 'unknown',
+  authority_status      text NOT NULL DEFAULT 'unknown',
+  need_summary          text,
+  timeline_status       text NOT NULL DEFAULT 'unknown',
+  bant_score            integer NOT NULL DEFAULT 0 CHECK (bant_score >= 0 AND bant_score <= 100),
+  stage                 text NOT NULL DEFAULT 'discovery' CHECK (stage IN ('discovery', 'qualifying', 'objection_handling', 'scheduling', 'handed_off', 'disqualified')),
+  handoff_reason        text,
+  updated_at            timestamptz NOT NULL DEFAULT now(),
+  created_at            timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_sdr_qual_account ON public.sdr_qualifications(account_id, stage);
+CREATE INDEX IF NOT EXISTS idx_sdr_qual_conv ON public.sdr_qualifications(conversation_id);
+
+DROP TRIGGER IF EXISTS set_sdr_qualifications_updated_at ON public.sdr_qualifications;
+CREATE TRIGGER set_sdr_qualifications_updated_at BEFORE UPDATE ON public.sdr_qualifications
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+ALTER TABLE public.sdr_qualifications ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS sdr_qual_select ON public.sdr_qualifications;
+CREATE POLICY sdr_qual_select ON public.sdr_qualifications FOR SELECT
+  USING (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
+
+DROP POLICY IF EXISTS sdr_qual_all ON public.sdr_qualifications;
+CREATE POLICY sdr_qual_all ON public.sdr_qualifications FOR ALL
+  USING (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
+
+-- 3. Agendamento de Reuniões Comerciais (Calendário Integrado)
+CREATE TABLE IF NOT EXISTS public.meetings (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id          uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  contact_id          uuid REFERENCES public.contacts(id) ON DELETE SET NULL,
+  lead_id             uuid REFERENCES public.prospecting_leads(id) ON DELETE SET NULL,
+  deal_id             uuid REFERENCES public.deals(id) ON DELETE SET NULL,
+  assigned_user_id    uuid,
+  title               text NOT NULL,
+  scheduled_start     timestamptz NOT NULL,
+  scheduled_end       timestamptz NOT NULL,
+  meeting_url         text,
+  provider            text NOT NULL DEFAULT 'internal' CHECK (provider IN ('internal', 'google_calendar', 'cal_com', 'calendly')),
+  external_event_id   text,
+  status              text NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'completed', 'cancelled', 'no_show')),
+  notes               text,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_meetings_account ON public.meetings(account_id, scheduled_start);
+
+DROP TRIGGER IF EXISTS set_meetings_updated_at ON public.meetings;
+CREATE TRIGGER set_meetings_updated_at BEFORE UPDATE ON public.meetings
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+ALTER TABLE public.meetings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS meetings_select ON public.meetings;
+CREATE POLICY meetings_select ON public.meetings FOR SELECT
+  USING (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
+
+DROP POLICY IF EXISTS meetings_all ON public.meetings;
+CREATE POLICY meetings_all ON public.meetings FOR ALL
+  USING (is_account_member(account_id) OR (SELECT is_platform_member('mega_admin')));
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 077_plan_prospecting_limits.sql
+-- ------------------------------------------------------------
+-- ============================================================
+-- 077_plan_prospecting_limits.sql
+--
+-- Woodesk / WooChat — Limites e Quotas SaaS por Tenant (Prospecção & Outbound)
+-- Adiciona colunas não-destrutivas em `plan_limits` para governar
+-- cotas mensais de prospecção B2B, cadências ativas, e-mails e Agente SDR.
+-- ============================================================
+
+DO $$
 BEGIN
-  IF p_phone IS NULL OR p_phone = '' THEN
-    RETURN NULL;
+  IF EXISTS (
+    SELECT 1 FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_name = 'plan_limits'
+  ) THEN
+    ALTER TABLE public.plan_limits
+      ADD COLUMN IF NOT EXISTS max_prospecting_leads_month integer NOT NULL DEFAULT 1000,
+      ADD COLUMN IF NOT EXISTS max_cadences integer NOT NULL DEFAULT 10,
+      ADD COLUMN IF NOT EXISTS max_daily_outbound_emails integer NOT NULL DEFAULT 150,
+      ADD COLUMN IF NOT EXISTS allow_ai_sdr boolean NOT NULL DEFAULT true;
   END IF;
+END $$;
 
-  IF p_phone LIKE '%@%' THEN
-    RETURN p_phone;
-  END IF;
 
-  v_digits := regexp_replace(p_phone, '\D', '', 'g');
+-- ------------------------------------------------------------
+-- MIGRATION: 078_reseller_subscription_fields.sql
+-- ------------------------------------------------------------
+-- ============================================================
+-- 078_reseller_subscription_fields.sql
+--
+-- Plano e vigência comercial da própria revenda parceira.
+-- A migração é aditiva e segura para reexecução.
+-- ============================================================
 
-  -- Auto-prefix Brazil 55 for national 10 or 11 digits
-  IF (length(v_digits) = 10 OR length(v_digits) = 11) AND NOT (v_digits LIKE '55%') THEN
-    v_digits := '55' || v_digits;
-  END IF;
+ALTER TABLE public.resellers
+  ADD COLUMN IF NOT EXISTS plan_id UUID REFERENCES public.plans(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS subscription_status TEXT NOT NULL DEFAULT 'active'
+    CHECK (subscription_status IN ('active', 'trial', 'past_due', 'suspended', 'canceled')),
+  ADD COLUMN IF NOT EXISTS subscription_ends_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS notes TEXT;
 
-  -- Brazil 9th digit check (55 + 2 DDD + 8 or 9 digits)
-  IF v_digits LIKE '55%' AND (length(v_digits) = 12 OR length(v_digits) = 13) THEN
-    v_ddd := substring(v_digits FROM 3 FOR 2);
-    
-    IF length(v_digits) = 13 AND substring(v_digits FROM 5 FOR 1) = '9' THEN
-      -- 13 digits (with 9) -> alternate is 12 digits (without 9)
-      v_alternate := '55' || v_ddd || substring(v_digits FROM 6);
-    ELSIF length(v_digits) = 12 THEN
-      -- 12 digits (without 9) -> alternate is 13 digits (with 9)
-      v_alternate := '55' || v_ddd || '9' || substring(v_digits FROM 5);
-    END IF;
+CREATE INDEX IF NOT EXISTS idx_resellers_plan_id ON public.resellers(plan_id);
+CREATE INDEX IF NOT EXISTS idx_resellers_subscription_ends_at ON public.resellers(subscription_ends_at);
 
-    -- 1. Check if alternate or current exists in public.contacts with an avatar or name
-    SELECT phone INTO v_canonical
-    FROM public.contacts
-    WHERE phone IN ('+' || v_digits, v_digits, '+' || v_alternate, v_alternate)
-      AND name IS NOT NULL AND name != phone
-    ORDER BY updated_at DESC
-    LIMIT 1;
 
-    IF v_canonical IS NOT NULL THEN
-      RETURN regexp_replace(v_canonical, '\D', '', 'g') || '@s.whatsapp.net';
-    END IF;
+-- ------------------------------------------------------------
+-- MIGRATION: 079_waha_provider.sql
+-- ------------------------------------------------------------
+-- Enable WAHA as the QR-based WhatsApp provider.
+ALTER TABLE whatsapp_config DROP CONSTRAINT IF EXISTS whatsapp_config_provider_check;
+ALTER TABLE whatsapp_config ADD CONSTRAINT whatsapp_config_provider_check CHECK (provider IN ('meta', 'waha'));
 
-    -- 2. Check if alternate or current has inbound messages
-    SELECT m.content_text INTO v_canonical
-    FROM public.messages m
-    JOIN public.conversations c ON c.id = m.conversation_id
-    JOIN public.contacts ct ON ct.id = c.contact_id
-    WHERE ct.phone IN ('+' || v_digits, v_digits, '+' || v_alternate, v_alternate)
-      AND m.sender_type = 'customer'
-    ORDER BY m.created_at DESC
-    LIMIT 1;
+ALTER TABLE whatsapp_channels DROP CONSTRAINT IF EXISTS whatsapp_channels_provider_check;
+ALTER TABLE whatsapp_channels ADD CONSTRAINT whatsapp_channels_provider_check CHECK (provider IN ('meta', 'waha'));
 
-    IF v_canonical IS NOT NULL THEN
-      -- Inbound was matched on contact
-      SELECT phone INTO v_canonical
-      FROM public.contacts
-      WHERE phone IN ('+' || v_digits, v_digits, '+' || v_alternate, v_alternate)
-      ORDER BY updated_at DESC
-      LIMIT 1;
-      RETURN regexp_replace(v_canonical, '\D', '', 'g') || '@s.whatsapp.net';
-    END IF;
-  END IF;
-
-  RETURN v_digits || '@s.whatsapp.net';
-END;
-$$;
+CREATE INDEX IF NOT EXISTS idx_whatsapp_channels_waha_session
+  ON whatsapp_channels(provider, phone_number_id)
+  WHERE provider = 'waha';
 
 
 -- ------------------------------------------------------------

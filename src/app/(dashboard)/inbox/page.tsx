@@ -226,15 +226,9 @@ function InboxPageInner() {
 
       setWhatsappConnected(isConnected);
 
-      // Meta 24-hour service window ONLY applies if actively using official Meta WhatsApp Cloud API (WABA).
-      // Unofficial APIs (WA-AKG, WooHub, Baileys, etc.) have no 24-hour window restriction!
+      // Meta 24-hour service window applies to the active provider.
       const activeProvider = channelRes.data?.provider || configRes.data?.provider;
-      const isOfficial =
-        activeProvider === "meta" &&
-        channelRes.data?.provider !== "woohub" &&
-        channelRes.data?.provider !== "wa-akg" &&
-        configRes.data?.provider !== "wa-akg" &&
-        configRes.data?.provider !== "woohub";
+      const isOfficial = activeProvider === "meta";
 
       setIsOfficialMeta(isOfficial);
     };

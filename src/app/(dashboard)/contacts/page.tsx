@@ -51,7 +51,7 @@ import {
   X,
   PhoneCall,
 } from 'lucide-react';
-import { WaCallsManager } from '@/lib/calls/wacalls-client';
+import { DisabledVoiceManager } from '@/lib/calls/disabled-voice-manager';
 import { ContactForm } from '@/components/contacts/contact-form';
 import { ContactDetailView } from '@/components/contacts/contact-detail-view';
 import { ImportModal } from '@/components/contacts/import-modal';
@@ -660,7 +660,7 @@ export default function ContactsPage() {
                             toast.error("Contato sem número de WhatsApp cadastrado");
                             return;
                           }
-                          WaCallsManager.getInstance().startCall(contact.phone, contact.name || contact.phone);
+                          DisabledVoiceManager.getInstance().startCall(contact.phone, contact.name || contact.phone);
                           toast.success(`Iniciando chamada WhatsApp para ${contact.name || contact.phone}`);
                         }}
                       >
@@ -690,7 +690,7 @@ export default function ContactsPage() {
                                 toast.error("Contato sem número de WhatsApp cadastrado");
                                 return;
                               }
-                              WaCallsManager.getInstance().startCall(contact.phone, contact.name || contact.phone);
+                              DisabledVoiceManager.getInstance().startCall(contact.phone, contact.name || contact.phone);
                               toast.success(`Iniciando chamada WhatsApp para ${contact.name || contact.phone}`);
                             }}
                             className="text-popover-foreground focus:bg-muted focus:text-foreground"

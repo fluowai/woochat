@@ -163,14 +163,8 @@ export async function POST(request: Request) {
           id: channel.id,
           account_id: channel.account_id,
           phone_number_id: channel.phone_number_id,
-          provider:
-            channel.provider === 'whatsmeow' ||
-            channel.provider === 'woohub' ||
-            channel.provider === 'woocalls' ||
-            channel.provider === 'wa-akg'
-              ? 'whatsmeow'
-              : channel.provider,
-          access_token: channel.access_token || 'whatsmeow-local',
+          provider: channel.provider,
+          access_token: channel.access_token,
         }
       }
     }

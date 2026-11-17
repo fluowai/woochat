@@ -46,7 +46,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { WaCallsManager } from "@/lib/calls/wacalls-client";
+import { DisabledVoiceManager } from "@/lib/calls/disabled-voice-manager";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -127,7 +127,7 @@ interface MessageThreadProps {
    */
   contactPanelOpen?: boolean;
   onToggleContactPanel?: () => void;
-  /** Whether the active channel is official Meta WABA. Defaults to false (unofficial WA-AKG/WooHub has no 24h window). */
+  /** Whether the active channel is official Meta WABA. */
   isOfficialMeta?: boolean;
   /** Whether Supabase Realtime WebSocket is connected */
   isRealtimeConnected?: boolean;
@@ -272,7 +272,7 @@ export function MessageThread({
   }, []);
 
   // 24-hour session timer — ONLY applicable to official Meta WhatsApp Cloud API (WABA).
-  // Unofficial WhatsApp connections (WA-AKG, WooHub, Baileys) have zero 24-hour window restrictions!
+  // Only the Meta provider is active during the transition to WAHA.
   const sessionInfo = useMemo(() => {
     if (!isOfficialMeta) {
       return { expired: false, remaining: "" };
@@ -1029,7 +1029,7 @@ export function MessageThread({
                 toast.error("Contato não possui número de telefone cadastrado");
                 return;
               }
-              WaCallsManager.getInstance().startCall(phone, displayName);
+              DisabledVoiceManager.getInstance().startCall(phone, displayName);
             }}
             className="h-8 gap-1.5 border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 hover:text-primary font-medium text-xs rounded-lg"
             title="Ligar para o contato via WhatsApp"

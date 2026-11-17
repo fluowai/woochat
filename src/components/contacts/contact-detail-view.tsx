@@ -41,7 +41,7 @@ import {
   LayoutTemplate,
   PhoneCall,
 } from 'lucide-react';
-import { WaCallsManager } from '@/lib/calls/wacalls-client';
+import { DisabledVoiceManager } from '@/lib/calls/disabled-voice-manager';
 import { useTranslations } from 'next-intl';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
@@ -469,7 +469,7 @@ export function ContactDetailView({
                       toast.error("Contato não possui número de WhatsApp");
                       return;
                     }
-                    WaCallsManager.getInstance().startCall(contact.phone, contact.name || contact.phone);
+                    DisabledVoiceManager.getInstance().startCall(contact.phone, contact.name || contact.phone);
                     toast.success(`Iniciando chamada WhatsApp para ${contact.name || contact.phone}`);
                   }}
                   className="border-emerald-600/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20"

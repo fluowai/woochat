@@ -4,8 +4,8 @@
 # Rede Overlay Externa: woo-network (ID: 90dc9qtro0euu4ype94xoawb7)
 # Repositório Principal: https://github.com/fluowai/woochat
 # Domínio Principal: https://woochat.wootech.com.br (e woocrm.wootech.com.br)
-# Motor WhatsApp: WA-AKG (https://github.com/mrifqidaffaaditya/wa-akg)
-# Motor VoIP: WaCalls (https://github.com/JotaDev66/WaCalls)
+# Motor WhatsApp: WAHA HTTP API
+# Motor VoIP: desativado durante a migração do provedor
 # ==============================================================================
 
 version: '3.8'
@@ -48,16 +48,10 @@ services:
       # E-mail Transacional & Marketing (Resend)
       - RESEND_API_KEY=${RESEND_API_KEY:?required}
 
-      # Motores Auxiliares Conectados (WhatsApp WooMeow Whatsmeow & Ligações WooCalls)
-      - WHATSMEOW_BASE_URL=http://woocrm-whatsmeow:3001
-      - WHATSMEOW_API_KEY=${WHATSMEOW_API_KEY:?required}
-      - WA_AKG_BASE_URL=http://woocrm-whatsmeow:3001
-      - WA_AKG_API_KEY=${WA_AKG_API_KEY:?required}
-      - WACALLS_BASE_URL=http://woocrm-wacalls:8080
-      - WACALLS_API_KEY=${WACALLS_API_KEY:?required}
-      - WACALLS_WS_URL=wss://woochat.wootech.com.br/calls/ws
-      - WACALLS_HTTP_URL=http://woocrm-wacalls:8080
-      - NEXT_PUBLIC_WACALLS_WS_URL=wss://woochat.wootech.com.br/calls/ws
+      # WAHA HTTP API
+      - WAHA_BASE_URL=http://woocrm-waha:3000
+      - WAHA_API_KEY=${WAHA_API_KEY:?required}
+      - WAHA_WEBHOOK_SECRET=${WAHA_WEBHOOK_SECRET:?required}
 
       # Armazenamento MinIO S3 Dedicado (WooChat)
       - STORAGE_PROVIDER=minio
@@ -85,75 +79,25 @@ services:
         - "traefik.http.services.woocrm.loadbalancer.server.port=3000"
 
   # ----------------------------------------------------------------------------
-  # 2. Motor de WhatsApp: Whatsmeow Oficial (Golang Engine - MinIO Native)
-  # ----------------------------------------------------------------------------
-  woocrm-whatsmeow:
-    image: ghcr.io/fluowai/whatsmeow:latest
+  # 2. Motor de WhatsApp: WAHA
+  woocrm-waha:
+    image: devlikeapro/waha:latest
     networks:
       - woo-network
     environment:
-      # Conexão direta com Supabase Cloud PostgreSQL para store de sessões Whatsmeow
-      - DATABASE_URL=${DATABASE_URL:?required}
-      - API_KEY=${WHATSMEOW_API_KEY:?required}
-      - PORT=3001
-      - WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/whatsmeow
-      - STORAGE_PROVIDER=minio
-      - MINIO_ENDPOINT=https://storage.wootech.com.br
-      - MINIO_BUCKET=woochat
-      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:?required}
-      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:?required}
-      - MINIO_PUBLIC_BASE_URL=https://storage.wootech.com.br
-      - MINIO_REGION=us-east-1
-      - TZ=America/Sao_Paulo
+      - WHATSAPP_DEFAULT_ENGINE=${WHATSAPP_DEFAULT_ENGINE:-NOWEB}
+      - WAHA_API_KEY=${WAHA_API_KEY:?required}
+      - WAHA_DASHBOARD_USERNAME=${WAHA_DASHBOARD_USERNAME:-admin}
+      - WAHA_DASHBOARD_PASSWORD=${WAHA_DASHBOARD_PASSWORD:?required}
+      - WHATSAPP_HOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/waha
+      - WHATSAPP_HOOK_EVENTS=session.status,message
     volumes:
-      - woocrm-whatsmeow-data:/app/data
+      - woocrm-waha-data:/app/.sessions
     deploy:
       replicas: 1
       restart_policy:
         condition: any
-      labels:
-        - "traefik.enable=true"
-        - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.whatsmeow.rule=Host(`woochat.wootech.com.br`) && (PathPrefix(`/wa-api`) || PathPrefix(`/api/sessions`))"
-        - "traefik.http.routers.whatsmeow.entrypoints=websecure"
-        - "traefik.http.routers.whatsmeow.tls=true"
-        - "traefik.http.routers.whatsmeow.tls.certresolver=letsencrypt"
-        - "traefik.http.services.whatsmeow.loadbalancer.server.port=3001"
 
-  # ----------------------------------------------------------------------------
-  # 3. Motor de Ligações e Voz: WooCalls (fluowai/woocalls)
-  # ----------------------------------------------------------------------------
-  woocrm-wacalls:
-    image: ghcr.io/fluowai/woocalls:latest
-    networks:
-      - woo-network
-    environment:
-      - PORT=8080
-      - API_KEY=${WACALLS_API_KEY:?required}
-      - WA_AKG_URL=http://woocrm-whatsmeow:3001
-      - CRM_WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/calls
-    volumes:
-      - woocrm-wacalls-data:/data
-    deploy:
-      replicas: 1
-      restart_policy:
-        condition: any
-      labels:
-        - "traefik.enable=true"
-        - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.wacalls.rule=Host(`woochat.wootech.com.br`) && (PathPrefix(`/calls/ws`) || PathPrefix(`/wacalls`))"
-        - "traefik.http.routers.wacalls.entrypoints=websecure"
-        - "traefik.http.routers.wacalls.tls=true"
-        - "traefik.http.routers.wacalls.tls.certresolver=letsencrypt"
-        - "traefik.http.services.wacalls.loadbalancer.server.port=8080"
-        - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.wacalls.rule=Host(`calls.wootech.com.br`) || (Host(`woochat.wootech.com.br`) && PathPrefix(`/calls`))"
-        - "traefik.http.routers.wacalls.entrypoints=websecure"
-        - "traefik.http.routers.wacalls.tls=true"
-        - "traefik.http.routers.wacalls.tls.certresolver=letsencrypt"
-        - "traefik.http.services.wacalls.loadbalancer.server.port=8080"
-
-  # ----------------------------------------------------------------------------
   # 4. Cache & PubSub em Memória (Redis 7)
   # ----------------------------------------------------------------------------
   woocrm-redis:
@@ -324,12 +268,10 @@ networks:
 # Volumes Persistentes
 # ==============================================================================
 volumes:
+  woocrm-waha-data:
+    name: woocrm-waha-data
   woocrm-redis-data:
     name: woocrm-redis-data
-  woocrm-whatsmeow-data:
-    name: woocrm-whatsmeow-data
-  woocrm-wacalls-data:
-    name: woocrm-wacalls-data
   typebot-db-data:
     name: typebot-db-data
   woocrm-hub-data:

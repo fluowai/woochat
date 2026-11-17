@@ -4,6 +4,7 @@
 // GET   — List all reseller partner organizations across the platform
 // POST  — Register a new reseller partner and assign super admin
 // PATCH — Update reseller status (active, suspended, trial) or metadata
+// DELETE — Remove a reseller partner and its dependent control-plane records
 // ============================================================
 
 import { NextResponse } from 'next/server';
@@ -18,7 +19,9 @@ export async function GET() {
 
     const { data: resellers, error } = await db
       .from('resellers')
-      .select('*, reseller_members(*), accounts(id)')
+      .select(
+        '*, reseller_members(*), accounts(id), plan:plans(id, code, name)'
+      )
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -35,9 +38,15 @@ export async function GET() {
       created_at: string;
       reseller_members?: Array<{ id: string; user_id: string; role: string }>;
       accounts?: Array<{ id: string }>;
+      plan?: { id: string; code: string; name: string } | null;
+      subscription_status?: string;
+      subscription_ends_at?: string | null;
+      notes?: string | null;
     };
 
-    const formatted = ((resellers ?? []) as unknown as ResellerWithRelations[]).map((r) => ({
+    const formatted = (
+      (resellers ?? []) as unknown as ResellerWithRelations[]
+    ).map((r) => ({
       id: r.id,
       name: r.name,
       slug: r.slug,
@@ -47,6 +56,10 @@ export async function GET() {
       createdAt: r.created_at,
       membersCount: r.reseller_members?.length ?? 0,
       companiesCount: r.accounts?.length ?? 0,
+      plan: r.plan ?? null,
+      subscriptionStatus: r.subscription_status ?? null,
+      subscriptionEndsAt: r.subscription_ends_at ?? null,
+      notes: r.notes ?? null,
     }));
 
     return NextResponse.json({ resellers: formatted });
@@ -66,22 +79,92 @@ export async function POST(request: Request) {
       document?: unknown;
       status?: unknown;
       superAdminEmail?: unknown;
+      superAdminPassword?: unknown;
+      planId?: unknown;
+      subscriptionStatus?: unknown;
+      subscriptionEndsAt?: unknown;
+      periodDays?: unknown;
+      notes?: unknown;
     } | null;
 
     const name = typeof body?.name === 'string' ? body.name.trim() : '';
-    const rawSlug = typeof body?.slug === 'string' ? body.slug.trim().toLowerCase() : '';
+    const rawSlug =
+      typeof body?.slug === 'string' ? body.slug.trim().toLowerCase() : '';
     const slug = rawSlug.replace(/[^a-z0-9_-]/g, '-');
     const contactEmail =
-      typeof body?.contactEmail === 'string' ? body.contactEmail.trim().toLowerCase() : '';
-    const document = typeof body?.document === 'string' ? body.document.trim() : null;
+      typeof body?.contactEmail === 'string'
+        ? body.contactEmail.trim().toLowerCase()
+        : '';
+    const document =
+      typeof body?.document === 'string' ? body.document.trim() : null;
     const status =
-      body?.status === 'suspended' || body?.status === 'trial' ? body.status : 'active';
+      body?.status === 'suspended' || body?.status === 'trial'
+        ? body.status
+        : 'active';
     const superAdminEmail =
-      typeof body?.superAdminEmail === 'string' ? body.superAdminEmail.trim().toLowerCase() : '';
+      typeof body?.superAdminEmail === 'string'
+        ? body.superAdminEmail.trim().toLowerCase()
+        : '';
+    const superAdminPassword =
+      typeof body?.superAdminPassword === 'string'
+        ? body.superAdminPassword
+        : '';
+    const planId =
+      typeof body?.planId === 'string' && body.planId.trim()
+        ? body.planId.trim()
+        : null;
+    const rawSubscriptionStatus =
+      typeof body?.subscriptionStatus === 'string'
+        ? body.subscriptionStatus
+        : '';
+    const subscriptionStatus = [
+      'active',
+      'trial',
+      'past_due',
+      'suspended',
+      'canceled',
+    ].includes(rawSubscriptionStatus)
+      ? rawSubscriptionStatus
+      : 'active';
+    const periodDays = Number(body?.periodDays);
+    const rawEndsAt =
+      typeof body?.subscriptionEndsAt === 'string'
+        ? body.subscriptionEndsAt
+        : '';
+    const subscriptionEndsAt = rawEndsAt
+      ? new Date(rawEndsAt)
+      : Number.isFinite(periodDays) && periodDays > 0
+        ? new Date(Date.now() + periodDays * 86_400_000)
+        : null;
+    const notes =
+      typeof body?.notes === 'string' ? body.notes.trim() || null : null;
+
+    if (subscriptionEndsAt && Number.isNaN(subscriptionEndsAt.getTime())) {
+      return NextResponse.json(
+        { error: 'A data de vencimento é inválida.' },
+        { status: 400 }
+      );
+    }
 
     if (!name || !slug || !contactEmail) {
       return NextResponse.json(
         { error: 'Nome, slug e e-mail de contato são obrigatórios.' },
+        { status: 400 }
+      );
+    }
+
+    if (superAdminPassword && !superAdminEmail) {
+      return NextResponse.json(
+        {
+          error: 'Informe o e-mail do Super Admin para criar o acesso inicial.',
+        },
+        { status: 400 }
+      );
+    }
+
+    if (superAdminPassword && superAdminPassword.length < 6) {
+      return NextResponse.json(
+        { error: 'A senha inicial deve ter pelo menos 6 caracteres.' },
         { status: 400 }
       );
     }
@@ -97,6 +180,10 @@ export async function POST(request: Request) {
         contact_email: contactEmail,
         document,
         status,
+        plan_id: planId,
+        subscription_status: subscriptionStatus,
+        subscription_ends_at: subscriptionEndsAt?.toISOString() ?? null,
+        notes,
       })
       .select('id, name, slug, contact_email, status, created_at')
       .single();
@@ -109,20 +196,48 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. If superAdminEmail is provided, link user if already exists in profiles
+    // 2. Link an existing user or create the initial Super Admin access.
     let memberLinked = false;
     if (superAdminEmail) {
+      let userId: string | null = null;
       const { data: profile } = await db
         .from('profiles')
         .select('user_id')
         .eq('email', superAdminEmail)
         .maybeSingle();
+      userId = profile?.user_id ?? null;
 
-      if (profile?.user_id) {
+      if (!userId && superAdminPassword) {
+        const { data: authData, error: authErr } =
+          await db.auth.admin.createUser({
+            email: superAdminEmail,
+            password: superAdminPassword,
+            email_confirm: true,
+            user_metadata: { full_name: name },
+          });
+
+        if (authErr || !authData?.user) {
+          await db.from('resellers').delete().eq('id', newReseller.id);
+          const duplicate = /already|exists|registered/i.test(
+            authErr?.message ?? ''
+          );
+          return NextResponse.json(
+            {
+              error: duplicate
+                ? 'Já existe um usuário cadastrado com este e-mail.'
+                : (authErr?.message ?? 'Erro ao criar usuário de acesso.'),
+            },
+            { status: duplicate ? 409 : 400 }
+          );
+        }
+        userId = authData.user.id;
+      }
+
+      if (userId) {
         await db.from('reseller_members').upsert(
           {
             reseller_id: newReseller.id,
-            user_id: profile.user_id,
+            user_id: userId,
             role: 'super_admin',
           },
           { onConflict: 'reseller_id, user_id' }
@@ -163,8 +278,71 @@ export async function POST(request: Request) {
         createdAt: newReseller.created_at,
         membersCount: memberLinked ? 1 : 0,
         companiesCount: 0,
+        planId,
+        subscriptionStatus,
+        subscriptionEndsAt: subscriptionEndsAt?.toISOString() ?? null,
       },
     });
+  } catch (err) {
+    return toErrorResponse(err);
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const ctx = await requirePlatformRole('mega_admin');
+    const body = (await request.json().catch(() => null)) as {
+      resellerId?: unknown;
+    } | null;
+    const resellerId =
+      typeof body?.resellerId === 'string' ? body.resellerId.trim() : '';
+
+    if (!resellerId) {
+      return NextResponse.json(
+        { error: 'ID da revenda é obrigatório.' },
+        { status: 400 }
+      );
+    }
+
+    const db = resellerAdminClient();
+    const { data: reseller, error: findError } = await db
+      .from('resellers')
+      .select('id, name, slug')
+      .eq('id', resellerId)
+      .maybeSingle();
+
+    if (findError) {
+      return NextResponse.json({ error: findError.message }, { status: 400 });
+    }
+    if (!reseller) {
+      return NextResponse.json(
+        { error: 'Revenda não encontrada.' },
+        { status: 404 }
+      );
+    }
+
+    const { error: deleteError } = await db
+      .from('resellers')
+      .delete()
+      .eq('id', resellerId);
+    if (deleteError) {
+      return NextResponse.json({ error: deleteError.message }, { status: 400 });
+    }
+
+    try {
+      await db.from('audit_log').insert({
+        actor_id: ctx.userId,
+        actor_role: 'mega_admin',
+        action: 'platform.reseller_deleted',
+        target_id: resellerId,
+        target_type: 'reseller',
+        meta: { name: reseller.name, slug: reseller.slug },
+      });
+    } catch (auditErr) {
+      console.warn('[platform/resellers] audit delete warning:', auditErr);
+    }
+
+    return NextResponse.json({ success: true, resellerId });
   } catch (err) {
     return toErrorResponse(err);
   }
@@ -181,7 +359,8 @@ export async function PATCH(request: Request) {
       contactEmail?: unknown;
     } | null;
 
-    const resellerId = typeof body?.resellerId === 'string' ? body.resellerId.trim() : '';
+    const resellerId =
+      typeof body?.resellerId === 'string' ? body.resellerId.trim() : '';
     if (!resellerId) {
       return NextResponse.json(
         { error: 'ID da revenda é obrigatório.' },
@@ -190,7 +369,11 @@ export async function PATCH(request: Request) {
     }
 
     const updates: Record<string, unknown> = {};
-    if (body?.status === 'active' || body?.status === 'suspended' || body?.status === 'trial') {
+    if (
+      body?.status === 'active' ||
+      body?.status === 'suspended' ||
+      body?.status === 'trial'
+    ) {
       updates.status = body.status;
     }
     if (typeof body?.name === 'string' && body.name.trim()) {

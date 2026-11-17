@@ -38,8 +38,6 @@ export interface StackSecrets {
   credentialsMasterKey: string;
   metaAppSecret: string;
   automationCronSecret: string;
-  waAkgApiKey: string;
-  wacallsApiKey?: string | null;
 }
 
 export interface StackBundleInput {
@@ -132,8 +130,6 @@ export function renderStackEnv(input: StackBundleInput): string {
     ['CREDENTIALS_MASTER_KEY', input.secrets.credentialsMasterKey],
     ['META_APP_SECRET', input.secrets.metaAppSecret],
     ['AUTOMATION_CRON_SECRET', input.secrets.automationCronSecret],
-    ['WA_AKG_API_KEY', input.secrets.waAkgApiKey],
-    ['WACALLS_API_KEY', input.secrets.wacallsApiKey],
   ];
 
   return `${envBlock(entries)}\n`;
@@ -144,8 +140,6 @@ export function renderStackCompose(input: StackBundleInput): string {
   const network = input.externalNetwork ?? DEFAULT_EXTERNAL_NETWORK;
   const app = `${prefix}-app`;
   const redis = `${prefix}-redis`;
-  const waAkg = `${prefix}-wa-akg`;
-  const waCalls = `${prefix}-wacalls`;
   const cron = `${prefix}-cron`;
 
   return `# ==============================================================================
@@ -182,8 +176,9 @@ services:
       - PORT=3000
       - HOSTNAME=0.0.0.0
       - REDIS_URL=redis://${redis}:6379
-      - WA_AKG_BASE_URL=http://${waAkg}:3001
-      - WACALLS_BASE_URL=http://${waCalls}:8080
+      - WAHA_BASE_URL=\${WAHA_BASE_URL}
+      - WAHA_API_KEY=\${WAHA_API_KEY}
+      - WAHA_WEBHOOK_SECRET=\${WAHA_WEBHOOK_SECRET}
       # Identidade e controlos
       - INSTALLATION_ID=\${INSTALLATION_ID}
       - LICENSE_KEY=\${LICENSE_KEY}
@@ -258,40 +253,8 @@ services:
       retries: 5
 
   # ----------------------------------------------------------------------------
-  # 3. Motor de WhatsApp (WooMeow / Whatsmeow Engine)
   # ----------------------------------------------------------------------------
-  ${waAkg}:
-    image: hub.wootech.com.br/fluowai/whatsmeow:latest
-    container_name: ${waAkg}
-    restart: unless-stopped
-    networks:
-      - ${prefix}-internal
-    environment:
-      - PORT=3001
-      - API_KEY=\${WA_AKG_API_KEY}
-      - WEBHOOK_URL=http://${app}:3000/api/whatsapp/webhooks/whatsmeow
-    volumes:
-      - ${prefix}-wa-akg-sessions:/app/data
-
-  # ----------------------------------------------------------------------------
-  # 4. Motor de ligações e voz (WooCalls)
-  # ----------------------------------------------------------------------------
-  ${waCalls}:
-    image: hub.wootech.com.br/fluowai/woocalls:latest
-    container_name: ${waCalls}
-    restart: unless-stopped
-    networks:
-      - ${prefix}-internal
-    environment:
-      - PORT=8080
-      - API_KEY=\${WACALLS_API_KEY}
-      - WA_AKG_URL=http://${waAkg}:3001
-      - CRM_WEBHOOK_URL=http://${app}:3000/api/whatsapp/calls
-    volumes:
-      - ${prefix}-wacalls-data:/data
-
-  # ----------------------------------------------------------------------------
-  # 5. Agendador (cron interno)
+  # 3. Agendador (cron interno)
   # ----------------------------------------------------------------------------
   ${cron}:
     image: alpine:latest
@@ -329,10 +292,6 @@ networks:
 volumes:
   ${prefix}-redis-data:
     name: ${prefix}-redis-data
-  ${prefix}-wa-akg-sessions:
-    name: ${prefix}-wa-akg-sessions
-  ${prefix}-wacalls-data:
-    name: ${prefix}-wacalls-data
 `;
 }
 

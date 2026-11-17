@@ -9,7 +9,6 @@ import { Header } from "@/components/layout/header";
 import { AccountAccessAlert } from "@/components/layout/account-access-alert";
 import { PresenceHeartbeat } from "@/components/presence/presence-heartbeat";
 import { BrowserNotificationsListener } from "@/components/notifications/browser-notifications-listener";
-import { SoftphoneDrawer } from "@/components/calls/softphone-drawer";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { createContext, useContext } from "react";
 import { ArrowLeft, KeyRound } from "lucide-react";
@@ -104,7 +103,6 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             Your profile). Headless — renders nothing. */}
         <BrowserNotificationsListener />
         {/* Wootech Voice WebRTC softphone drawer */}
-        <SoftphoneDrawer />
         <Sidebar
           open={sidebarOpen}
           onClose={closeSidebar}

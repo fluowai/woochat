@@ -85,7 +85,7 @@ export function ConversationList({
     { label: t("filterClosed"), value: "closed" },
   ], [t]);
 
-  // Whatsmeow also receives group conversations. Starting on "direct" made
+  // Group conversations must remain visible. Starting on "direct" made
   // a connected instance appear to receive nothing when the latest inbound
   // messages came from groups; users had to discover and switch the tab
   // manually. Keep both conversation types visible by default and let the

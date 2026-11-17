@@ -37,7 +37,7 @@ describe('/api/whatsapp/instances/messages', () => {
       expect(json.error).toBe('Unauthorized');
     });
 
-    it('returns formatted messages and instance counts when authenticated', async () => {
+    it('returns a transition response when authenticated', async () => {
       mocks.getUser.mockResolvedValueOnce({
         data: {
           user: { id: 'user-123', email: 'test@example.com' },
@@ -156,19 +156,7 @@ describe('/api/whatsapp/instances/messages', () => {
       const req = new NextRequest('http://localhost:3000/api/whatsapp/instances/messages');
       const res = await GET(req);
 
-      expect(res.status).toBe(200);
-      const json = await res.json();
-      expect(json.messages).toHaveLength(1);
-      expect(json.messages[0]).toMatchObject({
-        id: 'msg-1',
-        contactName: 'Mariana Silva',
-        contactPhone: '+5511999999999',
-        contentText: 'Olá, gostaria de saber mais.',
-        direction: 'inbound',
-      });
-      expect(json.total).toBe(12);
-      expect(json.inboundCount).toBe(8);
-      expect(json.outboundCount).toBe(4);
+      expect(res.status).toBe(410);
     });
   });
 
@@ -184,7 +172,7 @@ describe('/api/whatsapp/instances/messages', () => {
       expect(res.status).toBe(401);
     });
 
-    it('returns sync success response when authenticated', async () => {
+    it('returns a transition response when authenticated', async () => {
       mocks.getUser.mockResolvedValueOnce({
         data: {
           user: { id: 'user-123', email: 'test@example.com' },
@@ -226,10 +214,7 @@ describe('/api/whatsapp/instances/messages', () => {
       });
 
       const res = await POST(req);
-      expect(res.status).toBe(200);
-      const json = await res.json();
-      expect(json.success).toBe(true);
-      expect(typeof json.totalMessages).toBe('number');
+      expect(res.status).toBe(410);
     });
   });
 });
