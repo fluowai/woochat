@@ -55,6 +55,7 @@ services:
       - WAHA_BASE_URL=http://woocrm-waha:3000
       - WAHA_API_KEY=${WAHA_API_KEY:?required}
       - WAHA_WEBHOOK_SECRET=${WAHA_WEBHOOK_SECRET:?required}
+      - WAHA_WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/waha?secret=${WAHA_WEBHOOK_SECRET:?required}
 
       # Armazenamento MinIO S3 Dedicado (WooChat)
       - STORAGE_PROVIDER=minio
@@ -83,13 +84,13 @@ services:
       restart_policy:
         condition: any
       labels:
-        - "traefik.enable=true"
-        - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.woocrm.rule=Host(`woochat.wootech.com.br`)"
-        - "traefik.http.routers.woocrm.entrypoints=websecure"
-        - "traefik.http.routers.woocrm.tls=true"
-        - "traefik.http.routers.woocrm.tls.certresolver=letsencrypt"
-        - "traefik.http.services.woocrm.loadbalancer.server.port=3000"
+        - 'traefik.enable=true'
+        - 'traefik.docker.network=woo-network'
+        - 'traefik.http.routers.woocrm.rule=Host(`woochat.wootech.com.br`)'
+        - 'traefik.http.routers.woocrm.entrypoints=websecure'
+        - 'traefik.http.routers.woocrm.tls=true'
+        - 'traefik.http.routers.woocrm.tls.certresolver=letsencrypt'
+        - 'traefik.http.services.woocrm.loadbalancer.server.port=3000'
 
   # ----------------------------------------------------------------------------
   # 2. Motor de WhatsApp: WAHA
@@ -102,7 +103,8 @@ services:
       - WAHA_API_KEY=${WAHA_API_KEY:?required}
       - WAHA_DASHBOARD_USERNAME=${WAHA_DASHBOARD_USERNAME:-admin}
       - WAHA_DASHBOARD_PASSWORD=${WAHA_DASHBOARD_PASSWORD:?required}
-      - WHATSAPP_HOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/waha
+      # A rota valida o segredo por query string; não deixe o webhook sem autenticação.
+      - WHATSAPP_HOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/waha?secret=${WAHA_WEBHOOK_SECRET:?required}
       - WHATSAPP_HOOK_EVENTS=session.status,message
     volumes:
       - woocrm-waha-data:/app/.sessions
@@ -117,7 +119,7 @@ services:
     image: redis:7-alpine
     networks:
       - woo-network
-    command: ["redis-server", "--appendonly", "yes"]
+    command: ['redis-server', '--appendonly', 'yes']
     volumes:
       - woocrm-redis-data:/data
     deploy:
@@ -192,13 +194,13 @@ services:
       restart_policy:
         condition: any
       labels:
-        - "traefik.enable=true"
-        - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.typebot-builder.rule=Host(`builder.woocrm.wootech.com.br`) || Host(`flows.woocrm.wootech.com.br`)"
-        - "traefik.http.routers.typebot-builder.entrypoints=websecure"
-        - "traefik.http.routers.typebot-builder.tls=true"
-        - "traefik.http.routers.typebot-builder.tls.certresolver=letsencrypt"
-        - "traefik.http.services.typebot-builder.loadbalancer.server.port=3000"
+        - 'traefik.enable=true'
+        - 'traefik.docker.network=woo-network'
+        - 'traefik.http.routers.typebot-builder.rule=Host(`builder.woocrm.wootech.com.br`) || Host(`flows.woocrm.wootech.com.br`)'
+        - 'traefik.http.routers.typebot-builder.entrypoints=websecure'
+        - 'traefik.http.routers.typebot-builder.tls=true'
+        - 'traefik.http.routers.typebot-builder.tls.certresolver=letsencrypt'
+        - 'traefik.http.services.typebot-builder.loadbalancer.server.port=3000'
 
   # ----------------------------------------------------------------------------
   # 8. Motor de Execução / Viewer Oficial (fluowai/woofunnel)
@@ -221,13 +223,13 @@ services:
       restart_policy:
         condition: any
       labels:
-        - "traefik.enable=true"
-        - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.typebot-viewer.rule=Host(`bot.woocrm.wootech.com.br`)"
-        - "traefik.http.routers.typebot-viewer.entrypoints=websecure"
-        - "traefik.http.routers.typebot-viewer.tls=true"
-        - "traefik.http.routers.typebot-viewer.tls.certresolver=letsencrypt"
-        - "traefik.http.services.typebot-viewer.loadbalancer.server.port=3000"
+        - 'traefik.enable=true'
+        - 'traefik.docker.network=woo-network'
+        - 'traefik.http.routers.typebot-viewer.rule=Host(`bot.woocrm.wootech.com.br`)'
+        - 'traefik.http.routers.typebot-viewer.entrypoints=websecure'
+        - 'traefik.http.routers.typebot-viewer.tls=true'
+        - 'traefik.http.routers.typebot-viewer.tls.certresolver=letsencrypt'
+        - 'traefik.http.services.typebot-viewer.loadbalancer.server.port=3000'
 
   # ----------------------------------------------------------------------------
   # 9. Proxy Seguro de Imagens Docker (hub.wootech.com.br)
@@ -246,27 +248,27 @@ services:
     volumes:
       - woocrm-hub-data:/var/lib/registry
     labels:
-      - "traefik.enable=true"
-      - "traefik.docker.network=woo-network"
-      - "traefik.http.routers.woocrm-hub.rule=Host(`hub.wootech.com.br`)"
-      - "traefik.http.routers.woocrm-hub.entrypoints=websecure"
-      - "traefik.http.routers.woocrm-hub.tls=true"
-      - "traefik.http.routers.woocrm-hub.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.woocrm-hub.priority=100"
-      - "traefik.http.services.woocrm-hub.loadbalancer.server.port=5000"
+      - 'traefik.enable=true'
+      - 'traefik.docker.network=woo-network'
+      - 'traefik.http.routers.woocrm-hub.rule=Host(`hub.wootech.com.br`)'
+      - 'traefik.http.routers.woocrm-hub.entrypoints=websecure'
+      - 'traefik.http.routers.woocrm-hub.tls=true'
+      - 'traefik.http.routers.woocrm-hub.tls.certresolver=letsencrypt'
+      - 'traefik.http.routers.woocrm-hub.priority=100'
+      - 'traefik.http.services.woocrm-hub.loadbalancer.server.port=5000'
     deploy:
       replicas: 1
       restart_policy:
         condition: any
       labels:
-        - "traefik.enable=true"
-        - "traefik.docker.network=woo-network"
-        - "traefik.http.routers.woocrm-hub.rule=Host(`hub.wootech.com.br`)"
-        - "traefik.http.routers.woocrm-hub.entrypoints=websecure"
-        - "traefik.http.routers.woocrm-hub.tls=true"
-        - "traefik.http.routers.woocrm-hub.tls.certresolver=letsencrypt"
-        - "traefik.http.routers.woocrm-hub.priority=100"
-        - "traefik.http.services.woocrm-hub.loadbalancer.server.port=5000"
+        - 'traefik.enable=true'
+        - 'traefik.docker.network=woo-network'
+        - 'traefik.http.routers.woocrm-hub.rule=Host(`hub.wootech.com.br`)'
+        - 'traefik.http.routers.woocrm-hub.entrypoints=websecure'
+        - 'traefik.http.routers.woocrm-hub.tls=true'
+        - 'traefik.http.routers.woocrm-hub.tls.certresolver=letsencrypt'
+        - 'traefik.http.routers.woocrm-hub.priority=100'
+        - 'traefik.http.services.woocrm-hub.loadbalancer.server.port=5000'
 
 # ==============================================================================
 # Redes (Network Topology - Docker Swarm)

@@ -31,7 +31,11 @@ const capabilities: ProviderCapabilities = {
   requiresApprovedTemplates: false,
 };
 
-const baseUrl = () => (process.env.WAHA_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '');
+// In the Swarm stack the app reaches WAHA through the internal service name.
+// Never fall back to the app itself (localhost:3000), which returns the CRM's
+// HTML 404 page and makes the connection appear as an opaque 503 to the UI.
+const baseUrl = () =>
+  (process.env.WAHA_BASE_URL || 'http://woocrm-waha:3000').replace(/\/+$/, '');
 const apiKey = () => process.env.WAHA_API_KEY || '';
 
 class WahaApiError extends Error {
@@ -56,17 +60,26 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   });
   if (!response.ok) {
     const body = await response.text().catch(() => '');
-    throw new WahaApiError(body || `WAHA API error: ${response.status}`, response.status);
+    throw new WahaApiError(
+      body || `WAHA API error: ${response.status}`,
+      response.status
+    );
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 
 const session = (value: string) => encodeURIComponent(value || 'default');
-const chatId = (to: string) => (to.includes('@') ? to : `${to.replace(/\D/g, '')}@c.us`);
+const chatId = (to: string) =>
+  to.includes('@') ? to : `${to.replace(/\D/g, '')}@c.us`;
 
 function unsupported<T>(): Promise<T> {
-  return Promise.reject(new WahaApiError('WAHA does not support this message type through the current adapter.', 422));
+  return Promise.reject(
+    new WahaApiError(
+      'WAHA does not support this message type through the current adapter.',
+      422
+    )
+  );
 }
 
 export const wahaProvider: WhatsAppProvider = {
@@ -76,24 +89,34 @@ export const wahaProvider: WhatsAppProvider = {
   capabilities,
 
   async sendText(args: SendTextMessageArgs): Promise<MetaSendResult> {
-    const result = await request<{ id?: string; messageId?: string }>('/api/sendText', {
-      method: 'POST',
-      body: JSON.stringify({ session: args.phoneNumberId || 'default', chatId: chatId(args.to), text: args.text }),
-    });
+    const result = await request<{ id?: string; messageId?: string }>(
+      '/api/sendText',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          session: args.phoneNumberId || 'default',
+          chatId: chatId(args.to),
+          text: args.text,
+        }),
+      }
+    );
     return { messageId: result.id || result.messageId || crypto.randomUUID() };
   },
 
   async sendMedia(args: SendMediaMessageArgs): Promise<MetaSendResult> {
-    const result = await request<{ id?: string; messageId?: string }>('/api/sendFile', {
-      method: 'POST',
-      body: JSON.stringify({
-        session: args.phoneNumberId || 'default',
-        chatId: chatId(args.to),
-        file: { url: args.link },
-        caption: args.caption,
-        filename: args.filename,
-      }),
-    });
+    const result = await request<{ id?: string; messageId?: string }>(
+      '/api/sendFile',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          session: args.phoneNumberId || 'default',
+          chatId: chatId(args.to),
+          file: { url: args.link },
+          caption: args.caption,
+          filename: args.filename,
+        }),
+      }
+    );
     return { messageId: result.id || result.messageId || crypto.randomUUID() };
   },
 
@@ -104,15 +127,23 @@ export const wahaProvider: WhatsAppProvider = {
   async sendReaction(args: SendReactionMessageArgs): Promise<void> {
     await request('/api/reaction', {
       method: 'POST',
-      body: JSON.stringify({ session: args.phoneNumberId || 'default', chatId: chatId(args.to), messageId: args.targetMessageId, reaction: args.emoji }),
+      body: JSON.stringify({
+        session: args.phoneNumberId || 'default',
+        chatId: chatId(args.to),
+        messageId: args.targetMessageId,
+        reaction: args.emoji,
+      }),
     });
   },
 
   async sendTypingIndicator(args: SendTypingIndicatorArgs): Promise<void> {
-    await request(`/api/startTyping/${session(args.phoneNumberId || 'default')}`, {
-      method: 'POST',
-      body: JSON.stringify({ chatId: args.messageId }),
-    });
+    await request(
+      `/api/startTyping/${session(args.phoneNumberId || 'default')}`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ chatId: args.messageId }),
+      }
+    );
   },
 
   getMediaUrl: async (_args: GetMediaUrlArgs) => unsupported(),
@@ -120,23 +151,37 @@ export const wahaProvider: WhatsAppProvider = {
 
   normalizeError(err: unknown): NormalizedProviderError {
     const message = err instanceof Error ? err.message : String(err);
-    const status = err instanceof WahaApiError
-      ? err.status
-      : err && typeof err === 'object' && typeof (err as { status?: unknown }).status === 'number'
-        ? (err as { status: number }).status
-        : undefined;
-    const category: ProviderErrorCategory = status === 401 || status === 403
-      ? 'auth'
-      : status === 429
-        ? 'rate_limit'
-        : status && status >= 500
-          ? 'server'
-          : status && status >= 400
-            ? 'payload'
-            : /timeout|fetch failed|network/i.test(message)
-              ? 'network'
-              : 'unknown';
-    return { provider: 'waha', category, retryable: category === 'network' || category === 'rate_limit' || category === 'server', status, message, raw: err };
+    const status =
+      err instanceof WahaApiError
+        ? err.status
+        : err &&
+            typeof err === 'object' &&
+            typeof (err as { status?: unknown }).status === 'number'
+          ? (err as { status: number }).status
+          : undefined;
+    const category: ProviderErrorCategory =
+      status === 401 || status === 403
+        ? 'auth'
+        : status === 429
+          ? 'rate_limit'
+          : status && status >= 500
+            ? 'server'
+            : status && status >= 400
+              ? 'payload'
+              : /timeout|fetch failed|network/i.test(message)
+                ? 'network'
+                : 'unknown';
+    return {
+      provider: 'waha',
+      category,
+      retryable:
+        category === 'network' ||
+        category === 'rate_limit' ||
+        category === 'server',
+      status,
+      message,
+      raw: err,
+    };
   },
 };
 
@@ -147,10 +192,33 @@ export interface WahaSessionStatus {
 }
 
 export const wahaSessions = {
-  create: (name: string) => request('/api/sessions', { method: 'POST', body: JSON.stringify({ name, config: { webhooks: [{ url: process.env.WAHA_WEBHOOK_URL || '' }] } }) }),
-  start: (name: string) => request(`/api/sessions/${session(name)}/start`, { method: 'POST', body: '{}' }),
-  stop: (name: string) => request(`/api/sessions/${session(name)}/stop`, { method: 'POST', body: '{}' }),
-  logout: (name: string) => request(`/api/sessions/${session(name)}/logout`, { method: 'POST', body: '{}' }),
-  status: (name: string) => request<WahaSessionStatus>(`/api/sessions/${session(name)}`),
-  screenshot: (name: string) => request<{ mimetype?: string; data?: string }>(`/api/screenshot?session=${session(name)}`),
+  create: (name: string) =>
+    request('/api/sessions', {
+      method: 'POST',
+      body: JSON.stringify({
+        name,
+        config: { webhooks: [{ url: process.env.WAHA_WEBHOOK_URL || '' }] },
+      }),
+    }),
+  start: (name: string) =>
+    request(`/api/sessions/${session(name)}/start`, {
+      method: 'POST',
+      body: '{}',
+    }),
+  stop: (name: string) =>
+    request(`/api/sessions/${session(name)}/stop`, {
+      method: 'POST',
+      body: '{}',
+    }),
+  logout: (name: string) =>
+    request(`/api/sessions/${session(name)}/logout`, {
+      method: 'POST',
+      body: '{}',
+    }),
+  status: (name: string) =>
+    request<WahaSessionStatus>(`/api/sessions/${session(name)}`),
+  screenshot: (name: string) =>
+    request<{ mimetype?: string; data?: string }>(
+      `/api/screenshot?session=${session(name)}`
+    ),
 };
