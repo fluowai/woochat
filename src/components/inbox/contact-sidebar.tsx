@@ -138,7 +138,7 @@ export function ContactSidebar({ contact, conversation, onClose }: ContactSideba
       if (!error && data && data.tags) {
         setTags((prev) => [
           ...prev,
-          { ...(data.tags as Tag), contact_tag_id: data.id },
+          { ...((data.tags as unknown) as Tag), contact_tag_id: data.id },
         ]);
       }
     },
@@ -375,15 +375,12 @@ export function ContactSidebar({ contact, conversation, onClose }: ContactSideba
               {/* Botão de adicionar tag rápida */}
               {unassignedTags.length > 0 && (
                 <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label="Adicionar tag"
-                      title="Adicionar tag ao contato"
-                      className="ml-1 flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
+                  <DropdownMenuTrigger
+                    aria-label="Adicionar tag"
+                    title="Adicionar tag ao contato"
+                    className="ml-1 flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-44 text-xs">
                     {unassignedTags.map((tag) => (

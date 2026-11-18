@@ -84,6 +84,10 @@ export interface SendMessageParams {
   /** Structured payload for `messageType === 'interactive'`. */
   interactivePayload?: InteractiveMessagePayload | null;
   replyToMessageId?: string | null;
+  /** Explicit sender type (defaults to 'agent', or 'bot' for AI assistant). */
+  senderType?: 'agent' | 'bot' | 'system';
+  /** Flag marking message as AI generated. */
+  aiGenerated?: boolean;
 }
 
 export interface SendMessageResult {
@@ -626,7 +630,7 @@ export async function sendMessageToConversation(
   const messagesTable = db.from('messages');
   const insertPayload = {
     conversation_id: conversationId,
-    sender_type: 'agent',
+    sender_type: params.senderType || 'agent',
     content_type: messageType,
     content_text: persistedText,
     media_url: mediaUrl || null,
@@ -636,6 +640,7 @@ export async function sendMessageToConversation(
     message_id: waMessageId,
     status: 'sent',
     reply_to_message_id: replyToMessageId || null,
+    ai_generated: params.aiGenerated ?? false,
   };
 
   const insertPromise =

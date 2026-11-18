@@ -39,7 +39,10 @@ import {
   Phone,
   PlayCircle,
   Radio,
+  Sliders,
+  Smartphone,
   Sparkles,
+  Split,
   Star,
   Tag,
   Upload,
@@ -63,6 +66,7 @@ export type NodeType =
   | 'send_message'
   | 'send_media'
   | 'embed'
+  | 'meta_flow'
   // Inputs
   | 'collect_input'
   | 'collect_number'
@@ -80,6 +84,7 @@ export type NodeType =
   | 'wait_delay'
   | 'redirect'
   | 'code_script'
+  | 'ab_split'
   | 'handoff'
   | 'end'
   // Integrations
@@ -176,6 +181,12 @@ export const NODE_META: Record<
     color: 'text-blue-400',
     category: 'messaging',
   },
+  meta_flow: {
+    slugSeed: 'WhatsApp flow',
+    icon: Smartphone,
+    color: 'text-primary',
+    category: 'messaging',
+  },
 
   // Inputs
   collect_input: {
@@ -270,6 +281,12 @@ export const NODE_META: Record<
     color: 'text-purple-400',
     category: 'logic',
   },
+  ab_split: {
+    slugSeed: 'Split A/B',
+    icon: Split,
+    color: 'text-primary',
+    category: 'logic',
+  },
 
   // Integrations (powered by Wootech Brand & External Ecosystem)
   webhook: {
@@ -352,6 +369,7 @@ const NODE_HUE: Record<NodeType, { l: number; c: number; h: number }> = {
   send_message: { l: 0.6, c: 0.18, h: 293 }, // violet
   send_media: { l: 0.65, c: 0.12, h: 210 }, // sky
   embed: { l: 0.63, c: 0.15, h: 240 }, // blue
+  meta_flow: { l: 0.68, c: 0.22, h: 45 }, // BRAND PRIMARY ORANGE
 
   // Inputs
   collect_input: { l: 0.65, c: 0.1, h: 185 }, // teal
@@ -371,6 +389,7 @@ const NODE_HUE: Record<NodeType, { l: number; c: number; h: number }> = {
   wait_delay: { l: 0.73, c: 0.14, h: 60 }, // amber
   redirect: { l: 0.65, c: 0.14, h: 220 }, // sky
   code_script: { l: 0.6, c: 0.2, h: 300 }, // fuchsia
+  ab_split: { l: 0.68, c: 0.22, h: 45 }, // BRAND PRIMARY ORANGE
 
   // Integrations (Wootech / CRM Brand Primary Highlight)
   webhook: { l: 0.68, c: 0.22, h: 45 }, // BRAND PRIMARY ORANGE
@@ -601,6 +620,10 @@ export function summarizeNode(
       const url = typeof cfg.url === 'string' ? cfg.url : '';
       return url ? `Embed: ${truncate(url, 40)}` : null;
     }
+    case 'meta_flow': {
+      const cta = typeof cfg.flow_cta === 'string' ? cfg.flow_cta : 'Abrir Formulário';
+      return `WhatsApp Flow: ${truncate(cta, 35)}`;
+    }
     case 'collect_number':
     case 'collect_email':
     case 'collect_phone':
@@ -644,6 +667,10 @@ export function summarizeNode(
     case 'code_script': {
       const code = typeof cfg.code === 'string' ? cfg.code : '';
       return code ? `Script JS: ${truncate(code, 40)}` : 'Executar script JS';
+    }
+    case 'ab_split': {
+      const split = typeof cfg.split_percentage === 'number' ? cfg.split_percentage : 50;
+      return `Teste A/B: ${split}% A · ${100 - split}% B`;
     }
     case 'webhook':
     case 'http_fetch': {

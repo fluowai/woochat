@@ -58,6 +58,8 @@ import {
   type SetTagNodeConfig,
   type StartNodeConfig,
   type KeywordTriggerConfig,
+  type AbSplitNodeConfig,
+  type MetaFlowNodeConfig,
 } from "./types";
 
 // ============================================================
@@ -86,6 +88,68 @@ export function matchReplyId(
     }
     return null;
   }
+  return null;
+}
+
+/**
+ * Match a raw text reply against a buttons or list node.
+ * Supports:
+ *   1. 1-based digit index (e.g. "1", "1.", "1️⃣", "#1" -> option 0)
+ *   2. Exact, case-insensitive or partial title match (e.g. "comprar", "Quero Comprar")
+ *   3. Direct reply_id match
+ * Enables seamless flow navigation on non-official WhatsApp connectors (WAHA)
+ * and clients without native interactive button rendering.
+ */
+export function matchTextToOption(
+  node: { node_type: string; config: Record<string, unknown> },
+  rawText: string,
+): string | null {
+  const text = rawText.trim().toLowerCase();
+  if (!text) return null;
+
+  const digitMatch = text.match(/^#?(\d+)/);
+  const selectedIndex = digitMatch ? parseInt(digitMatch[1], 10) - 1 : -1;
+
+  if (node.node_type === "send_buttons") {
+    const cfg = node.config as unknown as SendButtonsNodeConfig;
+    if (!cfg.buttons?.length) return null;
+
+    if (selectedIndex >= 0 && selectedIndex < cfg.buttons.length) {
+      return cfg.buttons[selectedIndex].next_node_key ?? null;
+    }
+
+    for (const b of cfg.buttons) {
+      const title = (b.title || "").trim().toLowerCase();
+      if (title === text || text.includes(title) || title.includes(text)) {
+        return b.next_node_key ?? null;
+      }
+      if (b.reply_id && b.reply_id.toLowerCase() === text) {
+        return b.next_node_key ?? null;
+      }
+    }
+  }
+
+  if (node.node_type === "send_list") {
+    const cfg = node.config as unknown as SendListNodeConfig;
+    if (!cfg.sections?.length) return null;
+
+    const allRows = cfg.sections.flatMap((s) => s.rows || []);
+
+    if (selectedIndex >= 0 && selectedIndex < allRows.length) {
+      return allRows[selectedIndex].next_node_key ?? null;
+    }
+
+    for (const r of allRows) {
+      const title = (r.title || "").trim().toLowerCase();
+      if (title === text || text.includes(title) || title.includes(text)) {
+        return r.next_node_key ?? null;
+      }
+      if (r.reply_id && r.reply_id.toLowerCase() === text) {
+        return r.next_node_key ?? null;
+      }
+    }
+  }
+
   return null;
 }
 
@@ -814,6 +878,45 @@ async function advanceFromNodeKey(
       currentKey = cfg.next_node_key || "";
       continue;
     }
+    if (node.node_type === "meta_flow") {
+      const cfg = node.config as unknown as MetaFlowNodeConfig;
+      const text = interpolateVars(
+        cfg.body_text || "Por favor, preencha o formulário interativo abaixo:",
+        run.vars,
+      );
+      try {
+        const { whatsapp_message_id } = await engineSendText({
+          accountId: run.account_id,
+          userId: run.user_id,
+          conversationId: run.conversation_id!,
+          contactId: run.contact_id!,
+          text: `${text}\n👉 [${cfg.flow_cta || "Abrir Formulário"}]`,
+        });
+        await logEvent(db, run.id, "message_sent", node.node_key, {
+          node_type: "meta_flow",
+          flow_id: cfg.flow_id,
+          whatsapp_message_id,
+        });
+      } catch {
+        // non-fatal
+      }
+      currentKey = cfg.next_node_key || "";
+      continue;
+    }
+    if (node.node_type === "ab_split") {
+      const cfg = node.config as unknown as AbSplitNodeConfig;
+      const split = typeof cfg.split_percentage === "number" ? cfg.split_percentage : 50;
+      const roll = Math.random() * 100;
+      const branch = roll < split ? "A" : "B";
+      const nextKey = branch === "A" ? cfg.branch_a_next_node_key : cfg.branch_b_next_node_key;
+      await logEvent(db, run.id, "node_entered", node.node_key, {
+        node_type: "ab_split",
+        branch_chosen: branch,
+        split_percentage: split,
+      });
+      currentKey = nextKey || "";
+      continue;
+    }
     if (node.node_type === "condition") {
       const cfg = node.config as unknown as ConditionNodeConfig;
       let branch: "true" | "false";
@@ -1092,6 +1195,12 @@ async function handleReplyForActiveRun(
       currentNode.node_type === "send_list")
   ) {
     matched = matchReplyId(currentNode, message.reply_id);
+  } else if (
+    message.kind === "text" &&
+    (currentNode.node_type === "send_buttons" ||
+      currentNode.node_type === "send_list")
+  ) {
+    matched = matchTextToOption(currentNode, message.text);
   } else if (
     message.kind === "text" &&
     (currentNode.node_type === "collect_input" ||

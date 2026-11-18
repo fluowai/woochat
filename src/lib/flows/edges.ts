@@ -66,7 +66,8 @@ export function deriveCanvasEdges(nodes: BuilderNode[]): CanvasEdge[] {
       case "ai_chat":
       case "crm_lead":
       case "send_email":
-      case "google_sheets": {
+      case "google_sheets":
+      case "meta_flow": {
         const next = (cfg as { next_node_key?: string }).next_node_key;
         if (next && knownKeys.has(next)) {
           edges.push({
@@ -98,6 +99,33 @@ export function deriveCanvasEdges(nodes: BuilderNode[]): CanvasEdge[] {
             target: falseNext,
             sourceHandle: "false",
             label: "false",
+          });
+        }
+        break;
+      }
+
+      case "ab_split": {
+        const aNext = (cfg as { branch_a_next_node_key?: string }).branch_a_next_node_key;
+        const bNext = (cfg as { branch_b_next_node_key?: string }).branch_b_next_node_key;
+        const split = typeof (cfg as { split_percentage?: number }).split_percentage === "number"
+          ? (cfg as { split_percentage: number }).split_percentage
+          : 50;
+        if (aNext && knownKeys.has(aNext)) {
+          edges.push({
+            id: `${node.node_key}--branch_a--${aNext}`,
+            source: node.node_key,
+            target: aNext,
+            sourceHandle: "branch_a",
+            label: `A (${split}%)`,
+          });
+        }
+        if (bNext && knownKeys.has(bNext)) {
+          edges.push({
+            id: `${node.node_key}--branch_b--${bNext}`,
+            source: node.node_key,
+            target: bNext,
+            sourceHandle: "branch_b",
+            label: `B (${100 - split}%)`,
           });
         }
         break;
@@ -215,7 +243,14 @@ export function outgoingSlots(node: BuilderNode): OutgoingSlot[] {
     case "crm_lead":
     case "send_email":
     case "google_sheets":
+    case "meta_flow":
       return [{ id: "next", label: "Next" }];
+
+    case "ab_split":
+      return [
+        { id: "branch_a", label: "Ramo A" },
+        { id: "branch_b", label: "Ramo B" },
+      ];
 
     case "condition":
       return [
@@ -307,7 +342,13 @@ export function applyEdgeConnection(
     case "crm_lead":
     case "send_email":
     case "google_sheets":
+    case "meta_flow":
       if (sourceHandle === "next") return { next_node_key: targetKey };
+      return null;
+
+    case "ab_split":
+      if (sourceHandle === "branch_a") return { branch_a_next_node_key: targetKey };
+      if (sourceHandle === "branch_b") return { branch_b_next_node_key: targetKey };
       return null;
 
     case "condition":
@@ -421,10 +462,26 @@ function patchedConfigWithoutKey(
     case "ai_chat":
     case "crm_lead":
     case "send_email":
-    case "google_sheets": {
+    case "google_sheets":
+    case "meta_flow": {
       const next = (cfg as { next_node_key?: string }).next_node_key;
       if (next !== deletedKey) return null;
       return { ...cfg, next_node_key: "" };
+    }
+
+    case "ab_split": {
+      const c = cfg as {
+        branch_a_next_node_key?: string;
+        branch_b_next_node_key?: string;
+      };
+      const aMatch = c.branch_a_next_node_key === deletedKey;
+      const bMatch = c.branch_b_next_node_key === deletedKey;
+      if (!aMatch && !bMatch) return null;
+      return {
+        ...cfg,
+        ...(aMatch ? { branch_a_next_node_key: "" } : {}),
+        ...(bMatch ? { branch_b_next_node_key: "" } : {}),
+      };
     }
 
     case "condition": {

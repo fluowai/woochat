@@ -64,6 +64,8 @@ export interface GenerateResult {
   handoff: boolean
   /** Provider token usage for this call, or null when unavailable. */
   usage: AiUsage | null
+  /** Autonomous tool actions executed during generation. */
+  actions?: Array<{ tool: string; success: boolean; data?: unknown; error?: string }>
 }
 
 /**

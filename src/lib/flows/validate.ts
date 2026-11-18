@@ -738,7 +738,8 @@ function validateNode(
     case "ai_chat":
     case "crm_lead":
     case "send_email":
-    case "google_sheets": {
+    case "google_sheets":
+    case "meta_flow": {
       const cfg = node.config as { next_node_key?: string };
       if (cfg.next_node_key && !knownKeys.has(cfg.next_node_key)) {
         issues.push({
@@ -747,6 +748,32 @@ function validateNode(
           node_key: node.node_key,
           field: "next_node_key",
           message: t("startMissingNext", { key: cfg.next_node_key }),
+        });
+      }
+      break;
+    }
+
+    case "ab_split": {
+      const cfg = node.config as {
+        branch_a_next_node_key?: string;
+        branch_b_next_node_key?: string;
+      };
+      if (cfg.branch_a_next_node_key && !knownKeys.has(cfg.branch_a_next_node_key)) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "branch_a_next_node_key",
+          message: t("startMissingNext", { key: cfg.branch_a_next_node_key }),
+        });
+      }
+      if (cfg.branch_b_next_node_key && !knownKeys.has(cfg.branch_b_next_node_key)) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "branch_b_next_node_key",
+          message: t("startMissingNext", { key: cfg.branch_b_next_node_key }),
         });
       }
       break;
@@ -814,9 +841,20 @@ function outgoingEdges(node: NodeInput): string[] {
     case "ai_chat":
     case "crm_lead":
     case "send_email":
-    case "google_sheets": {
+    case "google_sheets":
+    case "meta_flow": {
       const cfg = node.config as { next_node_key?: string };
       return cfg.next_node_key ? [cfg.next_node_key] : [];
+    }
+    case "ab_split": {
+      const cfg = node.config as {
+        branch_a_next_node_key?: string;
+        branch_b_next_node_key?: string;
+      };
+      const out: string[] = [];
+      if (cfg.branch_a_next_node_key) out.push(cfg.branch_a_next_node_key);
+      if (cfg.branch_b_next_node_key) out.push(cfg.branch_b_next_node_key);
+      return out;
     }
     case "condition": {
       const cfg = node.config as {

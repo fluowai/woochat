@@ -238,6 +238,8 @@ export function defaultConfigFor(type: NodeType): Record<string, unknown> {
       return { to_email: "", subject: "Novo Lead Capturado", body_text: "Lead: {{name}}\nTelefone: {{telefone}}", next_node_key: "" };
     case "google_sheets":
       return { spreadsheet_id: "", sheet_name: "Página1", action: "append_row", next_node_key: "" };
+    default:
+      return { next_node_key: "" };
   }
 }
 

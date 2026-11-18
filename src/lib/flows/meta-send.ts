@@ -15,25 +15,151 @@ import {
 } from '@/lib/whatsapp/phone-utils'
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity'
 import { assertConversationInAccount } from '@/lib/whatsapp/conversation-scope'
+import { wahaProvider } from '@/lib/whatsapp/providers/waha-provider'
 import { supabaseAdmin } from './admin-client'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('LibErrors')
 
 // ------------------------------------------------------------
-// Flows-side Meta sender (interactive variants).
+// Flows-side Multi-Provider WhatsApp Sender (Meta Cloud API + WAHA).
 //
-// Mirrors src/lib/automations/meta-send.ts (engineSendText /
-// engineSendTemplate) but emits interactive button + list messages.
-// Kept separate from the automations file so the two engines don't
-// fight over each other's shape — once both stabilize, the
-// phone-variant retry + DB persistence are obvious extraction
-// candidates into a shared base.
-//
-// PR #1 ships this in isolation: callers don't exist yet. PR #2
-// brings the flow runner online and wires it up. Shipping it now
-// keeps the foundation PR self-contained and unit-testable.
+// Supports official WhatsApp Business Cloud API and non-official
+// WhatsApp connectors (WAHA / direct connection). Resolves the active
+// channel or fallback config and dispatches text, media, buttons,
+// and lists with formatting fallbacks where appropriate.
 // ------------------------------------------------------------
+
+export type ResolvedConnection =
+  | { provider: 'meta'; phoneNumberId: string; accessToken: string }
+  | { provider: 'waha'; sessionName: string }
+
+export async function resolveAccountWhatsAppConnection(
+  db: ReturnType<typeof supabaseAdmin>,
+  accountId: string,
+  conversationId?: string,
+): Promise<ResolvedConnection> {
+  // 1. If conversation has explicit channel_id, check whatsapp_channels
+  if (conversationId) {
+    const { data: conv } = await db
+      .from('conversations')
+      .select('channel_id')
+      .eq('id', conversationId)
+      .eq('account_id', accountId)
+      .maybeSingle()
+
+    if (conv?.channel_id) {
+      const { data: channel } = await db
+        .from('whatsapp_channels')
+        .select('*')
+        .eq('id', conv.channel_id)
+        .eq('account_id', accountId)
+        .maybeSingle()
+
+      if (channel) {
+        if (channel.provider === 'waha') {
+          return {
+            provider: 'waha',
+            sessionName: channel.phone_number_id || 'default',
+          }
+        }
+        let token = channel.access_token || ''
+        try {
+          token = decrypt(token)
+        } catch {
+          // raw
+        }
+        return {
+          provider: 'meta',
+          phoneNumberId: channel.phone_number_id,
+          accessToken: token,
+        }
+      }
+    }
+  }
+
+  // 2. Active whatsapp_config row (Meta)
+  const { data: wcConfig } = await db
+    .from('whatsapp_config')
+    .select('phone_number_id, access_token, status')
+    .eq('account_id', accountId)
+    .maybeSingle()
+
+  if (wcConfig && wcConfig.status !== 'disconnected' && wcConfig.access_token) {
+    let token = ''
+    try {
+      token = decrypt(wcConfig.access_token)
+    } catch {
+      token = wcConfig.access_token
+    }
+    return {
+      provider: 'meta',
+      phoneNumberId: wcConfig.phone_number_id,
+      accessToken: token,
+    }
+  }
+
+  // 3. Connected whatsapp_channels row
+  const { data: channels } = await db
+    .from('whatsapp_channels')
+    .select('*')
+    .eq('account_id', accountId)
+    .eq('connection_state', 'connected')
+    .limit(1)
+
+  const activeChannel = channels?.[0]
+  if (activeChannel) {
+    if (activeChannel.provider === 'waha') {
+      return {
+        provider: 'waha',
+        sessionName: activeChannel.phone_number_id || 'default',
+      }
+    }
+    let token = activeChannel.access_token || ''
+    try {
+      token = decrypt(token)
+    } catch {
+      // raw
+    }
+    return {
+      provider: 'meta',
+      phoneNumberId: activeChannel.phone_number_id,
+      accessToken: token,
+    }
+  }
+
+  // 4. Any WAHA channel as fallback
+  const { data: wahaChannels } = await db
+    .from('whatsapp_channels')
+    .select('*')
+    .eq('account_id', accountId)
+    .eq('provider', 'waha')
+    .limit(1)
+
+  if (wahaChannels?.[0]) {
+    return {
+      provider: 'waha',
+      sessionName: wahaChannels[0].phone_number_id || 'default',
+    }
+  }
+
+  // If whatsapp_config exists even if status is not 'connected' (fallback for existing configs/tests)
+  if (wcConfig?.phone_number_id) {
+    let token = ''
+    try {
+      token = decrypt(wcConfig.access_token)
+    } catch {
+      token = wcConfig.access_token || ''
+    }
+    return {
+      provider: 'meta',
+      phoneNumberId: wcConfig.phone_number_id,
+      accessToken: token,
+    }
+  }
+
+  throw new Error(t('send.notConfigured'))
+}
 
 /**
  * Resolve the account's Meta sending credentials: the phone number id
@@ -118,41 +244,53 @@ export async function engineSendText(
   }
   const sanitized = sendTarget.target
 
-  const { phoneNumberId, accessToken } = await loadAccountMetaCredentials(
+  const conn = await resolveAccountWhatsAppConnection(
     db,
     args.accountId,
+    args.conversationId,
   )
 
-  const attempt = async (phone: string): Promise<string> => {
-    const r = await sendTextMessage({
-      phoneNumberId,
-      accessToken,
-      to: phone,
+  let waMessageId = ''
+
+  if (conn.provider === 'waha') {
+    const res = await wahaProvider.sendText({
+      phoneNumberId: conn.sessionName,
+      accessToken: '',
+      to: sanitized,
       text: args.text,
     })
-    return r.messageId
-  }
-
-  const variants = sendTarget.isPhone ? phoneVariants(sanitized) : [sanitized]
-  let workingPhone = sanitized
-  let waMessageId = ''
-  let lastError: unknown = null
-  for (const v of variants) {
-    try {
-      waMessageId = await attempt(v)
-      workingPhone = v
-      lastError = null
-      break
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      if (!isRecipientNotAllowedError(msg)) throw err
-      lastError = err
+    waMessageId = res.messageId
+  } else {
+    const attempt = async (phone: string): Promise<string> => {
+      const r = await sendTextMessage({
+        phoneNumberId: conn.phoneNumberId,
+        accessToken: conn.accessToken,
+        to: phone,
+        text: args.text,
+      })
+      return r.messageId
     }
-  }
-  if (lastError) throw lastError
 
-  if (sendTarget.isPhone && workingPhone !== sanitized) {
-    await db.from('contacts').update({ phone: workingPhone }).eq('id', contact.id)
+    const variants = sendTarget.isPhone ? phoneVariants(sanitized) : [sanitized]
+    let workingPhone = sanitized
+    let lastError: unknown = null
+    for (const v of variants) {
+      try {
+        waMessageId = await attempt(v)
+        workingPhone = v
+        lastError = null
+        break
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        if (!isRecipientNotAllowedError(msg)) throw err
+        lastError = err
+      }
+    }
+    if (lastError) throw lastError
+
+    if (sendTarget.isPhone && workingPhone !== sanitized) {
+      await db.from('contacts').update({ phone: workingPhone }).eq('id', contact.id)
+    }
   }
 
   const { error: msgErr } = await db.from('messages').insert({
@@ -232,44 +370,59 @@ export async function engineSendMedia(
   }
   const sanitized = sendTarget.target
 
-  const { phoneNumberId, accessToken } = await loadAccountMetaCredentials(
+  const conn = await resolveAccountWhatsAppConnection(
     db,
     args.accountId,
+    args.conversationId,
   )
 
-  const attempt = async (phone: string): Promise<string> => {
-    const r = await sendMediaMessage({
-      phoneNumberId,
-      accessToken,
-      to: phone,
+  let waMessageId = ''
+
+  if (conn.provider === 'waha') {
+    const res = await wahaProvider.sendMedia({
+      phoneNumberId: conn.sessionName,
+      accessToken: '',
+      to: sanitized,
       kind: args.kind,
       link: args.link,
       caption: args.caption,
       filename: args.filename,
     })
-    return r.messageId
-  }
-
-  const variants = sendTarget.isPhone ? phoneVariants(sanitized) : [sanitized]
-  let workingPhone = sanitized
-  let waMessageId = ''
-  let lastError: unknown = null
-  for (const v of variants) {
-    try {
-      waMessageId = await attempt(v)
-      workingPhone = v
-      lastError = null
-      break
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      if (!isRecipientNotAllowedError(msg)) throw err
-      lastError = err
+    waMessageId = res.messageId
+  } else {
+    const attempt = async (phone: string): Promise<string> => {
+      const r = await sendMediaMessage({
+        phoneNumberId: conn.phoneNumberId,
+        accessToken: conn.accessToken,
+        to: phone,
+        kind: args.kind,
+        link: args.link,
+        caption: args.caption,
+        filename: args.filename,
+      })
+      return r.messageId
     }
-  }
-  if (lastError) throw lastError
 
-  if (sendTarget.isPhone && workingPhone !== sanitized) {
-    await db.from('contacts').update({ phone: workingPhone }).eq('id', contact.id)
+    const variants = sendTarget.isPhone ? phoneVariants(sanitized) : [sanitized]
+    let workingPhone = sanitized
+    let lastError: unknown = null
+    for (const v of variants) {
+      try {
+        waMessageId = await attempt(v)
+        workingPhone = v
+        lastError = null
+        break
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        if (!isRecipientNotAllowedError(msg)) throw err
+        lastError = err
+      }
+    }
+    if (lastError) throw lastError
+
+    if (sendTarget.isPhone && workingPhone !== sanitized) {
+      await db.from('contacts').update({ phone: workingPhone }).eq('id', contact.id)
+    }
   }
 
   // content_type='image'|'video'|'document' — these are already in the
@@ -388,60 +541,95 @@ async function sendInteractiveViaMeta(
   }
   const sanitized = sendTarget.target
 
-  const { phoneNumberId, accessToken } = await loadAccountMetaCredentials(
+  const conn = await resolveAccountWhatsAppConnection(
     db,
     input.accountId,
+    input.conversationId,
   )
 
-  const attempt = async (phone: string): Promise<string> => {
+  let waMessageId = ''
+  let deliveredText = input.bodyText
+
+  if (conn.provider === 'waha') {
     if (input.kind === 'buttons') {
-      const r = await sendInteractiveButtons({
-        phoneNumberId,
-        accessToken,
+      const headerPart = input.headerText ? `*${input.headerText}*\n\n` : ''
+      const footerPart = input.footerText ? `\n\n_${input.footerText}_` : ''
+      const buttonsPart = input.buttons
+        .map((b, i) => `${i + 1}️⃣ *${b.title}*`)
+        .join('\n')
+      deliveredText = `${headerPart}${input.bodyText}\n\n${buttonsPart}${footerPart}\n\n👉 _Responda com o número ou título da opção desejada._`
+    } else {
+      const headerPart = input.headerText ? `*${input.headerText}*\n\n` : ''
+      const footerPart = input.footerText ? `\n\n_${input.footerText}_` : ''
+      const sectionsPart = input.sections
+        .map((s) => {
+          const sTitle = s.title ? `📁 *${s.title}*\n` : ''
+          const sRows = s.rows
+            .map(
+              (r, i) =>
+                `${i + 1}️⃣ *${r.title}*${r.description ? ` - ${r.description}` : ''}`,
+            )
+            .join('\n')
+          return `${sTitle}${sRows}`
+        })
+        .join('\n\n')
+      deliveredText = `${headerPart}${input.bodyText}\n\n${sectionsPart}${footerPart}\n\n👉 _Responda com o número ou título da opção desejada._`
+    }
+
+    const res = await wahaProvider.sendText({
+      phoneNumberId: conn.sessionName,
+      accessToken: '',
+      to: sanitized,
+      text: deliveredText,
+    })
+    waMessageId = res.messageId
+  } else {
+    const attempt = async (phone: string): Promise<string> => {
+      if (input.kind === 'buttons') {
+        const r = await sendInteractiveButtons({
+          phoneNumberId: conn.phoneNumberId,
+          accessToken: conn.accessToken,
+          to: phone,
+          bodyText: input.bodyText,
+          buttons: input.buttons,
+          headerText: input.headerText,
+          footerText: input.footerText,
+        })
+        return r.messageId
+      }
+      const r = await sendInteractiveList({
+        phoneNumberId: conn.phoneNumberId,
+        accessToken: conn.accessToken,
         to: phone,
         bodyText: input.bodyText,
-        buttons: input.buttons,
+        buttonLabel: input.buttonLabel,
+        sections: input.sections,
         headerText: input.headerText,
         footerText: input.footerText,
       })
       return r.messageId
     }
-    const r = await sendInteractiveList({
-      phoneNumberId,
-      accessToken,
-      to: phone,
-      bodyText: input.bodyText,
-      buttonLabel: input.buttonLabel,
-      sections: input.sections,
-      headerText: input.headerText,
-      footerText: input.footerText,
-    })
-    return r.messageId
-  }
 
-  // Same phone-variant retry as automations/meta-send.ts. Numbers
-  // registered with/without a trunk 0 + Meta's sandbox quirks all
-  // need this to reliably land a message.
-  const variants = sendTarget.isPhone ? phoneVariants(sanitized) : [sanitized]
-  let workingPhone = sanitized
-  let waMessageId = ''
-  let lastError: unknown = null
-  for (const v of variants) {
-    try {
-      waMessageId = await attempt(v)
-      workingPhone = v
-      lastError = null
-      break
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      if (!isRecipientNotAllowedError(msg)) throw err
-      lastError = err
+    const variants = sendTarget.isPhone ? phoneVariants(sanitized) : [sanitized]
+    let workingPhone = sanitized
+    let lastError: unknown = null
+    for (const v of variants) {
+      try {
+        waMessageId = await attempt(v)
+        workingPhone = v
+        lastError = null
+        break
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        if (!isRecipientNotAllowedError(msg)) throw err
+        lastError = err
+      }
     }
-  }
-  if (lastError) throw lastError
+    if (lastError) throw lastError
 
-  if (sendTarget.isPhone && workingPhone !== sanitized) {
-    await db.from('contacts').update({ phone: workingPhone }).eq('id', contact.id)
+    if (sendTarget.isPhone && workingPhone !== sanitized) {
+      await db.from('contacts').update({ phone: workingPhone }).eq('id', contact.id)
+    }
   }
 
   // Persist the bot's prompt to the messages table so it appears in
@@ -477,7 +665,7 @@ async function sendInteractiveViaMeta(
     conversation_id: input.conversationId,
     sender_type: 'bot',
     content_type: 'interactive',
-    content_text: input.bodyText,
+    content_text: deliveredText,
     interactive_payload: interactivePayload,
     message_id: waMessageId,
     status: 'sent',
@@ -489,7 +677,7 @@ async function sendInteractiveViaMeta(
   await db
     .from('conversations')
     .update({
-      last_message_text: input.bodyText,
+      last_message_text: deliveredText,
       last_message_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     })

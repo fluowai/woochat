@@ -308,6 +308,26 @@ export interface GoogleSheetsNodeConfig {
   next_node_key: string;
 }
 
+export interface AbSplitNodeConfig {
+  split_percentage: number;
+  branch_a_label?: string;
+  branch_a_next_node_key: string | null;
+  branch_b_label?: string;
+  branch_b_next_node_key: string | null;
+}
+
+export interface MetaFlowNodeConfig {
+  flow_id: string;
+  flow_cta: string;
+  flow_token?: string;
+  flow_action?: "navigate" | "data_exchange";
+  screen_id?: string;
+  body_text: string;
+  header_text?: string;
+  footer_text?: string;
+  next_node_key: string | null;
+}
+
 /**
  * Total union — every concrete node_type supported in funnels.
  * Full Typebot feature taxonomy without suppressing any feature.
@@ -320,6 +340,7 @@ export type FlowNodeConfig =
   | { node_type: "send_list"; config: SendListNodeConfig }
   | { node_type: "send_media"; config: SendMediaNodeConfig }
   | { node_type: "embed"; config: EmbedNodeConfig }
+  | { node_type: "meta_flow"; config: MetaFlowNodeConfig }
   // Inputs
   | { node_type: "collect_input"; config: CollectInputNodeConfig }
   | { node_type: "collect_number"; config: CollectNumberNodeConfig }
@@ -335,6 +356,7 @@ export type FlowNodeConfig =
   | { node_type: "wait_delay"; config: WaitDelayNodeConfig }
   | { node_type: "redirect"; config: RedirectNodeConfig }
   | { node_type: "code_script"; config: CodeScriptNodeConfig }
+  | { node_type: "ab_split"; config: AbSplitNodeConfig }
   | { node_type: "handoff"; config: HandoffNodeConfig }
   | { node_type: "end"; config: EndNodeConfig }
   // Integrations

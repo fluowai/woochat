@@ -32,6 +32,8 @@ import {
   Briefcase,
   Mail,
   FileSpreadsheet,
+  Smartphone,
+  Split,
 } from 'lucide-react';
 import { type NodeType } from './shared';
 import { Badge } from '@/components/ui/badge';
@@ -83,6 +85,15 @@ export const SIDEBAR_SECTIONS: {
         colorClass: 'text-blue-400',
         bgClass: 'bg-blue-500/10',
         borderClass: 'hover:border-blue-500/50',
+      },
+      {
+        type: 'meta_flow',
+        label: 'WhatsApp Flow (Meta)',
+        description: 'Abre formulário interativo nativo do WhatsApp',
+        icon: Smartphone,
+        colorClass: 'text-primary',
+        bgClass: 'bg-primary/10',
+        borderClass: 'hover:border-primary/50',
       },
     ],
   },
@@ -239,6 +250,15 @@ export const SIDEBAR_SECTIONS: {
         colorClass: 'text-purple-400',
         bgClass: 'bg-purple-500/10',
         borderClass: 'hover:border-purple-500/50',
+      },
+      {
+        type: 'ab_split',
+        label: 'Teste A/B',
+        description: 'Distribui tráfego entre ramos A e B com porcentagem',
+        icon: Split,
+        colorClass: 'text-primary',
+        bgClass: 'bg-primary/10',
+        borderClass: 'hover:border-primary/50',
       },
       {
         type: 'handoff',
