@@ -9,7 +9,7 @@ import {
 } from "@/lib/inbox/conversations";
 import { cn } from "@/lib/utils";
 import type { Conversation, ConversationStatus, Tag } from "@/types";
-import { Search, ChevronDown, X, Clock, MessageSquare, Users, CheckSquare, Trash2, Loader2 } from "lucide-react";
+import { Search, ChevronDown, X, Clock, MessageSquare, Users, CheckSquare, Trash2, Loader2, RefreshCw } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { computeSlaStatus } from "@/lib/routing/round-robin";
 import { useTranslations } from "next-intl";

@@ -2,6 +2,17 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-18 — Correção do Build Docker CI (Deploy Portainer #77)
+
+- **Causa Raiz da Falha no `npm run build` do Docker**:
+  1. No arquivo `src/components/inbox/conversation-list.tsx`, o ícone `<RefreshCw />` foi utilizado no botão de sincronização mas faltava em `import { ... } from "lucide-react"`, provocando erro de compilação durante o bundle Next.js.
+  2. No `.dockerignore`, faltavam as pastas espelho e arquivos locais (`wacrm-main`, `scratch`, `DEV`, `.omx`, `.woodesk`), fazendo com que o contexto de build do Docker copiasse uma cópia redundante da base de código para dentro do container.
+- **Correções aplicadas**:
+  - `src/components/inbox/conversation-list.tsx`: adicionado `RefreshCw` aos imports de `lucide-react`.
+  - `.dockerignore`: adicionadas as exclusões `wacrm-main`, `scratch`, `DEV`, `.omx`, `.woodesk`.
+- **Validação**:
+  - Testes automatizados Vitest: 7 arquivos e 60 testes passando 100%.
+
 ## 2026-11-18 — Suporte Completo a Mensagens de Grupos no WhatsApp (WAHA), Sincronização Automática, Exibição de Avatar do Contato e Melhoria de Usabilidade/Espaçamento no Chat
 
 - **Diagnóstico das falhas reportadas**:
