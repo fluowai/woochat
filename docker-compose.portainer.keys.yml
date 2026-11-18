@@ -100,6 +100,45 @@ services:
       restart_policy:
         condition: any
 
+  # ----------------------------------------------------------------------------
+  # 3. Motor Isolado de Voz: WaCalls (WhatsApp VoIP WebRTC em Go)
+  # ----------------------------------------------------------------------------
+  woocrm-wacalls:
+    image: ghcr.io/fluowai/wacalls:latest
+    networks:
+      - woo-network
+    command:
+      - /app/wacalls
+      - -addr
+      - :8080
+      - -db
+      - /data/wacalls.db
+      - -static
+      - /app/client/dist
+    environment:
+      - TZ=America/Sao_Paulo
+    volumes:
+      - woocrm-wacalls-data:/data
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+      labels:
+        - 'traefik.enable=true'
+        - 'traefik.docker.network=woo-network'
+        - 'traefik.http.routers.wacalls.rule=Host(`calls.wootech.com.br`) || Host(`calls.woocrm.wootech.com.br`)'
+        - 'traefik.http.routers.wacalls.entrypoints=websecure'
+        - 'traefik.http.routers.wacalls.tls=true'
+        - 'traefik.http.routers.wacalls.tls.certresolver=letsencrypt'
+        - 'traefik.http.routers.wacalls.service=wacalls'
+        - 'traefik.http.services.wacalls.loadbalancer.server.port=8080'
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://localhost:8080/api/sessions']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
   # 4. Cache & PubSub em Memória (Redis 7)
   # ----------------------------------------------------------------------------
   woocrm-redis:
@@ -273,6 +312,8 @@ networks:
 volumes:
   woocrm-waha-data:
     name: woocrm-waha-data
+  woocrm-wacalls-data:
+    name: woocrm-wacalls-data
   woocrm-redis-data:
     name: woocrm-redis-data
   typebot-db-data:

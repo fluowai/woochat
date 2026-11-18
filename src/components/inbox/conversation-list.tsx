@@ -75,7 +75,7 @@ export function ConversationList({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  
+
   const FILTER_OPTIONS: { label: string; value: InboxFilter }[] = useMemo(() => [
     { label: t("filterAll"), value: "all" },
     { label: t("filterUnread"), value: "unread" },
@@ -388,8 +388,8 @@ export function ConversationList({
         <div className="flex flex-wrap items-center gap-1">
           <DropdownMenu>
             <DropdownMenuTrigger className="inline-flex items-center justify-center h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground rounded-md hover:bg-muted">
-                {activeFilter?.label ?? t("filterAll")}
-                <ChevronDown className="h-3 w-3" />
+              {activeFilter?.label ?? t("filterAll")}
+              <ChevronDown className="h-3 w-3" />
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="start"
@@ -744,8 +744,8 @@ function ConversationItem({
 
   const timeAgo = conversation.last_message_at
     ? formatDistanceToNow(new Date(conversation.last_message_at), {
-        addSuffix: false,
-      })
+      addSuffix: false,
+    })
     : "";
 
   const sla = conversation.waiting_since
@@ -811,11 +811,11 @@ function ConversationItem({
                 className={cn(
                   "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium border shrink-0 transition-colors",
                   sla.status === "breached" &&
-                    "bg-destructive/15 text-destructive border-destructive/30 font-bold animate-pulse",
+                  "bg-destructive/15 text-destructive border-destructive/30 font-bold animate-pulse",
                   sla.status === "warning" &&
-                    "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30 font-semibold",
+                  "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30 font-semibold",
                   sla.status === "ok" &&
-                    "bg-muted text-muted-foreground border-border"
+                  "bg-muted text-muted-foreground border-border"
                 )}
                 title={`Aguardando resposta há ${sla.formattedElapsed}`}
               >

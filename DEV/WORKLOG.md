@@ -2,6 +2,23 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-18 — Restauração do Módulo de Chamadas de Voz (WaCalls), QR Code e Integração Isolada na Stack
+
+- **Diagnóstico das falhas reportadas**:
+  1. **Tela de chamadas (`/calls`) não exibia discador nem QR Code**:
+     - O componente `src/app/(dashboard)/calls/page.tsx` havia sido substituído temporariamente por um card estático indicando "em preparação" durante a migração para o WAHA.
+     - O modal de conexão e escaneamento (`WooCallsConnectModal`) havia sido removido.
+     - A rota de sessão do CRM consultava endpoints inexistentes no WaCalls (como `/api/session/status` em vez de `/api/sessions`).
+  2. **Isolamento de Voz vs Mensagens**:
+     - O WAHA gerencia mensagens e atendimentos na porta 3000.
+     - O WaCalls opera de forma autônoma na porta 8080 (Go + whatsmeow + pion WebRTC + MLow codec) com seu próprio banco de dados SQLite persistido (`/data/wacalls.db`) e rota Traefik independente (`calls.wootech.com.br`).
+- **Implementações realizadas**:
+  1. `src/app/(dashboard)/calls/page.tsx`: restaurada tela com discador telefônico numérico, indicador de status da linha, histórico de chamadas e botão para escanear QR Code.
+  2. `src/components/settings/woocalls-connect-modal.tsx`: modal para gerar e escanear o QR Code em tempo real com contagem regressiva de expiração e detecção automática de conexão.
+  3. `src/app/api/woocalls/session/route.ts`: rota de ponte conectando o CRM aos endpoints oficiais do WaCalls (`GET /api/sessions`, `POST /api/sessions`).
+  4. `docker-compose.portainer.yml`: adicionado serviço `woocrm-wacalls` e volume `woocrm-wacalls-data` à stack oficial do Portainer.
+
+
 ## 2026-11-18 — Correção do Build Docker CI (Deploy Portainer #77)
 
 - **Causa Raiz da Falha no `npm run build` do Docker**:
