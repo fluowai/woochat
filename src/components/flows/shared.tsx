@@ -17,15 +17,32 @@
  */
 
 import {
+  ArrowUpRight,
+  AtSign,
+  Briefcase,
+  Calendar,
+  Clock,
+  Code,
+  CreditCard,
+  FileSpreadsheet,
   Flag,
   GitFork,
+  Globe,
+  Hash,
   Inbox,
+  Layers,
   ListChecks,
   ListPlus,
+  Mail,
   MessageCircle,
   Paperclip,
+  Phone,
   PlayCircle,
+  Radio,
+  Sparkles,
+  Star,
   Tag,
+  Upload,
   UserPlus,
   Workflow,
 } from 'lucide-react';
@@ -41,16 +58,38 @@ import { cn } from '@/lib/utils';
 // ============================================================
 
 export type NodeType =
+  // Messaging (Bubbles)
   | 'start'
   | 'send_message'
+  | 'send_media'
+  | 'embed'
+  // Inputs
+  | 'collect_input'
+  | 'collect_number'
+  | 'collect_email'
+  | 'collect_phone'
+  | 'collect_date'
   | 'send_buttons'
   | 'send_list'
-  | 'send_media'
-  | 'collect_input'
+  | 'rating'
+  | 'collect_file'
+  | 'payment'
+  // Logic
   | 'condition'
-  | 'set_tag'
+  | 'set_variable'
+  | 'wait_delay'
+  | 'redirect'
+  | 'code_script'
   | 'handoff'
-  | 'end';
+  | 'end'
+  // Integrations
+  | 'webhook'
+  | 'http_fetch'
+  | 'ai_chat'
+  | 'crm_lead'
+  | 'send_email'
+  | 'google_sheets'
+  | 'set_tag';
 
 export interface BuilderNode {
   node_key: string;
@@ -69,20 +108,21 @@ export interface BuilderNode {
 // `Flows.builder.categories.<id>`), not here.
 // ============================================================
 
-// ------------------------------------------------------------
-// Node categories — buckets the add-step menu groups types under so
-// the picker stays scannable as the type list grows, and so a fork
-// adding its own node types has an obvious place to slot them.
-//
-// Note there's no "Events / Triggers" category: in Woodesk a flow is
-// triggered by flow-level config (`trigger_type`), not by a node on
-// the canvas, so `start` is just the entry point under Flow control.
-// ------------------------------------------------------------
-
-export type NodeCategory = 'messaging' | 'logic' | 'flow';
+export type NodeCategory =
+  | 'messaging'
+  | 'inputs'
+  | 'logic'
+  | 'integrations'
+  | 'flow';
 
 /** The order categories render in the add-step menu. */
-export const NODE_CATEGORIES: NodeCategory[] = ['messaging', 'logic', 'flow'];
+export const NODE_CATEGORIES: NodeCategory[] = [
+  'messaging',
+  'inputs',
+  'logic',
+  'integrations',
+  'flow',
+];
 
 export const NODE_META: Record<
   NodeType,
@@ -97,17 +137,76 @@ export const NODE_META: Record<
     category: NodeCategory;
   }
 > = {
+  // Flow & Essentials
   start: {
     slugSeed: 'Start',
     icon: PlayCircle,
     color: 'text-emerald-400',
     category: 'flow',
   },
+  handoff: {
+    slugSeed: 'Handoff to agent',
+    icon: UserPlus,
+    color: 'text-orange-400',
+    category: 'flow',
+  },
+  end: {
+    slugSeed: 'End',
+    icon: Flag,
+    color: 'text-muted-foreground',
+    category: 'flow',
+  },
+
+  // Messaging (Bubbles)
   send_message: {
     slugSeed: 'Send message',
     icon: MessageCircle,
     color: 'text-sky-400',
     category: 'messaging',
+  },
+  send_media: {
+    slugSeed: 'Send media',
+    icon: Paperclip,
+    color: 'text-cyan-400',
+    category: 'messaging',
+  },
+  embed: {
+    slugSeed: 'Embed web',
+    icon: Globe,
+    color: 'text-blue-400',
+    category: 'messaging',
+  },
+
+  // Inputs
+  collect_input: {
+    slugSeed: 'Collect input',
+    icon: Inbox,
+    color: 'text-teal-400',
+    category: 'inputs',
+  },
+  collect_number: {
+    slugSeed: 'Collect number',
+    icon: Hash,
+    color: 'text-teal-500',
+    category: 'inputs',
+  },
+  collect_email: {
+    slugSeed: 'Collect email',
+    icon: AtSign,
+    color: 'text-teal-400',
+    category: 'inputs',
+  },
+  collect_phone: {
+    slugSeed: 'Collect phone',
+    icon: Phone,
+    color: 'text-emerald-400',
+    category: 'inputs',
+  },
+  collect_date: {
+    slugSeed: 'Collect date',
+    icon: Calendar,
+    color: 'text-amber-400',
+    category: 'inputs',
   },
   send_buttons: {
     slugSeed: 'Send buttons',
@@ -119,43 +218,101 @@ export const NODE_META: Record<
     slugSeed: 'Send list',
     icon: ListPlus,
     color: 'text-indigo-400',
-    category: 'messaging',
+    category: 'inputs',
   },
-  send_media: {
-    slugSeed: 'Send media',
-    icon: Paperclip,
-    color: 'text-cyan-400',
-    category: 'messaging',
+  rating: {
+    slugSeed: 'Rating NPS',
+    icon: Star,
+    color: 'text-yellow-400',
+    category: 'inputs',
   },
-  collect_input: {
-    slugSeed: 'Collect input',
-    icon: Inbox,
-    color: 'text-teal-400',
-    category: 'logic',
+  collect_file: {
+    slugSeed: 'Upload file',
+    icon: Upload,
+    color: 'text-violet-400',
+    category: 'inputs',
   },
+  payment: {
+    slugSeed: 'Payment link',
+    icon: CreditCard,
+    color: 'text-emerald-500',
+    category: 'inputs',
+  },
+
+  // Logic
   condition: {
     slugSeed: 'If / else',
     icon: GitFork,
     color: 'text-fuchsia-400',
     category: 'logic',
   },
+  set_variable: {
+    slugSeed: 'Set variable',
+    icon: Layers,
+    color: 'text-indigo-400',
+    category: 'logic',
+  },
+  wait_delay: {
+    slugSeed: 'Wait delay',
+    icon: Clock,
+    color: 'text-amber-400',
+    category: 'logic',
+  },
+  redirect: {
+    slugSeed: 'Redirect URL',
+    icon: ArrowUpRight,
+    color: 'text-sky-400',
+    category: 'logic',
+  },
+  code_script: {
+    slugSeed: 'Run script',
+    icon: Code,
+    color: 'text-purple-400',
+    category: 'logic',
+  },
+
+  // Integrations (powered by Wootech Brand & External Ecosystem)
+  webhook: {
+    slugSeed: 'Webhook HTTP',
+    icon: Radio,
+    color: 'text-primary',
+    category: 'integrations',
+  },
+  http_fetch: {
+    slugSeed: 'HTTP fetch',
+    icon: Radio,
+    color: 'text-primary',
+    category: 'integrations',
+  },
+  ai_chat: {
+    slugSeed: 'AI response',
+    icon: Sparkles,
+    color: 'text-primary',
+    category: 'integrations',
+  },
+  crm_lead: {
+    slugSeed: 'Create lead',
+    icon: Briefcase,
+    color: 'text-primary',
+    category: 'integrations',
+  },
+  send_email: {
+    slugSeed: 'Send email',
+    icon: Mail,
+    color: 'text-sky-400',
+    category: 'integrations',
+  },
+  google_sheets: {
+    slugSeed: 'Google sheets',
+    icon: FileSpreadsheet,
+    color: 'text-emerald-500',
+    category: 'integrations',
+  },
   set_tag: {
     slugSeed: 'Tag contact',
     icon: Tag,
     color: 'text-pink-400',
-    category: 'logic',
-  },
-  handoff: {
-    slugSeed: 'Handoff to agent',
-    icon: UserPlus,
-    color: 'text-amber-400',
-    category: 'flow',
-  },
-  end: {
-    slugSeed: 'End',
-    icon: Flag,
-    color: 'text-muted-foreground',
-    category: 'flow',
+    category: 'integrations',
   },
 };
 
@@ -187,16 +344,42 @@ export function groupNodeTypesByCategory(
 // ============================================================
 
 const NODE_HUE: Record<NodeType, { l: number; c: number; h: number }> = {
-  start: { l: 0.62, c: 0.13, h: 162 }, // emerald — the start, echoes WhatsApp green
-  send_message: { l: 0.6, c: 0.18, h: 293 }, // violet — the workhorse
-  send_buttons: { l: 0.62, c: 0.16, h: 254 }, // cobalt
-  send_list: { l: 0.62, c: 0.15, h: 277 }, // indigo
+  start: { l: 0.62, c: 0.13, h: 162 }, // emerald
+  handoff: { l: 0.65, c: 0.17, h: 16 }, // rose / hands off
+  end: { l: 0.55, c: 0.01, h: 260 }, // neutral grey
+
+  // Messaging
+  send_message: { l: 0.6, c: 0.18, h: 293 }, // violet
   send_media: { l: 0.65, c: 0.12, h: 210 }, // sky
-  collect_input: { l: 0.65, c: 0.1, h: 185 }, // teal — capture
-  condition: { l: 0.72, c: 0.15, h: 65 }, // amber — a fork in the road
+  embed: { l: 0.63, c: 0.15, h: 240 }, // blue
+
+  // Inputs
+  collect_input: { l: 0.65, c: 0.1, h: 185 }, // teal
+  collect_number: { l: 0.66, c: 0.12, h: 180 }, // teal-cyan
+  collect_email: { l: 0.64, c: 0.13, h: 190 }, // teal
+  collect_phone: { l: 0.62, c: 0.15, h: 155 }, // emerald
+  collect_date: { l: 0.72, c: 0.15, h: 75 }, // amber
+  send_buttons: { l: 0.68, c: 0.22, h: 45 }, // BRAND PRIMARY ORANGE
+  send_list: { l: 0.62, c: 0.15, h: 277 }, // indigo
+  rating: { l: 0.75, c: 0.18, h: 85 }, // yellow-amber
+  collect_file: { l: 0.62, c: 0.18, h: 290 }, // violet
+  payment: { l: 0.63, c: 0.18, h: 145 }, // green
+
+  // Logic
+  condition: { l: 0.72, c: 0.15, h: 65 }, // amber
+  set_variable: { l: 0.63, c: 0.16, h: 270 }, // purple
+  wait_delay: { l: 0.73, c: 0.14, h: 60 }, // amber
+  redirect: { l: 0.65, c: 0.14, h: 220 }, // sky
+  code_script: { l: 0.6, c: 0.2, h: 300 }, // fuchsia
+
+  // Integrations (Wootech / CRM Brand Primary Highlight)
+  webhook: { l: 0.68, c: 0.22, h: 45 }, // BRAND PRIMARY ORANGE
+  http_fetch: { l: 0.68, c: 0.22, h: 45 }, // BRAND PRIMARY ORANGE
+  ai_chat: { l: 0.68, c: 0.22, h: 45 }, // BRAND PRIMARY ORANGE
+  crm_lead: { l: 0.68, c: 0.22, h: 45 }, // BRAND PRIMARY ORANGE
+  send_email: { l: 0.65, c: 0.15, h: 215 }, // sky
+  google_sheets: { l: 0.63, c: 0.16, h: 150 }, // emerald
   set_tag: { l: 0.65, c: 0.15, h: 350 }, // pink
-  handoff: { l: 0.65, c: 0.17, h: 16 }, // rose — hands off
-  end: { l: 0.55, c: 0.01, h: 260 }, // neutral grey — terminal
 };
 
 export interface NodeColors {
@@ -414,5 +597,80 @@ export function summarizeNode(
       const note = typeof cfg.note === 'string' ? cfg.note : '';
       return note.length > 0 ? truncate(note) : null;
     }
+    case 'embed': {
+      const url = typeof cfg.url === 'string' ? cfg.url : '';
+      return url ? `Embed: ${truncate(url, 40)}` : null;
+    }
+    case 'collect_number':
+    case 'collect_email':
+    case 'collect_phone':
+    case 'collect_date':
+    case 'collect_file': {
+      const prompt = typeof cfg.prompt_text === 'string' ? cfg.prompt_text : '';
+      const varKey = typeof cfg.var_key === 'string' ? cfg.var_key : '';
+      const typeTag = node.node_type.replace('collect_', '');
+      if (prompt.length > 0) {
+        return varKey ? `${truncate(prompt, 40)} → (${typeTag}) vars.${varKey}` : truncate(prompt);
+      }
+      return varKey ? `→ (${typeTag}) vars.${varKey}` : null;
+    }
+    case 'rating': {
+      const prompt = typeof cfg.prompt_text === 'string' ? cfg.prompt_text : '';
+      const varKey = typeof cfg.var_key === 'string' ? cfg.var_key : '';
+      const scale = typeof cfg.scale === 'string' ? cfg.scale : '1-5';
+      if (prompt.length > 0) {
+        return varKey ? `${truncate(prompt, 40)} → (★ ${scale}) vars.${varKey}` : truncate(prompt);
+      }
+      return varKey ? `→ (★ ${scale}) vars.${varKey}` : null;
+    }
+    case 'payment': {
+      const amount = typeof cfg.amount === 'number' ? cfg.amount : 0;
+      const text = typeof cfg.text === 'string' ? cfg.text : '';
+      return `Pagamento R$ ${amount.toFixed(2)}${text ? ` · ${truncate(text, 30)}` : ''}`;
+    }
+    case 'set_variable': {
+      const key = typeof cfg.var_key === 'string' ? cfg.var_key : '';
+      const val = typeof cfg.value === 'string' ? cfg.value : '';
+      return key ? `vars.${key} = "${truncate(val, 25)}"` : null;
+    }
+    case 'wait_delay': {
+      const sec = typeof cfg.delay_seconds === 'number' ? cfg.delay_seconds : 2;
+      return `Aguardar ${sec}s ${cfg.show_typing ? '(digitando...)' : ''}`.trim();
+    }
+    case 'redirect': {
+      const url = typeof cfg.url === 'string' ? cfg.url : '';
+      return url ? `Redirecionar: ${truncate(url, 40)}` : null;
+    }
+    case 'code_script': {
+      const code = typeof cfg.code === 'string' ? cfg.code : '';
+      return code ? `Script JS: ${truncate(code, 40)}` : 'Executar script JS';
+    }
+    case 'webhook':
+    case 'http_fetch': {
+      const method = typeof cfg.method === 'string' ? cfg.method : 'POST';
+      const url = typeof cfg.url === 'string' ? cfg.url : '';
+      return url ? `${method} ${truncate(url, 40)}` : 'Webhook HTTP';
+    }
+    case 'ai_chat': {
+      const prompt = typeof cfg.system_prompt === 'string' ? cfg.system_prompt : '';
+      const saveVar = typeof cfg.save_to_var === 'string' ? cfg.save_to_var : 'ai_reply';
+      return `IA: ${truncate(prompt || 'ChatGPT / Gemini', 35)} → vars.${saveVar}`;
+    }
+    case 'crm_lead': {
+      const title = typeof cfg.deal_title === 'string' ? cfg.deal_title : 'Novo Lead';
+      return `CRM: ${truncate(title, 35)}`;
+    }
+    case 'send_email': {
+      const to = typeof cfg.to_email === 'string' ? cfg.to_email : '';
+      const subj = typeof cfg.subject === 'string' ? cfg.subject : '';
+      return to ? `E-mail para: ${truncate(to, 25)}${subj ? ` · ${truncate(subj, 20)}` : ''}` : 'Enviar e-mail';
+    }
+    case 'google_sheets': {
+      const action = typeof cfg.action === 'string' ? cfg.action : 'append_row';
+      const sheet = typeof cfg.sheet_name === 'string' ? cfg.sheet_name : '';
+      return `Sheets: ${action}${sheet ? ` (${sheet})` : ''}`;
+    }
+    default:
+      return null;
   }
 }

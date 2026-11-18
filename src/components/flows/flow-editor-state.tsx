@@ -190,6 +190,54 @@ export function defaultConfigFor(type: NodeType): Record<string, unknown> {
       return { note: "" };
     case "end":
       return {};
+    case "embed":
+      return { url: "", caption: "", next_node_key: "" };
+    case "collect_number":
+      return { prompt_text: "", var_key: "numero", next_node_key: "" };
+    case "collect_email":
+      return { prompt_text: "", var_key: "email", retry_message: "Por favor informe um e-mail válido.", next_node_key: "" };
+    case "collect_phone":
+      return { prompt_text: "", var_key: "telefone", default_country: "BR", next_node_key: "" };
+    case "collect_date":
+      return { prompt_text: "", var_key: "data_agendamento", has_time: true, next_node_key: "" };
+    case "rating":
+      return { prompt_text: "", var_key: "avaliacao", scale: "1-5", icon_type: "stars", next_node_key: "" };
+    case "collect_file":
+      return { prompt_text: "", var_key: "arquivo_url", allowed_types: "any", next_node_key: "" };
+    case "payment":
+      return { text: "Efetue o pagamento para prosseguir", amount: 100, currency: "BRL", payment_link_url: "", var_key: "payment_status", next_node_key: "" };
+    case "set_variable":
+      return { var_key: "status_lead", value: "qualificado", mode: "static", next_node_key: "" };
+    case "wait_delay":
+      return { delay_seconds: 2, show_typing: true, next_node_key: "" };
+    case "redirect":
+      return { url: "", open_in_new_tab: true, next_node_key: "" };
+    case "code_script":
+      return { code: "// Execute JavaScript\nreturn true;", output_var: "script_result", next_node_key: "" };
+    case "webhook":
+    case "http_fetch":
+      return {
+        url: "",
+        method: "POST",
+        headers: [{ key: "Content-Type", value: "application/json" }],
+        body_json: "{\n  \"lead\": \"{{name}}\"\n}",
+        next_node_key: "",
+      };
+    case "ai_chat":
+      return {
+        system_prompt: "Você é um assistente comercial consultivo e atencioso.",
+        user_prompt: "{{last_user_message}}",
+        model: "gpt-4o",
+        temperature: 0.7,
+        save_to_var: "resposta_ia",
+        next_node_key: "",
+      };
+    case "crm_lead":
+      return { deal_title: "Lead Funil: {{name}}", value: 0, pipeline_id: "", stage_id: "", next_node_key: "" };
+    case "send_email":
+      return { to_email: "", subject: "Novo Lead Capturado", body_text: "Lead: {{name}}\nTelefone: {{telefone}}", next_node_key: "" };
+    case "google_sheets":
+      return { spreadsheet_id: "", sheet_name: "Página1", action: "append_row", next_node_key: "" };
   }
 }
 

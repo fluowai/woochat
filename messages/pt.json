@@ -28,7 +28,7 @@
     "calls": "Chamadas",
     "channels": "Canais",
     "automations": "Automações",
-    "flows": "Fluxos",
+    "flows": "Funis",
     "aiAgents": "Agentes de IA",
     "tasks": "Tarefas",
     "platform": "Mega Admin",
@@ -1365,8 +1365,10 @@
         "optionN": "Opção {n}"
       },
       "categories": {
-        "messaging": "Mensagens",
-        "logic": "Lógica e dados",
+        "messaging": "Mensagens (Bubbles)",
+        "inputs": "Entradas (Inputs)",
+        "logic": "Lógica & Controle",
+        "integrations": "Integrações & Ações",
         "flow": "Controle de fluxo"
       },
       "nodes": {
@@ -1388,15 +1390,87 @@
         },
         "send_media": {
           "label": "Enviar mídia",
-          "blurb": "Envia uma imagem, vídeo ou documento"
+          "blurb": "Envia uma imagem, vídeo, áudio ou documento"
+        },
+        "embed": {
+          "label": "Incorporar Web",
+          "blurb": "Incorpora iFrame ou link interativo"
         },
         "collect_input": {
-          "label": "Coletar resposta",
+          "label": "Resposta em texto",
           "blurb": "Faz uma pergunta e salva a resposta"
+        },
+        "collect_number": {
+          "label": "Número",
+          "blurb": "Coleta e valida um valor numérico"
+        },
+        "collect_email": {
+          "label": "E-mail",
+          "blurb": "Coleta e valida formato de e-mail"
+        },
+        "collect_phone": {
+          "label": "Telefone / WhatsApp",
+          "blurb": "Coleta número de telefone"
+        },
+        "collect_date": {
+          "label": "Data / Horário",
+          "blurb": "Coleta data para agendamento"
+        },
+        "rating": {
+          "label": "Avaliação / NPS",
+          "blurb": "Coleta avaliação em estrelas ou nota 1-10"
+        },
+        "collect_file": {
+          "label": "Upload de arquivo",
+          "blurb": "Permite que o lead envie arquivo ou comprovante"
+        },
+        "payment": {
+          "label": "Pagamento / Pix",
+          "blurb": "Gera link de pagamento e conversão direta"
         },
         "condition": {
           "label": "Se / senão",
           "blurb": "Ramifica com base em uma regra"
+        },
+        "set_variable": {
+          "label": "Definir variável",
+          "blurb": "Salva um valor customizado em uma variável"
+        },
+        "wait_delay": {
+          "label": "Aguardar (Delay)",
+          "blurb": "Pausa a execução simulando digitação"
+        },
+        "redirect": {
+          "label": "Redirecionar URL",
+          "blurb": "Abre página externa para o visitante"
+        },
+        "code_script": {
+          "label": "Executar código JS",
+          "blurb": "Executa script JavaScript customizado"
+        },
+        "webhook": {
+          "label": "Webhook HTTP",
+          "blurb": "Envia ou consulta API externa via HTTP"
+        },
+        "http_fetch": {
+          "label": "Requisição HTTP",
+          "blurb": "Envia ou consulta API externa via HTTP"
+        },
+        "ai_chat": {
+          "label": "Inteligência Artificial",
+          "blurb": "Gera respostas inteligentes via ChatGPT ou Gemini"
+        },
+        "crm_lead": {
+          "label": "Criar lead no CRM",
+          "blurb": "Cria negócio e cadastra contato no pipeline"
+        },
+        "send_email": {
+          "label": "Enviar e-mail",
+          "blurb": "Dispara notificação por e-mail"
+        },
+        "google_sheets": {
+          "label": "Google Planilhas",
+          "blurb": "Salva ou atualiza linha no Google Sheets"
         },
         "set_tag": {
           "label": "Marcar contato",

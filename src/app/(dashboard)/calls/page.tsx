@@ -6,20 +6,16 @@ import {
   PhoneIncoming,
   PhoneOutgoing,
   PhoneMissed,
-  User,
   Clock,
-  Search,
-  Sparkles,
   Delete,
   Smartphone,
-  Radio,
   Plus,
   AlertCircle,
   CheckCircle2,
   RefreshCw,
   ExternalLink,
   QrCode,
-  Zap,
+  Trash2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,6 +23,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { WooCallsConnectModal } from '@/components/settings/woocalls-connect-modal';
+
+interface VoiceSession {
+  id: string;
+  name: string;
+  phone: string | null;
+  jid: string;
+  paired: boolean;
+  state: string;
+  status: 'connected' | 'scan_qr' | 'pairing' | 'disconnected';
+  qrCode: string | null;
+}
 
 interface CallRecord {
   id: string;
@@ -70,15 +77,17 @@ const MOCK_RECENT_CALLS: CallRecord[] = [
 
 function CallsContent() {
   const [phoneNumber, setPhoneNumber] = useState('');
-  const [contactName, setContactName] = useState('');
-  const [searchContact, setSearchContact] = useState('');
 
-  // Voice line status from WaCalls
+  // Voice engine & multi-session state from WaCalls
   const [engineOnline, setEngineOnline] = useState(false);
-  const [lineStatus, setLineStatus] = useState<'connected' | 'scan_qr' | 'disconnected' | 'offline'>('disconnected');
-  const [connectedPhone, setConnectedPhone] = useState<string | null>(null);
+  const [sessions, setSessions] = useState<VoiceSession[]>([]);
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(true);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  // Modal control
   const [showConnectModal, setShowConnectModal] = useState(false);
+  const [targetSession, setTargetSession] = useState<{ id: string | null; name: string | null } | null>(null);
 
   const checkStatus = useCallback(async () => {
     try {
@@ -87,12 +96,22 @@ function CallsContent() {
       if (res.ok) {
         const data = await res.json();
         setEngineOnline(data.engineOnline ?? false);
-        setLineStatus(data.status || 'disconnected');
-        setConnectedPhone(data.phone || null);
+        const list: VoiceSession[] = Array.isArray(data.sessions) ? data.sessions : [];
+        setSessions(list);
+
+        // Keep or pick active session
+        setSelectedSessionId((current) => {
+          if (current && list.some((s) => s.id === current)) {
+            return current;
+          }
+          const connected = list.find((s) => s.paired);
+          return connected ? connected.id : list[0]?.id || null;
+        });
+      } else {
+        setEngineOnline(false);
       }
     } catch {
       setEngineOnline(false);
-      setLineStatus('offline');
     } finally {
       setLoadingStatus(false);
     }
@@ -102,6 +121,38 @@ function CallsContent() {
     checkStatus();
   }, [checkStatus]);
 
+  const handleOpenNewSessionModal = () => {
+    setTargetSession(null);
+    setShowConnectModal(true);
+  };
+
+  const handleOpenPairSessionModal = (session: VoiceSession) => {
+    setTargetSession({ id: session.id, name: session.name });
+    setShowConnectModal(true);
+  };
+
+  const handleDeleteSession = async (session: VoiceSession) => {
+    if (!confirm(`Deseja realmente remover a linha "${session.name}"?`)) {
+      return;
+    }
+    try {
+      setDeletingId(session.id);
+      const res = await fetch(`/api/woocalls/session?sessionId=${session.id}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        toast.success(`Linha "${session.name}" excluída.`);
+        await checkStatus();
+      } else {
+        toast.error('Erro ao excluir linha de voz.');
+      }
+    } catch {
+      toast.error('Falha de conexão com a API.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   const handleDigit = (digit: string) => {
     setPhoneNumber((prev) => prev + digit);
   };
@@ -110,27 +161,32 @@ function CallsContent() {
     setPhoneNumber((prev) => prev.slice(0, -1));
   };
 
+  const activeLine = sessions.find((s) => s.id === selectedSessionId) || sessions.find((s) => s.paired) || null;
+
   const handleStartCall = () => {
     const target = phoneNumber.trim();
     if (!target) {
       toast.error('Digite um número para discar');
       return;
     }
-    if (lineStatus !== 'connected') {
-      toast.error('É necessário escanear o QR Code para conectar a linha de voz antes de ligar.');
-      setShowConnectModal(true);
+
+    if (!activeLine || !activeLine.paired) {
+      toast.error('Selecione ou conecte uma linha de WhatsApp com QR Code antes de discar.');
+      handleOpenNewSessionModal();
       return;
     }
 
-    // Open standalone softphone or initiate call
     const callsBaseUrl = process.env.NEXT_PUBLIC_WACALLS_URL || 'https://calls.wootech.com.br';
+    const sessionParam = activeLine.id ? `&session=${encodeURIComponent(activeLine.id)}` : '';
+    const fullUrl = `${callsBaseUrl}?phone=${encodeURIComponent(target)}${sessionParam}`;
+
     const popup = window.open(
-      `${callsBaseUrl}?phone=${encodeURIComponent(target)}`,
+      fullUrl,
       'WaCallsSoftphone',
       'width=520,height=720,scrollbars=yes,resizable=yes'
     );
     if (!popup) {
-      window.location.href = `${callsBaseUrl}?phone=${encodeURIComponent(target)}`;
+      window.location.href = fullUrl;
     }
   };
 
@@ -159,73 +215,160 @@ function CallsContent() {
 
           <Button
             size="sm"
-            onClick={() => setShowConnectModal(true)}
+            onClick={handleOpenNewSessionModal}
             className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 h-9 shadow-sm"
           >
-            <QrCode className="h-4 w-4" />
-            {lineStatus === 'connected' ? 'Alterar Linha (QR Code)' : 'Escanear QR Code'}
+            <Plus className="h-4 w-4" />
+            Nova Linha de Voz
           </Button>
         </div>
       </div>
 
-      {/* Connection Status Card */}
-      <Card className="border-border bg-card/60 backdrop-blur-sm">
-        <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${
-              lineStatus === 'connected'
-                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
-            }`}>
-              <PhoneCall className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold">Linha de WhatsApp (Voz):</span>
-                {lineStatus === 'connected' ? (
-                  <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-[11px] gap-1">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                    Conectado & Pronto
-                  </Badge>
-                ) : (
-                  <Badge variant="outline" className="border-amber-500/40 text-amber-600 dark:text-amber-400 text-[11px] gap-1">
-                    <AlertCircle className="h-3 w-3" />
-                    Pendente de Escaneamento
-                  </Badge>
-                )}
+      {/* Engine Offline Warning */}
+      {!engineOnline && !loadingStatus && (
+        <Card className="border-amber-500/30 bg-amber-500/5">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <AlertCircle className="h-5 w-5 text-amber-500 shrink-0" />
+              <div>
+                <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">
+                  Motor WaCalls Offline ou Inicializando
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  O container de voz <code>woocrm-wacalls</code> não respondeu na rede interna. Verifique o serviço na stack do Portainer.
+                </p>
               </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {lineStatus === 'connected' && connectedPhone ? (
-                  <span>Número pareado: <strong className="font-mono text-foreground">{connectedPhone}</strong></span>
-                ) : (
-                  <span>Nenhum aparelho conectado para ligações de voz no momento.</span>
-                )}
-              </p>
             </div>
-          </div>
+            <Button size="sm" variant="outline" onClick={checkStatus} className="text-xs shrink-0">
+              Verificar Novamente
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
-          <div className="flex items-center gap-2">
-            {lineStatus !== 'connected' && (
+      {/* MULTI-LINES MANAGEMENT CARD */}
+      <Card className="border-border bg-card/60 backdrop-blur-sm">
+        <CardHeader className="pb-3 flex flex-row items-center justify-between">
+          <div>
+            <CardTitle className="text-base font-semibold flex items-center gap-2">
+              <PhoneCall className="h-4 w-4 text-emerald-500" />
+              Linhas de WhatsApp Conectadas ({sessions.filter((s) => s.paired).length}/{sessions.length})
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Gerencie suas linhas de atendimento por voz. Cada linha opera de forma independente.
+            </CardDescription>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleOpenNewSessionModal}
+            className="text-xs gap-1 h-8"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Adicionar Linha
+          </Button>
+        </CardHeader>
+
+        <CardContent className="pt-0">
+          {sessions.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border/80 p-6 text-center space-y-3">
+              <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                <Smartphone className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-xs font-semibold text-foreground">Nenhuma linha de voz configurada</p>
+                <p className="text-[11px] text-muted-foreground max-w-sm mx-auto">
+                  Crie uma conexão com nome (ex: Comercial, Suporte) e escaneie o QR Code para começar a ligar.
+                </p>
+              </div>
               <Button
                 size="sm"
-                onClick={() => setShowConnectModal(true)}
-                className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                onClick={handleOpenNewSessionModal}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5"
               >
                 <QrCode className="h-3.5 w-3.5" />
-                Escanear QR Agora
+                Criar Primeira Linha
               </Button>
-            )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {sessions.map((s) => {
+                const isSelected = s.id === selectedSessionId;
+                return (
+                  <div
+                    key={s.id}
+                    onClick={() => setSelectedSessionId(s.id)}
+                    className={`relative rounded-xl border p-3.5 transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+                      isSelected
+                        ? 'border-emerald-500 bg-emerald-500/5 shadow-sm ring-1 ring-emerald-500/20'
+                        : 'border-border bg-background hover:border-border/80 hover:bg-muted/30'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-bold text-foreground truncate">{s.name}</span>
+                          {isSelected && (
+                            <Badge className="bg-emerald-600 text-white text-[9px] px-1.5 py-0 h-4">
+                              Discador Ativo
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="font-mono text-[11px] text-muted-foreground">
+                          {s.phone ? (
+                            <strong className="text-foreground font-mono">{s.phone}</strong>
+                          ) : (
+                            <span className="italic">Sem número pareado</span>
+                          )}
+                        </p>
+                      </div>
 
-            <a
-              href="https://calls.wootech.com.br"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-md border border-border bg-background"
-            >
-              <span>Abrir Softphone WaCalls</span>
-              <ExternalLink className="h-3 w-3" />
-            </a>
-          </div>
+                      {s.paired ? (
+                        <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-[10px] gap-1 shrink-0">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Pronto
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="border-amber-500/40 text-amber-600 dark:text-amber-400 text-[10px] gap-1 shrink-0">
+                          <AlertCircle className="h-3 w-3" />
+                          QR Pendente
+                        </Badge>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-border/60 text-xs">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenPairSessionModal(s);
+                        }}
+                        className="h-7 px-2 text-[11px] text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 gap-1"
+                      >
+                        <QrCode className="h-3 w-3" />
+                        {s.paired ? 'Reconectar QR' : 'Escanear QR'}
+                      </Button>
+
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={deletingId === s.id}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteSession(s);
+                        }}
+                        className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                        title="Excluir linha"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -235,12 +378,21 @@ function CallsContent() {
         <div className="lg:col-span-5">
           <Card className="border-border">
             <CardHeader className="pb-3">
-              <CardTitle className="text-base font-semibold flex items-center gap-2">
-                <Smartphone className="h-4 w-4 text-emerald-500" />
-                Discador Telefônico
-              </CardTitle>
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base font-semibold flex items-center gap-2">
+                  <Smartphone className="h-4 w-4 text-emerald-500" />
+                  Discador Telefônico
+                </CardTitle>
+                {activeLine && (
+                  <Badge variant="outline" className="text-[10px] font-mono">
+                    Linha: {activeLine.name}
+                  </Badge>
+                )}
+              </div>
               <CardDescription className="text-xs">
-                Disque qualquer número de WhatsApp nacional ou internacional.
+                {activeLine?.paired
+                  ? `Discar usando ${activeLine.name} (${activeLine.phone || 'Ativo'})`
+                  : 'Nenhuma linha ativa selecionada'}
               </CardDescription>
             </CardHeader>
 
@@ -318,6 +470,16 @@ function CallsContent() {
                     Registro das últimas ligações realizadas e recebidas.
                   </CardDescription>
                 </div>
+
+                <a
+                  href="https://calls.wootech.com.br"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground px-2.5 py-1 rounded-md border border-border bg-background"
+                >
+                  <span>Softphone WaCalls</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
               </div>
             </CardHeader>
 
@@ -354,13 +516,13 @@ function CallsContent() {
         </div>
       </div>
 
-      {/* Modal de Conexão com QR Code */}
+      {/* Modal de Conexão com QR Code e Criação Nomeada */}
       <WooCallsConnectModal
         open={showConnectModal}
         onOpenChange={setShowConnectModal}
-        onConnected={(phone) => {
-          setConnectedPhone(phone);
-          setLineStatus('connected');
+        targetSessionId={targetSession?.id || null}
+        targetSessionName={targetSession?.name || null}
+        onConnected={() => {
           checkStatus();
         }}
       />

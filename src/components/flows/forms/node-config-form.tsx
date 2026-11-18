@@ -212,6 +212,155 @@ export function NodeConfigForm({
           {t("endNodeHelp")}
         </p>
       );
+
+    case "embed":
+      return (
+        <EmbedForm
+          cfg={cfg as any}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
+
+    case "collect_number":
+    case "collect_email":
+    case "collect_phone":
+    case "collect_date":
+    case "collect_file":
+      return (
+        <TypedInputForm
+          type={node.node_type}
+          cfg={cfg as any}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
+
+    case "rating":
+      return (
+        <RatingForm
+          cfg={cfg as any}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
+
+    case "payment":
+      return (
+        <PaymentForm
+          cfg={cfg as any}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
+
+    case "set_variable":
+      return (
+        <SetVariableForm
+          cfg={cfg as any}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
+
+    case "wait_delay":
+      return (
+        <WaitDelayForm
+          cfg={cfg as any}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
+
+    case "redirect":
+      return (
+        <RedirectForm
+          cfg={cfg as any}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
+
+    case "code_script":
+      return (
+        <CodeScriptForm
+          cfg={cfg as any}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
+
+    case "webhook":
+    case "http_fetch":
+      return (
+        <WebhookForm
+          cfg={cfg as any}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
+
+    case "ai_chat":
+      return (
+        <AiChatForm
+          cfg={cfg as any}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
+
+    case "crm_lead":
+      return (
+        <CrmLeadForm
+          cfg={cfg as any}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
+
+    case "send_email":
+      return (
+        <SendEmailForm
+          cfg={cfg as any}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
+
+    case "google_sheets":
+      return (
+        <GoogleSheetsForm
+          cfg={cfg as any}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
   }
 }
 
@@ -1059,6 +1208,648 @@ function SendMediaForm({
         currentKey={currentKey}
         onChange={(v) => onUpdateConfig({ next_node_key: v })}
         label={t("advanceAfterSending")}
+      />
+    </>
+  );
+}
+
+// ============================================================
+// Extended Forms (Typebot Full Compatibility)
+// ============================================================
+
+function EmbedForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  cfg: { url?: string; caption?: string; next_node_key?: string };
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  return (
+    <>
+      <TextRow
+        label="URL do Embed / iFrame"
+        value={cfg.url ?? ""}
+        onChange={(v) => onUpdateConfig({ url: v })}
+      />
+      <TextRow
+        label="Legenda (opcional)"
+        value={cfg.caption ?? ""}
+        onChange={(v) => onUpdateConfig({ caption: v })}
+      />
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("advancesTo")}
+      />
+    </>
+  );
+}
+
+function TypedInputForm({
+  type,
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  type: string;
+  cfg: { prompt_text?: string; var_key?: string; next_node_key?: string };
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  const typeLabels: Record<string, string> = {
+    collect_number: "Pergunta (Número)",
+    collect_email: "Pergunta (E-mail)",
+    collect_phone: "Pergunta (Telefone / WhatsApp)",
+    collect_date: "Pergunta (Data / Agendamento)",
+    collect_file: "Instrução de Upload de Arquivo",
+  };
+
+  return (
+    <>
+      <TextRow
+        label={typeLabels[type] || t("promptToCustomer")}
+        value={cfg.prompt_text ?? ""}
+        onChange={(v) => onUpdateConfig({ prompt_text: v })}
+        rows={2}
+      />
+      <div>
+        <label className="mb-1 block text-xs text-muted-foreground">
+          {t("varKeyLabel")}
+        </label>
+        <Input
+          value={cfg.var_key ?? ""}
+          onChange={(e) =>
+            onUpdateConfig({
+              var_key: e.target.value.replace(/[^a-zA-Z0-9_]/g, ""),
+            })
+          }
+          placeholder="ex: email, telefone, data"
+          className="bg-muted font-mono text-xs"
+        />
+        <p className="mt-1 text-[10px] text-muted-foreground">
+          Salvo em{" "}
+          <code className="rounded bg-muted px-1">
+            {"{{vars."}{cfg.var_key || "campo"}{"}}"}
+          </code>
+        </p>
+      </div>
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("advanceAfterCapture")}
+      />
+    </>
+  );
+}
+
+function RatingForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  cfg: { prompt_text?: string; var_key?: string; scale?: string; next_node_key?: string };
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  return (
+    <>
+      <TextRow
+        label="Pergunta da Avaliação"
+        value={cfg.prompt_text ?? ""}
+        onChange={(v) => onUpdateConfig({ prompt_text: v })}
+        rows={2}
+      />
+      <div>
+        <label className="mb-1 block text-xs text-muted-foreground">Escala</label>
+        <Select
+          value={cfg.scale || "1-5"}
+          onValueChange={(v) => onUpdateConfig({ scale: v })}
+        >
+          <SelectTrigger className="bg-muted text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="1-5">1 a 5 Estrelas</SelectItem>
+            <SelectItem value="1-10">1 a 10 (NPS)</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div>
+        <label className="mb-1 block text-xs text-muted-foreground">Salvar nota em</label>
+        <Input
+          value={cfg.var_key ?? "nota"}
+          onChange={(e) => onUpdateConfig({ var_key: e.target.value })}
+          className="bg-muted font-mono text-xs"
+        />
+      </div>
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("advanceAfterCapture")}
+      />
+    </>
+  );
+}
+
+function PaymentForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  cfg: { text?: string; amount?: number; payment_link_url?: string; var_key?: string; next_node_key?: string };
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  return (
+    <>
+      <TextRow
+        label="Mensagem de Cobrança"
+        value={cfg.text ?? ""}
+        onChange={(v) => onUpdateConfig({ text: v })}
+      />
+      <div>
+        <label className="mb-1 block text-xs text-muted-foreground">Valor (R$)</label>
+        <Input
+          type="number"
+          value={cfg.amount ?? 100}
+          onChange={(e) => onUpdateConfig({ amount: parseFloat(e.target.value) || 0 })}
+          className="bg-muted text-xs"
+        />
+      </div>
+      <TextRow
+        label="Link de Pagamento / Checkout (Pix, Stripe ou Asaas)"
+        value={cfg.payment_link_url ?? ""}
+        onChange={(v) => onUpdateConfig({ payment_link_url: v })}
+      />
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("advancesTo")}
+      />
+    </>
+  );
+}
+
+function SetVariableForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  cfg: { var_key?: string; value?: string; next_node_key?: string };
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  return (
+    <>
+      <div>
+        <label className="mb-1 block text-xs text-muted-foreground">Nome da Variável</label>
+        <Input
+          value={cfg.var_key ?? ""}
+          onChange={(e) => onUpdateConfig({ var_key: e.target.value })}
+          placeholder="ex: status_lead, plano_escolhido"
+          className="bg-muted font-mono text-xs"
+        />
+      </div>
+      <TextRow
+        label="Valor a Atribuir (suporta {{vars.x}})"
+        value={cfg.value ?? ""}
+        onChange={(v) => onUpdateConfig({ value: v })}
+      />
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("advancesTo")}
+      />
+    </>
+  );
+}
+
+function WaitDelayForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  cfg: { delay_seconds?: number; show_typing?: boolean; next_node_key?: string };
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  return (
+    <>
+      <div>
+        <label className="mb-1 block text-xs text-muted-foreground">Tempo de Espera (segundos)</label>
+        <Input
+          type="number"
+          min={1}
+          max={60}
+          value={cfg.delay_seconds ?? 2}
+          onChange={(e) => onUpdateConfig({ delay_seconds: parseInt(e.target.value, 10) || 1 })}
+          className="bg-muted text-xs"
+        />
+      </div>
+      <div className="flex items-center gap-2 pt-1">
+        <input
+          type="checkbox"
+          id="show_typing"
+          checked={cfg.show_typing ?? true}
+          onChange={(e) => onUpdateConfig({ show_typing: e.target.checked })}
+          className="rounded border-border accent-primary"
+        />
+        <label htmlFor="show_typing" className="text-xs text-foreground cursor-pointer">
+          Simular status "digitando..." durante a pausa
+        </label>
+      </div>
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("advancesTo")}
+      />
+    </>
+  );
+}
+
+function RedirectForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  cfg: { url?: string; open_in_new_tab?: boolean; next_node_key?: string };
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  return (
+    <>
+      <TextRow
+        label="URL de Destino"
+        value={cfg.url ?? ""}
+        onChange={(v) => onUpdateConfig({ url: v })}
+      />
+      <div className="flex items-center gap-2 pt-1">
+        <input
+          type="checkbox"
+          id="open_tab"
+          checked={cfg.open_in_new_tab ?? true}
+          onChange={(e) => onUpdateConfig({ open_in_new_tab: e.target.checked })}
+          className="rounded border-border accent-primary"
+        />
+        <label htmlFor="open_tab" className="text-xs text-foreground cursor-pointer">
+          Abrir em nova aba do navegador
+        </label>
+      </div>
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("advancesTo")}
+      />
+    </>
+  );
+}
+
+function CodeScriptForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  cfg: { code?: string; output_var?: string; next_node_key?: string };
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  return (
+    <>
+      <TextRow
+        label="Código JavaScript Customizado"
+        value={cfg.code ?? ""}
+        onChange={(v) => onUpdateConfig({ code: v })}
+        rows={4}
+      />
+      <div>
+        <label className="mb-1 block text-xs text-muted-foreground">Gravar retorno em</label>
+        <Input
+          value={cfg.output_var ?? "script_result"}
+          onChange={(e) => onUpdateConfig({ output_var: e.target.value })}
+          className="bg-muted font-mono text-xs"
+        />
+      </div>
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("advancesTo")}
+      />
+    </>
+  );
+}
+
+function WebhookForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  cfg: {
+    url?: string;
+    method?: string;
+    headers?: Array<{ key: string; value: string }>;
+    body_json?: string;
+    next_node_key?: string;
+  };
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  return (
+    <>
+      <div className="grid grid-cols-3 gap-2">
+        <div>
+          <label className="mb-1 block text-xs text-muted-foreground">Método</label>
+          <Select
+            value={cfg.method || "POST"}
+            onValueChange={(v) => onUpdateConfig({ method: v })}
+          >
+            <SelectTrigger className="bg-muted text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="POST">POST</SelectItem>
+              <SelectItem value="GET">GET</SelectItem>
+              <SelectItem value="PUT">PUT</SelectItem>
+              <SelectItem value="PATCH">PATCH</SelectItem>
+              <SelectItem value="DELETE">DELETE</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="col-span-2">
+          <TextRow
+            label="URL do Endpoint"
+            value={cfg.url ?? ""}
+            onChange={(v) => onUpdateConfig({ url: v })}
+          />
+        </div>
+      </div>
+      <TextRow
+        label="Corpo da Requisição JSON (suporta {{vars.x}})"
+        value={cfg.body_json ?? "{\n  \"lead\": \"{{name}}\"\n}"}
+        onChange={(v) => onUpdateConfig({ body_json: v })}
+        rows={4}
+      />
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("advancesTo")}
+      />
+    </>
+  );
+}
+
+function AiChatForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  cfg: {
+    system_prompt?: string;
+    user_prompt?: string;
+    model?: string;
+    save_to_var?: string;
+    next_node_key?: string;
+  };
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  return (
+    <>
+      <div>
+        <label className="mb-1 block text-xs text-muted-foreground">Modelo de IA</label>
+        <Select
+          value={cfg.model || "gpt-4o"}
+          onValueChange={(v) => onUpdateConfig({ model: v })}
+        >
+          <SelectTrigger className="bg-muted text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="gpt-4o">OpenAI GPT-4o (Mais Preciso)</SelectItem>
+            <SelectItem value="gpt-4o-mini">OpenAI GPT-4o Mini (Rápido)</SelectItem>
+            <SelectItem value="gemini-1.5-flash">Google Gemini 1.5 Flash</SelectItem>
+            <SelectItem value="gemini-1.5-pro">Google Gemini 1.5 Pro</SelectItem>
+            <SelectItem value="claude-3-5-sonnet">Anthropic Claude 3.5 Sonnet</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <TextRow
+        label="Prompt de Sistema (Instruções e Personalidade da IA)"
+        value={cfg.system_prompt ?? ""}
+        onChange={(v) => onUpdateConfig({ system_prompt: v })}
+        rows={3}
+      />
+      <TextRow
+        label="Mensagem de Entrada (padrão: {{last_user_message}})"
+        value={cfg.user_prompt ?? "{{last_user_message}}"}
+        onChange={(v) => onUpdateConfig({ user_prompt: v })}
+      />
+      <div>
+        <label className="mb-1 block text-xs text-muted-foreground">Salvar Resposta da IA em</label>
+        <Input
+          value={cfg.save_to_var ?? "resposta_ia"}
+          onChange={(e) => onUpdateConfig({ save_to_var: e.target.value })}
+          className="bg-muted font-mono text-xs"
+        />
+      </div>
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("advancesTo")}
+      />
+    </>
+  );
+}
+
+function CrmLeadForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  cfg: { deal_title?: string; value?: number; next_node_key?: string };
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  return (
+    <>
+      <TextRow
+        label="Título do Negócio no CRM (ex: Lead: {{name}})"
+        value={cfg.deal_title ?? "Lead Funil: {{name}}"}
+        onChange={(v) => onUpdateConfig({ deal_title: v })}
+      />
+      <div>
+        <label className="mb-1 block text-xs text-muted-foreground">Valor Estimado do Negócio (R$)</label>
+        <Input
+          type="number"
+          value={cfg.value ?? 0}
+          onChange={(e) => onUpdateConfig({ value: parseFloat(e.target.value) || 0 })}
+          className="bg-muted text-xs"
+        />
+      </div>
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("advancesTo")}
+      />
+    </>
+  );
+}
+
+function SendEmailForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  cfg: { to_email?: string; subject?: string; body_text?: string; next_node_key?: string };
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  return (
+    <>
+      <TextRow
+        label="Destinatário do E-mail"
+        value={cfg.to_email ?? ""}
+        onChange={(v) => onUpdateConfig({ to_email: v })}
+      />
+      <TextRow
+        label="Assunto do E-mail"
+        value={cfg.subject ?? ""}
+        onChange={(v) => onUpdateConfig({ subject: v })}
+      />
+      <TextRow
+        label="Corpo da Mensagem (suporta {{vars.x}})"
+        value={cfg.body_text ?? ""}
+        onChange={(v) => onUpdateConfig({ body_text: v })}
+        rows={3}
+      />
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("advancesTo")}
+      />
+    </>
+  );
+}
+
+function GoogleSheetsForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  cfg: { spreadsheet_id?: string; sheet_name?: string; action?: string; next_node_key?: string };
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  return (
+    <>
+      <TextRow
+        label="ID ou URL da Planilha Google"
+        value={cfg.spreadsheet_id ?? ""}
+        onChange={(v) => onUpdateConfig({ spreadsheet_id: v })}
+      />
+      <TextRow
+        label="Nome da Aba (ex: Página1 ou Leads)"
+        value={cfg.sheet_name ?? "Página1"}
+        onChange={(v) => onUpdateConfig({ sheet_name: v })}
+      />
+      <div>
+        <label className="mb-1 block text-xs text-muted-foreground">Ação</label>
+        <Select
+          value={cfg.action || "append_row"}
+          onValueChange={(v) => onUpdateConfig({ action: v })}
+        >
+          <SelectTrigger className="bg-muted text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="append_row">Adicionar Nova Linha</SelectItem>
+            <SelectItem value="update_row">Atualizar Linha Existente</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("advancesTo")}
       />
     </>
   );

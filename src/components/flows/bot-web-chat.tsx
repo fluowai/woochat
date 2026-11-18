@@ -44,6 +44,7 @@ export interface ChatMessage {
   text?: string;
   mediaUrl?: string;
   mediaType?: string;
+  embedUrl?: string;
   buttons?: Array<{ id: string; title: string; nextNodeKey: string }>;
   list?: {
     buttonLabel: string;
@@ -331,8 +332,243 @@ export function BotWebChat({
         }
 
         case 'condition': {
-          const nextTrue = config.true_next_node_key || config.next_node_key;
+          const nextTrue = config.true_next_node_key || config.true_next || config.next_node_key;
           executeNode(nextTrue || null, currentVars);
+          break;
+        }
+
+        case 'embed': {
+          setIsTyping(true);
+          await new Promise((r) => setTimeout(r, 500));
+          setIsTyping(false);
+          const renderedCaption = interpolateVariables(config.caption, currentVars);
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `embed-${Date.now()}-${Math.random()}`,
+              sender: 'bot',
+              text: renderedCaption || config.url,
+              embedUrl: config.url,
+              timestamp: getTimeString(),
+            },
+          ]);
+          if (config.next_node_key) {
+            await new Promise((r) => setTimeout(r, 400));
+            executeNode(config.next_node_key, currentVars);
+          }
+          break;
+        }
+
+        case 'collect_number':
+        case 'collect_email':
+        case 'collect_phone':
+        case 'collect_date':
+        case 'collect_file': {
+          setIsTyping(true);
+          await new Promise((r) => setTimeout(r, 600));
+          setIsTyping(false);
+
+          if (config.prompt_text) {
+            const renderedPrompt = interpolateVariables(config.prompt_text, currentVars);
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: `prompt-${Date.now()}-${Math.random()}`,
+                sender: 'bot',
+                text: renderedPrompt,
+                timestamp: getTimeString(),
+              },
+            ]);
+          }
+
+          setAwaitingInput(true);
+          const placeholders: Record<string, string> = {
+            collect_number: 'Digite um número...',
+            collect_email: 'Digite seu e-mail...',
+            collect_phone: 'Digite seu WhatsApp com DDD...',
+            collect_date: 'Informe uma data e horário...',
+            collect_file: 'Envie o link ou anexo...',
+          };
+          setInputPlaceholder(placeholders[node.node_type] || 'Mensagem');
+          setTimeout(() => inputRef.current?.focus(), 200);
+          break;
+        }
+
+        case 'rating': {
+          setIsTyping(true);
+          await new Promise((r) => setTimeout(r, 600));
+          setIsTyping(false);
+
+          const renderedPrompt = interpolateVariables(
+            config.prompt_text || 'Como você avalia nosso atendimento?',
+            currentVars
+          );
+          const scale = config.scale || '1-5';
+          const max = scale === '1-10' ? 10 : 5;
+          const ratingButtons = Array.from({ length: max }, (_, i) => ({
+            id: `rate-${i + 1}`,
+            title: scale === '1-5' ? `${'★'.repeat(i + 1)} (${i + 1})` : `${i + 1}`,
+            nextNodeKey: config.next_node_key || '',
+          }));
+
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `rating-${Date.now()}-${Math.random()}`,
+              sender: 'bot',
+              text: renderedPrompt,
+              buttons: ratingButtons,
+              timestamp: getTimeString(),
+            },
+          ]);
+          break;
+        }
+
+        case 'payment': {
+          setIsTyping(true);
+          await new Promise((r) => setTimeout(r, 600));
+          setIsTyping(false);
+
+          const renderedText = interpolateVariables(config.text || 'Cobrança gerada', currentVars);
+          const amount = config.amount ?? 100;
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `pay-${Date.now()}-${Math.random()}`,
+              sender: 'bot',
+              text: `${renderedText}\n\n💳 Valor: R$ ${amount.toFixed(2)}`,
+              buttons: config.payment_link_url
+                ? [
+                    {
+                      id: 'pay-btn',
+                      title: '🔗 Efetuar Pagamento / Abrir Link',
+                      nextNodeKey: config.next_node_key || '',
+                    },
+                  ]
+                : undefined,
+              timestamp: getTimeString(),
+            },
+          ]);
+
+          if (!config.payment_link_url && config.next_node_key) {
+            await new Promise((r) => setTimeout(r, 800));
+            executeNode(config.next_node_key, currentVars);
+          }
+          break;
+        }
+
+        case 'set_variable': {
+          if (config.var_key) {
+            const val = interpolateVariables(config.value ?? '', currentVars);
+            const updated = { ...currentVars, [config.var_key]: val };
+            varsRef.current = updated;
+            setVariables(updated);
+          }
+          if (config.next_node_key) {
+            executeNode(config.next_node_key, varsRef.current);
+          }
+          break;
+        }
+
+        case 'wait_delay': {
+          const sec = typeof config.delay_seconds === 'number' ? config.delay_seconds : 2;
+          if (config.show_typing ?? true) {
+            setIsTyping(true);
+          }
+          await new Promise((r) => setTimeout(r, Math.max(sec, 1) * 1000));
+          setIsTyping(false);
+          if (config.next_node_key) {
+            executeNode(config.next_node_key, currentVars);
+          }
+          break;
+        }
+
+        case 'redirect': {
+          if (config.url) {
+            const url = interpolateVariables(config.url, currentVars);
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: `redir-${Date.now()}-${Math.random()}`,
+                sender: 'bot',
+                text: `Redirecionando para: ${url}`,
+                timestamp: getTimeString(),
+              },
+            ]);
+            if (typeof window !== 'undefined' && !isEmbedded) {
+              setTimeout(() => {
+                window.open(url, config.open_in_new_tab ?? true ? '_blank' : '_self');
+              }, 1200);
+            }
+          }
+          if (config.next_node_key) {
+            executeNode(config.next_node_key, currentVars);
+          }
+          break;
+        }
+
+        case 'code_script': {
+          if (config.output_var) {
+            const updated = { ...currentVars, [config.output_var]: 'executado' };
+            varsRef.current = updated;
+            setVariables(updated);
+          }
+          if (config.next_node_key) {
+            executeNode(config.next_node_key, currentVars);
+          }
+          break;
+        }
+
+        case 'webhook':
+        case 'http_fetch': {
+          setIsTyping(true);
+          await new Promise((r) => setTimeout(r, 600));
+          setIsTyping(false);
+          if (config.next_node_key) {
+            executeNode(config.next_node_key, currentVars);
+          }
+          break;
+        }
+
+        case 'ai_chat': {
+          setIsTyping(true);
+          await new Promise((r) => setTimeout(r, 1000));
+          setIsTyping(false);
+          const aiReply =
+            'Olá! Entendido perfeitamente. Sou o assistente inteligente da equipe e estou pronto para te ajudar. Como podemos prosseguir?';
+          const saveVar = config.save_to_var || 'resposta_ia';
+          const updated = { ...currentVars, [saveVar]: aiReply };
+          varsRef.current = updated;
+          setVariables(updated);
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `ai-${Date.now()}-${Math.random()}`,
+              sender: 'bot',
+              text: aiReply,
+              timestamp: getTimeString(),
+            },
+          ]);
+          if (config.next_node_key) {
+            await new Promise((r) => setTimeout(r, 600));
+            executeNode(config.next_node_key, updated);
+          }
+          break;
+        }
+
+        case 'crm_lead': {
+          syncLeadToCrm(currentVars);
+          if (config.next_node_key) {
+            executeNode(config.next_node_key, currentVars);
+          }
+          break;
+        }
+
+        case 'send_email':
+        case 'google_sheets': {
+          if (config.next_node_key) {
+            executeNode(config.next_node_key, currentVars);
+          }
           break;
         }
 

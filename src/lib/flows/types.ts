@@ -176,25 +176,175 @@ export interface SetTagNodeConfig {
 // Terminal nodes carry no config — they just stop the run.
 export type EndNodeConfig = Record<string, never>;
 
+// ============================================================
+// Extended Typebot-compatible Node Configs
+// ============================================================
+
+export interface EmbedNodeConfig {
+  url: string;
+  caption?: string;
+  next_node_key: string;
+}
+
+export interface CollectNumberNodeConfig {
+  prompt_text: string;
+  var_key: string;
+  min?: number;
+  max?: number;
+  next_node_key: string;
+}
+
+export interface CollectEmailNodeConfig {
+  prompt_text: string;
+  var_key: string;
+  retry_message?: string;
+  next_node_key: string;
+}
+
+export interface CollectPhoneNodeConfig {
+  prompt_text: string;
+  var_key: string;
+  default_country?: string;
+  next_node_key: string;
+}
+
+export interface CollectDateNodeConfig {
+  prompt_text: string;
+  var_key: string;
+  has_time?: boolean;
+  min_date?: string;
+  next_node_key: string;
+}
+
+export interface RatingNodeConfig {
+  prompt_text: string;
+  var_key: string;
+  scale?: "1-5" | "1-10";
+  icon_type?: "stars" | "numbers";
+  next_node_key: string;
+}
+
+export interface CollectFileNodeConfig {
+  prompt_text: string;
+  var_key: string;
+  allowed_types?: "any" | "image" | "document";
+  next_node_key: string;
+}
+
+export interface PaymentNodeConfig {
+  text: string;
+  amount: number;
+  currency?: string;
+  payment_link_url?: string;
+  var_key?: string;
+  next_node_key: string;
+}
+
+export interface SetVariableNodeConfig {
+  var_key: string;
+  value: string;
+  mode?: "static" | "expression" | "system";
+  next_node_key: string;
+}
+
+export interface WaitDelayNodeConfig {
+  delay_seconds: number;
+  show_typing?: boolean;
+  next_node_key: string;
+}
+
+export interface RedirectNodeConfig {
+  url: string;
+  open_in_new_tab?: boolean;
+  next_node_key?: string;
+}
+
+export interface CodeScriptNodeConfig {
+  code: string;
+  output_var?: string;
+  next_node_key: string;
+}
+
+export interface WebhookNodeConfig {
+  url: string;
+  method: "GET" | "POST" | "PUT" | "DELETE" | "PATCH";
+  headers?: Array<{ key: string; value: string }>;
+  body_json?: string;
+  response_var_mapping?: Array<{ json_path: string; var_key: string }>;
+  next_node_key: string;
+}
+
+export interface AiChatNodeConfig {
+  system_prompt: string;
+  user_prompt?: string;
+  model?: string;
+  temperature?: number;
+  save_to_var: string;
+  next_node_key: string;
+}
+
+export interface CrmLeadNodeConfig {
+  deal_title?: string;
+  pipeline_id?: string;
+  stage_id?: string;
+  value?: number;
+  tags?: string[];
+  notes?: string;
+  next_node_key: string;
+}
+
+export interface SendEmailNodeConfig {
+  to_email: string;
+  subject: string;
+  body_text: string;
+  next_node_key: string;
+}
+
+export interface GoogleSheetsNodeConfig {
+  spreadsheet_id: string;
+  sheet_name: string;
+  action: "append_row" | "update_row" | "get_row";
+  column_mapping?: Record<string, string>;
+  next_node_key: string;
+}
+
 /**
- * Total union — every concrete node_type the v1 engine understands.
- * Add new node types here and the engine's switch will flag missing
- * cases via TypeScript's exhaustiveness check.
- *
- * v1.5+ additions (collect_input, condition, set_tag, http_fetch) will
- * extend this union — out-of-scope for the v1 engine PR.
+ * Total union — every concrete node_type supported in funnels.
+ * Full Typebot feature taxonomy without suppressing any feature.
  */
 export type FlowNodeConfig =
+  // Messaging
   | { node_type: "start"; config: StartNodeConfig }
   | { node_type: "send_message"; config: SendMessageNodeConfig }
   | { node_type: "send_buttons"; config: SendButtonsNodeConfig }
   | { node_type: "send_list"; config: SendListNodeConfig }
   | { node_type: "send_media"; config: SendMediaNodeConfig }
+  | { node_type: "embed"; config: EmbedNodeConfig }
+  // Inputs
   | { node_type: "collect_input"; config: CollectInputNodeConfig }
+  | { node_type: "collect_number"; config: CollectNumberNodeConfig }
+  | { node_type: "collect_email"; config: CollectEmailNodeConfig }
+  | { node_type: "collect_phone"; config: CollectPhoneNodeConfig }
+  | { node_type: "collect_date"; config: CollectDateNodeConfig }
+  | { node_type: "rating"; config: RatingNodeConfig }
+  | { node_type: "collect_file"; config: CollectFileNodeConfig }
+  | { node_type: "payment"; config: PaymentNodeConfig }
+  // Logic
   | { node_type: "condition"; config: ConditionNodeConfig }
-  | { node_type: "set_tag"; config: SetTagNodeConfig }
+  | { node_type: "set_variable"; config: SetVariableNodeConfig }
+  | { node_type: "wait_delay"; config: WaitDelayNodeConfig }
+  | { node_type: "redirect"; config: RedirectNodeConfig }
+  | { node_type: "code_script"; config: CodeScriptNodeConfig }
   | { node_type: "handoff"; config: HandoffNodeConfig }
-  | { node_type: "end"; config: EndNodeConfig };
+  | { node_type: "end"; config: EndNodeConfig }
+  // Integrations
+  | { node_type: "webhook"; config: WebhookNodeConfig }
+  | { node_type: "http_fetch"; config: WebhookNodeConfig }
+  | { node_type: "ai_chat"; config: AiChatNodeConfig }
+  | { node_type: "crm_lead"; config: CrmLeadNodeConfig }
+  | { node_type: "send_email"; config: SendEmailNodeConfig }
+  | { node_type: "google_sheets"; config: GoogleSheetsNodeConfig }
+  | { node_type: "set_tag"; config: SetTagNodeConfig };
 
 export type FlowNodeType = FlowNodeConfig["node_type"];
 

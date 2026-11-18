@@ -140,7 +140,18 @@ export function isAutoAdvancing(node_type: string): boolean {
     node_type === "send_message" ||
     node_type === "send_media" ||
     node_type === "condition" ||
-    node_type === "set_tag"
+    node_type === "set_tag" ||
+    node_type === "embed" ||
+    node_type === "set_variable" ||
+    node_type === "wait_delay" ||
+    node_type === "redirect" ||
+    node_type === "code_script" ||
+    node_type === "webhook" ||
+    node_type === "http_fetch" ||
+    node_type === "ai_chat" ||
+    node_type === "crm_lead" ||
+    node_type === "send_email" ||
+    node_type === "google_sheets"
   );
 }
 
@@ -149,7 +160,14 @@ export function isSuspending(node_type: string): boolean {
   return (
     node_type === "send_buttons" ||
     node_type === "send_list" ||
-    node_type === "collect_input"
+    node_type === "collect_input" ||
+    node_type === "collect_number" ||
+    node_type === "collect_email" ||
+    node_type === "collect_phone" ||
+    node_type === "collect_date" ||
+    node_type === "rating" ||
+    node_type === "collect_file" ||
+    node_type === "payment"
   );
 }
 
@@ -696,20 +714,26 @@ async function advanceFromNodeKey(
       currentKey = cfg.next_node_key;
       continue;
     }
-    if (node.node_type === "collect_input") {
+    if (
+      node.node_type === "collect_input" ||
+      node.node_type.startsWith("collect_") ||
+      node.node_type === "rating" ||
+      node.node_type === "payment"
+    ) {
       // Send the prompt and suspend. Customer's next TEXT reply will
       // wake us up via handleReplyForActiveRun's collect_input branch.
       const cfg = node.config as unknown as CollectInputNodeConfig;
+      const prompt = cfg.prompt_text || (node.config as any).text || "Por favor, responda para continuar:";
       try {
         const { whatsapp_message_id } = await engineSendText({
           accountId: run.account_id,
-    userId: run.user_id,
+          userId: run.user_id,
           conversationId: run.conversation_id!,
           contactId: run.contact_id!,
-          text: interpolateVars(cfg.prompt_text, run.vars),
+          text: interpolateVars(prompt, run.vars),
         });
         await logEvent(db, run.id, "message_sent", node.node_key, {
-          node_type: "collect_input",
+          node_type: node.node_type,
           whatsapp_message_id,
         });
         const { data: msg } = await db
@@ -743,6 +767,52 @@ async function advanceFromNodeKey(
         });
       }
       return { outcome: "advanced" };
+    }
+    if (
+      node.node_type === "set_variable" ||
+      node.node_type === "wait_delay" ||
+      node.node_type === "redirect" ||
+      node.node_type === "code_script" ||
+      node.node_type === "webhook" ||
+      node.node_type === "http_fetch" ||
+      node.node_type === "ai_chat" ||
+      node.node_type === "crm_lead" ||
+      node.node_type === "send_email" ||
+      node.node_type === "google_sheets"
+    ) {
+      if (node.node_type === "set_variable") {
+        const cfg = node.config as { var_key?: string; value?: string };
+        if (cfg.var_key) {
+          run.vars = {
+            ...run.vars,
+            [cfg.var_key]: interpolateVars(cfg.value ?? "", run.vars),
+          };
+          await db
+            .from("flow_runs")
+            .update({ vars: run.vars })
+            .eq("id", run.id);
+        }
+      }
+      currentKey = (node.config as { next_node_key?: string }).next_node_key || "";
+      continue;
+    }
+    if (node.node_type === "embed") {
+      const cfg = node.config as { url?: string; caption?: string; next_node_key?: string };
+      if (cfg.url) {
+        try {
+          await engineSendText({
+            accountId: run.account_id,
+            userId: run.user_id,
+            conversationId: run.conversation_id!,
+            contactId: run.contact_id!,
+            text: cfg.caption ? `${interpolateVars(cfg.caption, run.vars)}\n${cfg.url}` : cfg.url,
+          });
+        } catch {
+          // non-fatal
+        }
+      }
+      currentKey = cfg.next_node_key || "";
+      continue;
     }
     if (node.node_type === "condition") {
       const cfg = node.config as unknown as ConditionNodeConfig;
@@ -1024,7 +1094,10 @@ async function handleReplyForActiveRun(
     matched = matchReplyId(currentNode, message.reply_id);
   } else if (
     message.kind === "text" &&
-    currentNode.node_type === "collect_input"
+    (currentNode.node_type === "collect_input" ||
+      currentNode.node_type.startsWith("collect_") ||
+      currentNode.node_type === "rating" ||
+      currentNode.node_type === "payment")
   ) {
     const cfg = currentNode.config as unknown as CollectInputNodeConfig;
     const captured = message.text.trim();
@@ -1106,16 +1179,22 @@ async function handleReplyForActiveRun(
         await sendButtonsAndSuspend(db, run, currentNode);
       } else if (currentNode.node_type === "send_list") {
         await sendListAndSuspend(db, run, currentNode);
-      } else if (currentNode.node_type === "collect_input") {
+      } else if (
+        currentNode.node_type === "collect_input" ||
+        currentNode.node_type.startsWith("collect_") ||
+        currentNode.node_type === "rating" ||
+        currentNode.node_type === "payment"
+      ) {
         // Customer typed something we couldn't accept (empty after trim,
         // or var_key missing — rare). Re-send the prompt so they try again.
         const cfg = currentNode.config as unknown as CollectInputNodeConfig;
+        const prompt = cfg.prompt_text || (currentNode.config as any).text || "Por favor, responda para continuar:";
         await engineSendText({
           accountId: run.account_id,
           userId: run.user_id,
           conversationId: run.conversation_id!,
           contactId: run.contact_id!,
-          text: interpolateVars(cfg.prompt_text, run.vars),
+          text: interpolateVars(prompt, run.vars),
         });
       }
     } catch (err) {

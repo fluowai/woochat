@@ -721,6 +721,37 @@ function validateNode(
       // beyond their existence.
       break;
 
+    case "embed":
+    case "collect_number":
+    case "collect_email":
+    case "collect_phone":
+    case "collect_date":
+    case "rating":
+    case "collect_file":
+    case "payment":
+    case "set_variable":
+    case "wait_delay":
+    case "redirect":
+    case "code_script":
+    case "webhook":
+    case "http_fetch":
+    case "ai_chat":
+    case "crm_lead":
+    case "send_email":
+    case "google_sheets": {
+      const cfg = node.config as { next_node_key?: string };
+      if (cfg.next_node_key && !knownKeys.has(cfg.next_node_key)) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "next_node_key",
+          message: t("startMissingNext", { key: cfg.next_node_key }),
+        });
+      }
+      break;
+    }
+
     default:
       issues.push({
         severity: "error",
@@ -765,7 +796,25 @@ function outgoingEdges(node: NodeInput): string[] {
     case "send_message":
     case "send_media":
     case "collect_input":
-    case "set_tag": {
+    case "set_tag":
+    case "embed":
+    case "collect_number":
+    case "collect_email":
+    case "collect_phone":
+    case "collect_date":
+    case "rating":
+    case "collect_file":
+    case "payment":
+    case "set_variable":
+    case "wait_delay":
+    case "redirect":
+    case "code_script":
+    case "webhook":
+    case "http_fetch":
+    case "ai_chat":
+    case "crm_lead":
+    case "send_email":
+    case "google_sheets": {
       const cfg = node.config as { next_node_key?: string };
       return cfg.next_node_key ? [cfg.next_node_key] : [];
     }

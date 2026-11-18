@@ -1,25 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import QRCode from 'qrcode';
 import { createClient as createServerClient } from '@/lib/supabase/server';
-import { createClient as createAdminClient } from '@supabase/supabase-js';
+import {
+  getWaCallsBaseUrl,
+  ensureWaCallsListener,
+  getLatestCachedQr,
+  waitForWaCallsQr,
+} from '@/lib/calls/wacalls-events';
 
 export const runtime = 'nodejs';
-
-function getWaCallsBaseUrl(): string {
-  const url =
-    process.env.WACALLS_BASE_URL ||
-    process.env.WOOCALLS_BASE_URL ||
-    process.env.WACALLS_HTTP_URL ||
-    'http://woocrm-wacalls:8080';
-  return url.replace(/\/+$/, '');
-}
-
-function getAdminClient() {
-  return createAdminClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
-}
 
 async function getAuthenticatedUser(req: NextRequest) {
   try {
@@ -91,6 +80,7 @@ export async function GET(req: NextRequest) {
     }
 
     const baseUrl = getWaCallsBaseUrl();
+    ensureWaCallsListener();
 
     let engineOnline = false;
     let sessions: WaCallsSession[] = [];
@@ -121,7 +111,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // Check if there is already a paired session
+    // 1. Check if there is already a paired session
     const pairedSession = sessions.find((s) => s.paired && s.jid);
     if (pairedSession) {
       const phone = extractPhoneFromJid(pairedSession.jid);
@@ -135,24 +125,25 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // If an unpaired session with QR exists, return it
-    const activeQrSession = sessions.find((s) => !s.paired && s.qr);
-    if (activeQrSession && activeQrSession.qr) {
-      const qrDataUrl = await formatQrToDataUrl(activeQrSession.qr);
+    // 2. If an active session exists, check for its QR code from SSE cache
+    const activeSession = sessions[0];
+    const cachedQr = getLatestCachedQr(activeSession?.id);
+    if (cachedQr) {
+      const qrDataUrl = await formatQrToDataUrl(cachedQr);
       return NextResponse.json({
         engineOnline: true,
         status: 'scan_qr',
-        sessionId: activeQrSession.id,
+        sessionId: activeSession?.id || null,
         qrCode: qrDataUrl,
         phone: null,
       });
     }
 
-    // No session or waiting for pairing
+    // 3. No paired session and waiting for pairing or QR generation
     return NextResponse.json({
       engineOnline: true,
       status: sessions.length > 0 ? 'pairing' : 'disconnected',
-      sessionId: sessions[0]?.id || null,
+      sessionId: activeSession?.id || null,
       phone: null,
       qrCode: null,
       sessionsCount: sessions.length,
@@ -175,6 +166,8 @@ export async function POST(req: NextRequest) {
     }
 
     const baseUrl = getWaCallsBaseUrl();
+    ensureWaCallsListener();
+
     const body = await req.json().catch(() => ({}));
     const action = body.action || 'start_session';
 
@@ -194,14 +187,16 @@ export async function POST(req: NextRequest) {
         }
       } catch {}
 
-      // 2. If session exists and action is pair, trigger pair
+      // 2. Prepare QR waiter before triggering pairing
+      const qrPromise = waitForWaCallsQr(existingId, 5000);
+
+      // 3. Trigger pair or session creation
       if (existingId && action === 'pair') {
         await fetch(`${baseUrl}/api/sessions/${existingId}/pair`, {
           method: 'POST',
           signal: AbortSignal.timeout(5000),
         }).catch(() => null);
       } else if (!existingId) {
-        // Create new session
         const createRes = await fetch(`${baseUrl}/api/sessions`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -215,44 +210,41 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // 3. Wait briefly for whatsmeow to produce the QR code
-      await new Promise((resolve) => setTimeout(resolve, 800));
+      // 4. Wait for the QR code emitted over SSE
+      const rawQr = await qrPromise;
+      if (rawQr) {
+        return NextResponse.json({
+          success: true,
+          status: 'scan_qr',
+          sessionId: existingId,
+          qrCode: await formatQrToDataUrl(rawQr),
+        });
+      }
 
-      // 4. Fetch session details again
-      const checkRes = await fetch(`${baseUrl}/api/sessions`, {
-        cache: 'no-store',
-        signal: AbortSignal.timeout(4000),
-      }).catch(() => null);
-
-      if (checkRes && checkRes.ok) {
-        const cData = await checkRes.json().catch(() => ({}));
-        if (Array.isArray(cData.sessions)) {
-          const target = cData.sessions.find((s: WaCallsSession) => s.id === existingId) || cData.sessions[0];
-          if (target) {
-            if (target.paired && target.jid) {
-              return NextResponse.json({
-                success: true,
-                status: 'connected',
-                phone: extractPhoneFromJid(target.jid),
-              });
-            }
-            if (target.qr) {
-              return NextResponse.json({
-                success: true,
-                status: 'scan_qr',
-                sessionId: target.id,
-                qrCode: await formatQrToDataUrl(target.qr),
-              });
-            }
+      // 5. Fallback check: if already connected
+      try {
+        const checkRes = await fetch(`${baseUrl}/api/sessions`, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(4000),
+        });
+        if (checkRes.ok) {
+          const cData = await checkRes.json();
+          const target = cData.sessions?.find((s: WaCallsSession) => s.id === existingId) || cData.sessions?.[0];
+          if (target && target.paired && target.jid) {
+            return NextResponse.json({
+              success: true,
+              status: 'connected',
+              phone: extractPhoneFromJid(target.jid),
+            });
           }
         }
-      }
+      } catch {}
 
       return NextResponse.json({
         success: true,
         status: 'loading',
         sessionId: existingId,
-        message: 'Aguardando geração do QR Code pelo WaCalls...',
+        message: 'Aguardando geração do QR Code pelo motor WaCalls...',
       });
     }
 
@@ -303,4 +295,3 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: msg }, { status: 500 });
   }
 }
-

@@ -239,6 +239,143 @@ function FlowNodeCard({ data, selected }: NodeProps) {
           </div>
         )}
 
+        {/* webhook / http_fetch */}
+        {(node.node_type === 'webhook' || node.node_type === 'http_fetch') && (
+          <div className="p-2.5 rounded-xl bg-primary/5 border border-primary/20 space-y-1.5">
+            <div className="flex items-center gap-1.5">
+              <span className="px-1.5 py-0.5 rounded bg-primary/20 text-primary font-mono text-[9px] font-bold">
+                {cfg.method || 'POST'}
+              </span>
+              <span className="text-[11px] font-mono text-foreground truncate">
+                {cfg.url || 'https://api.exemplo.com/webhook'}
+              </span>
+            </div>
+            <p className="text-[10px] text-muted-foreground">
+              {cfg.response_var_mapping?.length ? `${cfg.response_var_mapping.length} mapeamentos salvos` : 'Dispara webhook'}
+            </p>
+          </div>
+        )}
+
+        {/* ai_chat */}
+        {node.node_type === 'ai_chat' && (
+          <div className="p-2.5 rounded-xl bg-primary/10 border border-primary/25 space-y-1">
+            <div className="flex items-center gap-1.5 text-primary text-[11px] font-semibold">
+              <Sparkles className="size-3" />
+              <span>{cfg.model || 'GPT-4o / Gemini'}</span>
+            </div>
+            <p className="text-[11px] text-foreground/90 line-clamp-2 italic">
+              "{cfg.system_prompt || 'Assistente com inteligência artificial'}"
+            </p>
+            <div className="text-[9.5px] text-muted-foreground font-mono">
+              → vars.{cfg.save_to_var || 'resposta_ia'}
+            </div>
+          </div>
+        )}
+
+        {/* crm_lead */}
+        {node.node_type === 'crm_lead' && (
+          <div className="p-2.5 rounded-xl bg-primary/10 border border-primary/30 space-y-1">
+            <div className="text-xs font-bold text-primary truncate">
+              {cfg.deal_title || 'Lead Funil: {{name}}'}
+            </div>
+            <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+              <span>R$ {cfg.value ?? 0}</span>
+              <span className="font-semibold text-foreground">Pipeline CRM</span>
+            </div>
+          </div>
+        )}
+
+        {/* specialized inputs: collect_number, collect_email, collect_phone, collect_date, rating, collect_file, payment */}
+        {(node.node_type === 'collect_number' ||
+          node.node_type === 'collect_email' ||
+          node.node_type === 'collect_phone' ||
+          node.node_type === 'collect_date' ||
+          node.node_type === 'collect_file') && (
+          <div className="space-y-1.5">
+            {cfg.prompt_text && (
+              <p className="text-xs text-foreground line-clamp-2">{cfg.prompt_text}</p>
+            )}
+            <div className="h-8 rounded-lg border border-dashed border-border/80 bg-muted/20 px-2.5 flex items-center justify-between text-[11px] text-muted-foreground">
+              <span className="italic uppercase text-[10px]">{node.node_type.replace('collect_', '')}</span>
+              <span className="font-mono text-[10px] text-primary">→ vars.{cfg.var_key || 'var'}</span>
+            </div>
+          </div>
+        )}
+
+        {/* rating */}
+        {node.node_type === 'rating' && (
+          <div className="space-y-1.5">
+            {cfg.prompt_text && <p className="text-xs text-foreground line-clamp-2">{cfg.prompt_text}</p>}
+            <div className="p-2 rounded-lg bg-yellow-500/10 border border-yellow-500/20 flex items-center justify-between text-xs text-yellow-500">
+              <span className="font-semibold">★ ★ ★ ★ ★</span>
+              <span className="text-[10px] font-mono text-muted-foreground">vars.{cfg.var_key || 'nota'}</span>
+            </div>
+          </div>
+        )}
+
+        {/* payment */}
+        {node.node_type === 'payment' && (
+          <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/25 space-y-1 text-xs">
+            <div className="flex items-center justify-between font-bold text-emerald-400">
+              <span>Checkout Pix / Link</span>
+              <span>R$ {cfg.amount ?? 100}</span>
+            </div>
+            {cfg.text && <p className="text-[10px] text-muted-foreground truncate">{cfg.text}</p>}
+          </div>
+        )}
+
+        {/* set_variable */}
+        {node.node_type === 'set_variable' && (
+          <div className="p-2 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-xs font-mono text-indigo-400 truncate">
+            vars.{cfg.var_key || 'var'} = "{cfg.value || ''}"
+          </div>
+        )}
+
+        {/* wait_delay */}
+        {node.node_type === 'wait_delay' && (
+          <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-400 flex items-center justify-between">
+            <span>Aguardar {cfg.delay_seconds || 2}s</span>
+            {cfg.show_typing && <span className="text-[10px] animate-pulse">digitando...</span>}
+          </div>
+        )}
+
+        {/* redirect */}
+        {node.node_type === 'redirect' && (
+          <div className="p-2 rounded-lg bg-sky-500/10 border border-sky-500/20 text-xs text-sky-400 truncate">
+            Ir para: {cfg.url || 'https://...'}
+          </div>
+        )}
+
+        {/* code_script */}
+        {node.node_type === 'code_script' && (
+          <div className="p-2 rounded-lg bg-purple-500/10 border border-purple-500/20 text-xs font-mono text-purple-400 line-clamp-2">
+            {cfg.code || '// JavaScript'}
+          </div>
+        )}
+
+        {/* send_email */}
+        {node.node_type === 'send_email' && (
+          <div className="p-2 rounded-lg bg-sky-500/10 border border-sky-500/20 text-xs text-sky-400 space-y-0.5">
+            <div className="font-semibold truncate">E-mail: {cfg.to_email || 'destinatario@...'}</div>
+            <div className="text-[10px] text-muted-foreground truncate">{cfg.subject || 'Assunto'}</div>
+          </div>
+        )}
+
+        {/* google_sheets */}
+        {node.node_type === 'google_sheets' && (
+          <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-400">
+            <span className="font-semibold">Sheets: </span>
+            <span className="text-muted-foreground">{cfg.action || 'append_row'} ({cfg.sheet_name || 'Página1'})</span>
+          </div>
+        )}
+
+        {/* embed */}
+        {node.node_type === 'embed' && (
+          <div className="p-2 rounded-lg bg-blue-500/10 border border-blue-500/20 text-xs text-blue-400 truncate">
+            iFrame: {cfg.url || 'https://...'}
+          </div>
+        )}
+
         {/* Fallback summary for other nodes */}
         {node.node_type !== 'send_message' &&
           node.node_type !== 'send_media' &&

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -9,7 +9,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import {
   Loader2,
   RefreshCw,
@@ -37,6 +36,7 @@ export function WooCallsConnectModal({
   const [status, setStatus] = useState<'idle' | 'loading' | 'scan_qr' | 'connected' | 'offline' | 'error'>('idle');
   const [phone, setPhone] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(40);
+  const eventSourceRef = useRef<EventSource | null>(null);
 
   const fetchSession = useCallback(async (create = false) => {
     try {
@@ -60,7 +60,11 @@ export function WooCallsConnectModal({
         setQrCode(data.qrCode);
         setStatus('scan_qr');
         setCountdown(40);
-      } else if (create || data.status === 'pairing' || data.status === 'disconnected') {
+        return;
+      }
+
+      if (create || data.status === 'pairing' || data.status === 'disconnected') {
+        setStatus('loading');
         // Request QR code generation from WaCalls
         const postRes = await fetch('/api/woocalls/session', {
           method: 'POST',
@@ -68,6 +72,7 @@ export function WooCallsConnectModal({
           body: JSON.stringify({ action: data.sessionId ? 'pair' : 'start_session' }),
         });
         const pData = await postRes.json().catch(() => ({}));
+
         if (pData.qrCode) {
           setQrCode(pData.qrCode);
           setStatus('scan_qr');
@@ -77,6 +82,7 @@ export function WooCallsConnectModal({
           setPhone(pData.phone);
           onConnected?.(pData.phone);
         } else {
+          // Keep loading status while waiting for SSE/polling to catch the QR code
           setStatus('loading');
         }
       }
@@ -87,18 +93,57 @@ export function WooCallsConnectModal({
     }
   }, [onConnected]);
 
+  // Handle modal open/close & real-time SSE listener
   useEffect(() => {
-    if (open) {
-      fetchSession(true);
-    } else {
+    if (!open) {
+      if (eventSourceRef.current) {
+        eventSourceRef.current.close();
+        eventSourceRef.current = null;
+      }
       setQrCode(null);
       setStatus('idle');
+      return;
     }
+
+    // Initial check
+    fetchSession(false);
+
+    // Subscribe to SSE stream for instantaneous QR & pairing events
+    try {
+      const es = new EventSource('/api/woocalls/events');
+      eventSourceRef.current = es;
+
+      es.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(event.data);
+          if (payload.type === 'session-qr' && payload.qr) {
+            // Trigger quick refresh of session route to get formatted dataUrl
+            fetchSession(false);
+          } else if (payload.type === 'auth-state') {
+            if (payload.paired) {
+              fetchSession(false);
+            }
+          }
+        } catch {}
+      };
+
+      es.onerror = () => {
+        // Fallback to polling is automatically active
+      };
+    } catch {}
+
+    return () => {
+      if (eventSourceRef.current) {
+        eventSourceRef.current.close();
+        eventSourceRef.current = null;
+      }
+    };
   }, [open, fetchSession]);
 
-  // Polling while waiting for user to scan QR code
+  // Polling while waiting for user to scan QR code OR while generating
   useEffect(() => {
-    if (!open || status !== 'scan_qr') return;
+    if (!open || (status !== 'scan_qr' && status !== 'loading' && status !== 'idle')) return;
+
     const interval = setInterval(async () => {
       try {
         const res = await fetch('/api/woocalls/session', { cache: 'no-store' });
@@ -110,12 +155,18 @@ export function WooCallsConnectModal({
             toast.success('WhatsApp de voz conectado com sucesso!');
             onConnected?.(data.phone);
             clearInterval(interval);
-          } else if (data.qrCode && data.qrCode !== qrCode) {
-            setQrCode(data.qrCode);
+          } else if (data.qrCode) {
+            if (data.qrCode !== qrCode) {
+              setQrCode(data.qrCode);
+            }
+            if (status !== 'scan_qr') {
+              setStatus('scan_qr');
+              setCountdown(40);
+            }
           }
         }
       } catch {}
-    }, 3000);
+    }, 2000);
 
     return () => clearInterval(interval);
   }, [open, status, qrCode, onConnected]);
@@ -205,10 +256,11 @@ export function WooCallsConnectModal({
 
           {(status === 'scan_qr' || status === 'loading' || status === 'idle') && (
             <div className="flex flex-col items-center justify-center space-y-4 pt-2">
-              {loading && !qrCode ? (
+              {(loading || status === 'loading') && !qrCode ? (
                 <div className="flex h-56 w-56 flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-muted/20">
                   <Loader2 className="h-8 w-8 animate-spin text-emerald-500 mb-2" />
-                  <span className="text-xs text-muted-foreground">Gerando QR Code...</span>
+                  <span className="text-xs font-medium text-foreground">Gerando QR Code...</span>
+                  <span className="text-[11px] text-muted-foreground mt-1">Aguardando motor WaCalls</span>
                 </div>
               ) : qrCode ? (
                 <div className="flex flex-col items-center space-y-2">
@@ -269,4 +321,3 @@ export function WooCallsConnectModal({
     </Dialog>
   );
 }
-

@@ -108,7 +108,6 @@ services:
     networks:
       - woo-network
     command:
-      - /app/wacalls
       - -addr
       - :8080
       - -db
@@ -116,6 +115,9 @@ services:
       - -static
       - /app/client/dist
     environment:
+      - WACALLS_ADDR=:8080
+      - WACALLS_DB=/data/wacalls.db
+      - WACALLS_STATIC=/app/client/dist
       - TZ=America/Sao_Paulo
     volumes:
       - woocrm-wacalls-data:/data

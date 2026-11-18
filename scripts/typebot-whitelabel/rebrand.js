@@ -20,11 +20,13 @@ const BRAND_ORG = process.env.BRAND_ORG || 'Wootech';
 const BRAND_DOMAIN = process.env.BRAND_DOMAIN || 'woocrm.wootech.com.br';
 const BRAND_URL = process.env.BRAND_URL || `https://${BRAND_DOMAIN}`;
 const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || 'suporte@wootech.com.br';
+const BRAND_PRIMARY_COLOR = process.env.BRAND_COLOR || '#FF6A00'; // Wootech Official Orange Primary
+const BRAND_PRIMARY_HOVER = process.env.BRAND_HOVER || '#E65F00';
 
 const TARGET_DIR = process.argv[2] || process.cwd();
 
 console.log(`[rebrand] Iniciando higienização em: ${TARGET_DIR}`);
-console.log(`[rebrand] Marca: ${BRAND_NAME} | Org: ${BRAND_ORG} | Domínio: ${BRAND_DOMAIN}`);
+console.log(`[rebrand] Marca: ${BRAND_NAME} | Org: ${BRAND_ORG} | Domínio: ${BRAND_DOMAIN} | Cor: ${BRAND_PRIMARY_COLOR}`);
 
 // Lista de extensões de texto a processar
 const VALID_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.json', '.html', '.css', '.md'];
@@ -77,6 +79,14 @@ function processFile(filePath) {
 
   // 4. E-mail de suporte padrão
   content = content.replace(/support@typebot\.io/g, SUPPORT_EMAIL);
+
+  // 5. Personalização de Cor da Marca Oficial (Substitui Azul Typebot pelo Laranja Wootech #FF6A00)
+  content = content.replace(/#0042da/gi, BRAND_PRIMARY_COLOR);
+  content = content.replace(/#0037b3/gi, BRAND_PRIMARY_HOVER);
+  content = content.replace(/#002d93/gi, BRAND_PRIMARY_HOVER);
+  content = content.replace(/#1e40af/gi, BRAND_PRIMARY_HOVER);
+  content = content.replace(/#3b82f6/gi, BRAND_PRIMARY_COLOR);
+  content = content.replace(/#2563eb/gi, BRAND_PRIMARY_COLOR);
 
   if (content !== original) {
     fs.writeFileSync(filePath, content, 'utf8');

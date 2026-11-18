@@ -2,6 +2,17 @@
 
 ## Estado atual
 
+- **Aba Funis (Typebot Full Compatibility & White-label)**:
+  - Adicionada a taxonomia completa de blocos do Typebot sem supressão de nenhuma funcionalidade:
+    - Bubbles (Texto, Mídia, Embed/Web)
+    - Inputs (Texto, Número, E-mail, Telefone, Data, Botões na cor da marca, Lista, Avaliação NPS, Upload de Arquivo, Pagamento/Pix)
+    - Lógica (Início, Condição Se/Senão, Definir Variável, Delay, Redirecionamento, Script JS, Transbordo Humano, Fim)
+    - Integrações (Webhook HTTP, IA ChatGPT/Gemini, Criar Lead no CRM, Enviar E-mail, Google Planilhas, Aplicar Tag)
+  - Identidade visual unificada com a cor primária da marca (`#FF6A00` / Wootech Orange).
+  - Scripts de rebranding do container Docker do Typebot atualizados com substituição de paleta de cores.
+  - Migração `081_typebot_full_features.sql` criada para integridade do banco.
+  - Testes unitários do motor de fluxos e componentes passando 100% (132 testes verdes).
+
 - **Todas as 6 Etapas do Roadmap foram codificadas, testadas e integradas:**
   - **Etapa 1 (Diagnóstico)**: Arquitetura alvo, matriz de dependências e backlog estruturado.
   - **Etapa 2 (Piloto Funcional)**: Marca Woodesk, multi-canais, tarefas, funil imobiliário de 8 etapas, templates de automação (`real_estate_lead`, `real_estate_visit_reminder`, `real_estate_feedback`), módulo de IA sem alucinação (`src/lib/ai/qualification.ts`).

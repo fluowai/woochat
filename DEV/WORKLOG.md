@@ -2,6 +2,60 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-18 — Compatibilidade Completa dos Funis com Typebot (Sem Supressão de Funções) e Personalização com Identidade Visual da Marca
+
+- **Contexto e Solicitação do Maestro**:
+  - Na aba Funis, o Typebot é utilizado como benchmark/motor de funis.
+  - O Maestro solicitou disponibilizar as mesmas funções do Typebot padrão sem suprimir ou cortar nenhuma função nativa, totalmente personalizado com as cores e identidade visual da marca (`#FF6A00` / Wootech / Woodesk Orange), além de análise de melhorias possíveis.
+- **Implementações Realizadas**:
+  1. **Taxonomia Completa de Nós e Blocos do Typebot Adicionada (`src/lib/flows/types.ts`)**:
+     - **Mensagens (Bubbles)**: `send_message` (Texto), `send_media` (Mídia: Imagem/Vídeo/Áudio/Doc), `embed` (Incorporar Web/iFrame).
+     - **Entradas (Inputs)**: `collect_input` (Texto livre), `collect_number` (Número com limites), `collect_email` (E-mail com validação), `collect_phone` (Telefone/WhatsApp com máscara), `collect_date` (Data e Horário para agendamentos), `send_buttons` (Botões de resposta rápida na cor da marca), `send_list` (Menu de Lista), `rating` (Avaliação NPS / 1-5 estrelas / 1-10), `collect_file` (Upload de comprovante/anexo pelo lead), `payment` (Link de Pagamento / Checkout Pix).
+     - **Lógica & Controle (Logic)**: `start` (Início), `condition` (Condição Se/Senão com operadores múltiplos), `set_variable` (Gravação de variáveis), `wait_delay` (Pausa com indicador de digitação), `redirect` (Redirecionamento externo), `code_script` (Código JS customizado), `handoff` (Transbordo humano), `end` (Finalização de funil).
+     - **Integrações & Ações (Integrations)**: `webhook` / `http_fetch` (Requisição HTTP com headers e body JSON), `ai_chat` (Inteligência Artificial ChatGPT / Gemini / Claude), `crm_lead` (Criação de negócio automática no Pipeline de Vendas), `send_email` (Disparo de e-mail de alerta), `google_sheets` (Inserção de linhas no Google Planilhas), `set_tag` (Aplicação de tags no CRM).
+  2. **Estrutura Visual, Categorias e Ícones (`src/components/flows/shared.tsx` & `src/components/flows/flow-sidebar.tsx`)**:
+     - Agrupamento em 5 categorias oficiais: Mensagens (Bubbles), Entradas (Inputs), Lógica & Controle, Integrações & Ações, e Controle de Fluxo.
+     - Suporte completo a HTML5 Drag-and-Drop e clique direto na barra lateral retrátil.
+     - Suporte a geração de resumos de nós em 1 linha em `summarizeNode()` para todas as novas opções.
+  3. **Formulários Dedicados de Configuração (`src/components/flows/forms/node-config-form.tsx`)**:
+     - Criados sub-formulários dedicados para cada um dos novos blocos: `WebhookForm`, `AiChatForm`, `CrmLeadForm`, `TypedInputForm`, `RatingForm`, `PaymentForm`, `SetVariableForm`, `WaitDelayForm`, `RedirectForm`, `CodeScriptForm`, `SendEmailForm`, `GoogleSheetsForm`, `EmbedForm`.
+  4. **Canvas Visual & Previews em Tempo Real (`src/components/flows/flow-canvas.tsx`)**:
+     - Customizados cartões ReactFlow com badges temáticos, método HTTP em destaque, estrelas interativas para avaliação, valor monetário para pagamentos, indicador de inteligência artificial e caminhos de ramificação.
+  5. **Motor de Simulação Webchat (`src/components/flows/bot-web-chat.tsx`)**:
+     - Suporte à execução interativa de todos os novos tipos de nós (avaliação por estrelas clicáveis, checkout de pagamento, execução de script, chamada simulada de IA com resposta em tempo real, delay com indicador de digitação suave, interpolação de variáveis e gravação automática no CRM).
+  6. **Personalização de Cores com a Marca Wootech / Woodesk**:
+     - Nós de destaque (Botões, Webhook, IA, CRM) adotam a cor primária da marca (`--primary` / `oklch(0.68 0.22 45)` / `#FF6A00`).
+     - Atualizado o script de rebranding do Typebot Docker (`scripts/typebot-whitelabel/rebrand.js`) para substituir os azuis padrão do Typebot (`#0042DA`, `#3b82f6`, `#1e40af`) pelo laranja oficial da Wootech (`#FF6A00`), assegurando que a compilação do container upstream fique alinhada com a paleta do CRM.
+  7. **Migração de Banco de Dados Idempotente (`supabase/migrations/081_typebot_full_features.sql`)**:
+     - Atualizada a CHECK constraint `flow_nodes_node_type_check` na tabela `flow_nodes` para permitir todos os novos nós com integridade referencial.
+  8. **Internacionalização e Rótulos (`messages/pt.json`)**:
+     - Rótulo da aba atualizado de "Fluxos" para "Funis" conforme padrão da plataforma, e adicionados todos os títulos e descrições para os novos blocos.
+  9. **Motor de WhatsApp Meta Oficial e Grafos (`src/lib/flows/engine.ts`, `edges.ts`, `validate.ts`)**:
+     - Mapeamento de arestas de saída, resolução de conexões, reachability e execução segura do motor de WhatsApp para todos os novos blocos.
+- **Validação**:
+  - Testes unitários do motor de fluxos (`npm test -- --run src/lib/flows`): 6 arquivos e 118 testes passando 100%.
+  - Testes de estado do editor e shared (`npx vitest run src/components/flows`): 2 arquivos e 14 testes passando 100%.
+
+## 2026-11-18 — Captura de QR Code do WaCalls via SSE em Tempo Real e Correção de Geração no Modal
+
+- **Diagnóstico das falhas de geração de QR Code no WaCalls**:
+  1. **WaCalls transmite o QR Code exclusivamente via SSE (`GET /api/events`)**:
+     - O servidor Go do WaCalls não anexa a chave `qr` na resposta JSON do endpoint `GET /api/sessions` (campo omitido no JSON).
+     - Como a rota do CRM (`src/app/api/woocalls/session/route.ts`) aguardava `target.qr` em `GET /api/sessions`, o valor retornado era sempre `undefined`, caindo em fallback de `status: 'loading'`.
+  2. **Interrupção de polling e retorno ao estado idle no Modal**:
+     - No componente `src/components/settings/woocalls-connect-modal.tsx`, quando a resposta vinha com `status: 'loading'`, a condição de renderização reexibia o botão "Gerar QR Code".
+     - O efeito de polling só executava quando `status === 'scan_qr'`, abandonando a busca do QR code enquanto em estado de carregamento.
+  3. **Independência de API Externa no WaCalls**:
+     - O WaCalls não depende nem utiliza nenhuma API externa (como WAHA, Evolution API, Baileys ou Z-API).
+     - Ele é um binário independente em Go puro que implementa diretamente a biblioteca `go.mau.fi/whatsmeow` + `pion/webrtc` + codec Meta MLow.
+- **Implementações realizadas**:
+  1. `src/lib/calls/wacalls-events.ts`: implementado listener resiliente de Server-Sent Events (SSE) conectado a `/api/events` do WaCalls com cache em memória e resolução assíncrona (`waitForWaCallsQr` / `getLatestCachedQr`).
+  2. `src/app/api/woocalls/session/route.ts`: integrado com o cache SSE para devolver imediatamente o QR code tanto em `GET` quanto em `POST` (aguardando a emissão do QR pelo whatsmeow).
+  3. `src/app/api/woocalls/events/route.ts`: nova rota de proxy SSE transmitindo eventos do WaCalls diretamente para o navegador.
+  4. `src/components/settings/woocalls-connect-modal.tsx`: conexão com a stream de eventos SSE no front-end, polling contínuo durante carregamento e exibição de loader enquanto o motor gera o QR code.
+- **Validação**:
+  - Vitest: 161 arquivos de teste e 1637 testes passando 100%.
+
 ## 2026-11-18 — Restauração do Módulo de Chamadas de Voz (WaCalls), QR Code e Integração Isolada na Stack
 
 - **Diagnóstico das falhas reportadas**:
