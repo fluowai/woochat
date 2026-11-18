@@ -13,6 +13,7 @@ import { Search, ChevronDown, X, Clock, MessageSquare, Users, CheckSquare, Trash
 import { formatDistanceToNow } from "date-fns";
 import { computeSlaStatus } from "@/lib/routing/round-robin";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -94,6 +95,7 @@ export function ConversationList({
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
 
   const directCount = useMemo(
     () => conversations.filter((c) => !c.contact?.phone?.includes("@g.us")).length,
@@ -279,6 +281,33 @@ export function ConversationList({
     },
     [onSelect]
   );
+
+  const handleSyncWhatsApp = useCallback(async () => {
+    try {
+      setSyncing(true);
+      const res = await fetch("/api/whatsapp/sync", { method: "POST" });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || "Erro ao sincronizar conversas");
+      }
+      toast.success(
+        json.synced
+          ? `${json.synced} conversas e grupos sincronizados!`
+          : "Conversas e grupos já estão em dia!"
+      );
+      const supabase = createClient();
+      let query = supabase.from("conversations").select(CONVERSATION_SELECT);
+      if (accountId) query = query.eq("account_id", accountId);
+      const { data } = await query.order("last_message_at", { ascending: false });
+      if (data) {
+        onConversationsLoadedRef.current(normalizeConversations(data));
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao sincronizar");
+    } finally {
+      setSyncing(false);
+    }
+  }, [accountId]);
 
   const activeFilter = FILTER_OPTIONS.find((o) => o.value === filter);
 
@@ -471,6 +500,19 @@ export function ConversationList({
             </DropdownMenu>
           )}
 
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={handleSyncWhatsApp}
+            disabled={syncing}
+            className="ml-auto inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+            title="Sincronizar grupos e conversas do WhatsApp"
+          >
+            <RefreshCw className={cn("h-3.5 w-3.5", syncing && "animate-spin text-primary")} />
+            <span>{syncing ? "Sincronizando..." : "Sincronizar"}</span>
+          </Button>
+
           {onDeleteConversations && filtered.length > 0 && (
             <button
               type="button"
@@ -481,7 +523,7 @@ export function ConversationList({
                 });
               }}
               className={cn(
-                "ml-auto inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs transition-colors",
+                "inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs transition-colors",
                 selectionMode
                   ? "bg-primary/15 text-primary font-medium"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground"

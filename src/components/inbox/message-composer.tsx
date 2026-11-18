@@ -543,6 +543,7 @@ export function MessageComposer({
 
   return (
     <div className="border-t border-border bg-card p-3">
+      <div className="max-w-4xl mx-auto w-full">
       {replyTo && (
         <div className="mb-2">
           <ReplyQuote
@@ -628,14 +629,14 @@ export function MessageComposer({
           <Button
             size="sm"
             onClick={stopRecording}
-            className="h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90"
+            className="h-10 w-10 shrink-0 rounded-xl bg-primary p-0 hover:bg-primary/90"
             title={t("stopAndAttach")}
           >
-            <Square className="h-4 w-4" />
+            <Square className="h-5 w-5" />
           </Button>
         </div>
       ) : (
-        <div className="flex items-end gap-2">
+        <div className="flex items-end gap-2 sm:gap-2.5">
           {/* Attach menu — photo / video / document / voice. */}
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -647,12 +648,12 @@ export function MessageComposer({
                     ? undefined
                     : t("attachMedia")
               }
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl p-0 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
             >
               {busy ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-5 w-5 animate-spin" />
               ) : (
-                <Paperclip className="h-4 w-4" />
+                <Paperclip className="h-5 w-5" />
               )}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="border-border bg-popover">
@@ -687,9 +688,9 @@ export function MessageComposer({
                     ? undefined
                     : t("moreActions")
               }
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl p-0 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-5 w-5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="border-border bg-popover">
               <DropdownMenuItem onClick={() => openInteractiveBuilder()}>
@@ -709,10 +710,10 @@ export function MessageComposer({
             canAct={!readOnly}
             gateReason={tGate("reasons.sendMessages")}
             title={readOnly ? undefined : t("sendTemplate")}
-            className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+            className="h-10 w-10 shrink-0 rounded-xl p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
             onClick={onOpenTemplates}
           >
-            <LayoutTemplate className="h-4 w-4" />
+            <LayoutTemplate className="h-5 w-5" />
           </GatedButton>
 
           <GatedButton
@@ -722,13 +723,13 @@ export function MessageComposer({
             gateReason={tGate("reasons.sendMessages")}
             disabled={drafting}
             title={readOnly ? undefined : t("draftWithAI")}
-            className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-primary"
+            className="h-10 w-10 shrink-0 rounded-xl p-0 text-muted-foreground hover:bg-muted hover:text-primary"
             onClick={handleDraft}
           >
             {drafting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Loader2 className="h-5 w-5 animate-spin" />
             ) : (
-              <Sparkles className="h-4 w-4" />
+              <Sparkles className="h-5 w-5" />
             )}
           </GatedButton>
 
@@ -738,10 +739,10 @@ export function MessageComposer({
             canAct={!readOnly}
             gateReason={tGate("reasons.sendMessages")}
             title="Sintetizar Voz com IA (Voicebox)"
-            className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-primary"
+            className="h-10 w-10 shrink-0 rounded-xl p-0 text-muted-foreground hover:bg-muted hover:text-primary"
             onClick={() => setVoiceboxOpen(true)}
           >
-            <Volume2 className="h-4 w-4 text-primary" />
+            <Volume2 className="h-5 w-5 text-primary" />
           </GatedButton>
 
           <textarea
@@ -763,7 +764,7 @@ export function MessageComposer({
             // The placeholder text also surfaces the read-only state.
             title={readOnly ? t("readOnlyTitle") : undefined}
             className={cn(
-              "flex-1 resize-none rounded-xl border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder-muted-foreground outline-none transition-colors focus:border-primary/50",
+              "flex-1 min-h-[44px] resize-none rounded-xl border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder-muted-foreground outline-none transition-colors focus:border-primary/50",
               (sessionExpired || readOnly) && "cursor-not-allowed opacity-50"
             )}
           />
@@ -774,9 +775,9 @@ export function MessageComposer({
             gateReason={tGate("reasons.sendMessages")}
             disabled={!text.trim() || sessionExpired || sending}
             onClick={handleSend}
-            className="h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40"
+            className="h-10 w-10 shrink-0 rounded-xl bg-primary p-0 hover:bg-primary/90 disabled:opacity-40"
           >
-            <Send className="h-4 w-4" />
+            <Send className="h-5 w-5" />
           </GatedButton>
         </div>
       )}
@@ -845,6 +846,7 @@ export function MessageComposer({
           });
         }}
       />
+      </div>
     </div>
   );
 }

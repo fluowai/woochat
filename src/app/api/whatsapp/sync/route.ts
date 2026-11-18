@@ -1,0 +1,222 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { createClient as createServerClient } from '@/lib/supabase/server';
+import { createClient as createAdminClient } from '@supabase/supabase-js';
+import { wahaSessions, chatId } from '@/lib/whatsapp/providers/waha-provider';
+import { findExistingContact } from '@/lib/contacts/dedupe';
+import { resolveAuditUserId } from '@/lib/api/v1/contacts';
+
+function adminDb() {
+  return createAdminClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const supabase = await createServerClient();
+    const {
+      data: { session: authSession },
+    } = await supabase.auth.getSession();
+
+    if (!authSession?.user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('id,account_id')
+      .eq('id', authSession.user.id)
+      .maybeSingle();
+
+    const accountId = profile?.account_id;
+    if (!accountId) {
+      return NextResponse.json(
+        { error: 'No account context found' },
+        { status: 400 }
+      );
+    }
+
+    const db = adminDb();
+    const { data: channel } = await db
+      .from('whatsapp_channels')
+      .select('id,account_id,user_id,name,phone_number_id,connection_state')
+      .eq('account_id', accountId)
+      .eq('provider', 'waha')
+      .eq('connection_state', 'connected')
+      .limit(1)
+      .maybeSingle();
+
+    if (!channel || !channel.phone_number_id) {
+      return NextResponse.json(
+        {
+          error:
+            'Nenhuma instância do WhatsApp (WAHA) conectada encontrada para esta conta.',
+        },
+        { status: 404 }
+      );
+    }
+
+    let ownerUserId = channel.user_id;
+    if (!ownerUserId) {
+      ownerUserId = await resolveAuditUserId(db, accountId).catch(() => null);
+    }
+    if (!ownerUserId) {
+      ownerUserId = authSession.user.id;
+    }
+
+    const sessionName = channel.phone_number_id;
+
+    // Fetch both chats and groups from WAHA
+    const [chats, groups] = await Promise.all([
+      wahaSessions.getChats(sessionName).catch(() => []),
+      wahaSessions.getGroups(sessionName).catch(() => []),
+    ]);
+
+    // Deduplicate chats by ID
+    const chatMap = new Map<
+      string,
+      { id: string; name?: string; picture?: string; isGroup?: boolean }
+    >();
+
+    for (const g of groups) {
+      if (g.id) {
+        chatMap.set(g.id, {
+          id: g.id,
+          name: g.subject || g.name || 'Grupo WhatsApp',
+          picture: g.picture,
+          isGroup: true,
+        });
+      }
+    }
+
+    for (const c of chats) {
+      if (c.id && !chatMap.has(c.id)) {
+        chatMap.set(c.id, {
+          id: c.id,
+          name: c.name,
+          picture: c.picture,
+          isGroup: Boolean(c.isGroup || c.id.endsWith('@g.us')),
+        });
+      }
+    }
+
+    let syncedCount = 0;
+    const nowIso = new Date().toISOString();
+
+    for (const item of chatMap.values()) {
+      if (!item.id || item.id === 'status@broadcast') continue;
+
+      const isGroup = Boolean(item.isGroup || item.id.endsWith('@g.us'));
+      const phone = isGroup
+        ? item.id
+        : item.id.split('@')[0].split(':')[0].replace(/\D/g, '');
+
+      if (!phone) continue;
+
+      const displayName =
+        item.name || (isGroup ? 'Grupo WhatsApp' : phone);
+
+      // Check existing contact
+      let contactId: string | null = null;
+      let avatarUrl = item.picture || null;
+
+      const existing = isGroup
+        ? await db
+            .from('contacts')
+            .select('id,name,phone,avatar_url')
+            .eq('account_id', accountId)
+            .eq('phone', phone)
+            .limit(1)
+            .maybeSingle()
+            .then((r) => r.data)
+        : await findExistingContact(db, accountId, phone).catch(() => null);
+
+      if (existing?.id) {
+        contactId = existing.id;
+        const updates: Record<string, unknown> = {
+          updated_at: nowIso,
+        };
+        if (isGroup && (!existing.name || existing.name === 'Grupo WhatsApp') && item.name) {
+          updates.name = item.name;
+        }
+        if (isGroup) {
+          updates.company = 'Grupo WhatsApp';
+        }
+        if (!existing.avatar_url && avatarUrl) {
+          updates.avatar_url = avatarUrl;
+        }
+        await db.from('contacts').update(updates).eq('id', existing.id);
+      } else {
+        // If avatarUrl not in chat metadata, try profile picture
+        if (!avatarUrl) {
+          const pic = await wahaSessions
+            .getProfilePicture(sessionName, chatId(item.id))
+            .catch(() => null);
+          if (pic?.profilePictureURL) {
+            avatarUrl = pic.profilePictureURL;
+          }
+        }
+
+        const { data: createdContact } = await db
+          .from('contacts')
+          .insert({
+            account_id: accountId,
+            user_id: ownerUserId,
+            phone,
+            name: displayName,
+            company: isGroup ? 'Grupo WhatsApp' : null,
+            avatar_url: avatarUrl,
+          })
+          .select('id')
+          .single();
+
+        contactId = createdContact?.id ?? null;
+      }
+
+      if (!contactId) continue;
+
+      // Check or create conversation
+      const { data: existingConv } = await db
+        .from('conversations')
+        .select('id')
+        .eq('account_id', accountId)
+        .eq('contact_id', contactId)
+        .limit(1)
+        .maybeSingle();
+
+      if (!existingConv?.id) {
+        await db.from('conversations').insert({
+          account_id: accountId,
+          user_id: ownerUserId,
+          contact_id: contactId,
+          channel_id: channel.id,
+          status: 'open',
+          last_message_text: isGroup ? 'Grupo sincronizado' : '',
+          last_message_at: nowIso,
+          unread_count: 0,
+        });
+      }
+
+      syncedCount++;
+    }
+
+    return NextResponse.json({
+      success: true,
+      synced: syncedCount,
+      totalChats: chatMap.size,
+    });
+  } catch (error) {
+    console.error('[WhatsApp Sync] Error:', error);
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Erro ao sincronizar conversas e grupos',
+      },
+      { status: 500 }
+    );
+  }
+}
+

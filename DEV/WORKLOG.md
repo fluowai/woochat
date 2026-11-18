@@ -2,6 +2,44 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-18 — Suporte Completo a Mensagens de Grupos no WhatsApp (WAHA), Sincronização Automática, Exibição de Avatar do Contato e Melhoria de Usabilidade/Espaçamento no Chat
+
+- **Diagnóstico das falhas reportadas**:
+  1. **Mensagens de grupo não chegavam/não eram exibidas**:
+     - O webhook do WAHA (`src/app/api/whatsapp/webhooks/waha/route.ts`) filtrava `!fromMe`, descartando todas as mensagens originadas pelo celular ou enviadas no grupo pelo próprio usuário.
+     - As instâncias WAHA no motor NOWEB (Baileys) precisam subscrever explicitamente aos eventos `message`, `message.any` e `group.v2.update`, e configurar `config.ignore.groups = false` para não ignorar grupos internamente.
+     - Em mensagens de grupo, o nome do contato estava sendo atribuído ao `pushName` do participante individual que enviou a mensagem, em vez do título/assunto do grupo, e o texto da mensagem não identificava quem havia falado no grupo.
+     - Não havia botão/mecanismo para importar/sincronizar os grupos pré-existentes na conta do WhatsApp para o CRM.
+  2. **Espaçamento e tamanho dos ícones na conversa**:
+     - O container de mensagens (`message-thread.tsx`) não possuía limitação de largura máxima centralizada, espalhando balões de mensagens por monitores inteiros (1200px–1800px).
+     - Os botões de ação do rodapé (`message-composer.tsx`) usavam `h-9 w-9` com ícones `h-4 w-4` (16px), que pareciam minúsculos e espremidos em telas grandes.
+  3. **Foto de perfil/avatar não era exibida quando liberada**:
+     - No cabeçalho da conversa (`message-thread.tsx`), o avatar ignorava `contact.avatar_url` e renderizava apenas a letra inicial ou ícone genérico.
+     - O helper `src/lib/whatsapp/avatar.ts` retornava `null` sem consultar o endpoint de foto de perfil do WAHA (`/api/contacts/profile-picture` ou `/api/{session}/chats/{chatId}`).
+- **Implementações realizadas**:
+  1. **Tratamento Robusto de Mensagens de Grupos e Outbound (`src/app/api/whatsapp/webhooks/waha/route.ts`)**:
+     - Permite mensagens `fromMe: true` (registradas com `sender_type: 'agent'`), mantendo histórico completo sincronizado com o aparelho móvel.
+     - Identifica grupos via JID `@g.us`, extraindo o assunto do grupo via payload ou consulta à API do WAHA (`wahaSessions.getChat`).
+     - Cadastra/atualiza o contato do grupo com `company: 'Grupo WhatsApp'` e nome do grupo.
+     - Prefixa mensagens recebidas em grupos com `[NomeAutor]: mensagem` e salva nos metadados `author_name` e `author_phone`.
+  2. **Coleta e Exibição de Avatar (`src/lib/whatsapp/avatar.ts` & componentes)**:
+     - Implementado `fetchWhatsAppProfilePic` consultando `/api/contacts/profile-picture` e `/api/{session}/chats/{chatId}` no WAHA.
+     - Em `route.ts`, dispara busca em segundo plano do avatar para contatos/grupos recém-criados ou sem foto.
+     - Atualizado `message-thread.tsx` para renderizar `contact.avatar_url` com fallback elegante quando sem foto.
+  3. **Nova Rota de Sincronização de Conversas e Grupos (`POST /api/whatsapp/sync`)**:
+     - `src/app/api/whatsapp/sync/route.ts`: busca todas as conversas e grupos ativos na instância WAHA via `getChats` e `getGroups`, criando ou atualizando contatos e conversas na conta ativa.
+     - Adicionado botão "Sincronizar" com ícone rotativo em `src/components/inbox/conversation-list.tsx`.
+  4. **Ajustes de Proporção e Tamanho de Ícones no Chat**:
+     - `src/components/inbox/message-thread.tsx`: container do histórico e rodapé agora centralizados com `max-w-4xl mx-auto w-full`.
+     - `src/components/inbox/message-composer.tsx`: botões aumentados para `h-10 w-10 rounded-xl`, ícones ampliados para `h-5 w-5` (20px), espaçamento `gap-2.5` e textarea com altura mínima confortável (`min-h-[44px]`).
+  5. **Configurações WAHA em Docker Compose**:
+     - Atualizados `docker-compose.portainer.yml` e `docker-compose.portainer.keys.yml` com `WHATSAPP_HOOK_EVENTS=session.status,message,message.any,group.v2.update` e `WAHA_SESSION_CONFIG_IGNORE_GROUPS=false`.
+- **Testes & Verificação**:
+  - `src/app/api/whatsapp/webhooks/waha/route.test.ts`: 6 testes automatizados passando (inbound normal, resolução `@lid`, grupo com autor e nome, outbound via celular).
+  - `src/app/api/whatsapp/sync/route.test.ts`: teste automatizado de sincronização de chats e grupos passando.
+  - Suíte completa de WhatsApp (7 arquivos, 60 testes) 100% verde.
+- **Arquivos**: `src/lib/whatsapp/providers/waha-provider.ts`, `src/lib/whatsapp/avatar.ts`, `src/app/api/whatsapp/webhooks/waha/route.ts`, `src/app/api/whatsapp/webhooks/waha/route.test.ts`, `src/app/api/whatsapp/sync/route.ts`, `src/app/api/whatsapp/sync/route.test.ts`, `src/components/inbox/message-thread.tsx`, `src/components/inbox/message-composer.tsx`, `src/components/inbox/conversation-list.tsx`, `docker-compose.portainer.yml`, `docker-compose.portainer.keys.yml`, `DEV/WORKLOG.md`.
+
 ## 2026-11-13 — Correção da Prospecção de Empresas, Suporte a Dois Scrapers (gosom + scraper-kit), Onboarding e White-Label Completo WooChat
 
 - **Diagnóstico da falha na aba de Prospecção**:

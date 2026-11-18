@@ -303,4 +303,107 @@ describe('POST /api/whatsapp/webhooks/waha', () => {
         '/api/whatsapp/media/waha/account_acct_1_vendas_01_aaaa1111/AC38D7801905AB8725E5B6B3A8349CC6.jpeg',
     });
   });
+
+  it('processes incoming group message with group name, author prefix, and company=Grupo WhatsApp', async () => {
+    const res = await POST(
+      new NextRequest(
+        'http://localhost:2109/api/whatsapp/webhooks/waha?secret=test-secret-123',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            event: 'message',
+            session: 'account_acct_1_vendas_01_aaaa1111',
+            payload: {
+              id: 'false_120363405489123766@g.us_ABCD1234',
+              from: '120363405489123766@g.us',
+              fromMe: false,
+              participant: '554899991234@s.whatsapp.net',
+              body: 'Olá grupo!',
+              _data: {
+                key: {
+                  remoteJid: '120363405489123766@g.us',
+                  participant: '554899991234@s.whatsapp.net',
+                  fromMe: false,
+                },
+                pushName: 'Lucas',
+                chat: {
+                  name: 'Equipe de Vendas',
+                },
+              },
+            },
+          }),
+        }
+      )
+    );
+
+    expect(res.status).toBe(200);
+    // Contact should be the group
+    const groupContact = state.contacts.find((c) =>
+      String(c.phone).includes('@g.us')
+    );
+    expect(groupContact).toBeDefined();
+    expect(groupContact).toMatchObject({
+      account_id: 'acct-1',
+      phone: '120363405489123766@g.us',
+      name: 'Equipe de Vendas',
+      company: 'Grupo WhatsApp',
+    });
+
+    // Message should be prefixed with author
+    const groupMsg = state.messages.find(
+      (m) => m.content_text === '[Lucas]: Olá grupo!'
+    );
+    expect(groupMsg).toBeDefined();
+    expect(groupMsg?.sender_type).toBe('customer');
+    expect(
+      (groupMsg?.metadata as Record<string, unknown>)?.is_group
+    ).toBe(true);
+    expect(
+      (groupMsg?.metadata as Record<string, unknown>)?.author_name
+    ).toBe('Lucas');
+  });
+
+  it('records outbound messages sent from phone in group as sender_type=agent', async () => {
+    const res = await POST(
+      new NextRequest(
+        'http://localhost:2109/api/whatsapp/webhooks/waha?secret=test-secret-123',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            event: 'message.any',
+            session: 'account_acct_1_vendas_01_aaaa1111',
+            me: {
+              id: '554991439451@c.us',
+              pushName: 'WooScale',
+            },
+            payload: {
+              id: 'true_120363405489123766@g.us_XYZ999',
+              from: '120363405489123766@g.us',
+              fromMe: true,
+              body: 'Minha resposta pelo celular no grupo',
+              _data: {
+                key: {
+                  remoteJid: '120363405489123766@g.us',
+                  fromMe: true,
+                },
+                chat: {
+                  name: 'Equipe de Vendas',
+                },
+              },
+            },
+          }),
+        }
+      )
+    );
+
+    expect(res.status).toBe(200);
+    const outboundMsg = state.messages.find(
+      (m) => m.content_text === 'Minha resposta pelo celular no grupo'
+    );
+    expect(outboundMsg).toBeDefined();
+    expect(outboundMsg?.sender_type).toBe('agent');
+    expect(
+      (outboundMsg?.metadata as Record<string, unknown>)?.from_me
+    ).toBe(true);
+  });
 });

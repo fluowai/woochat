@@ -1,0 +1,169 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { NextRequest } from 'next/server';
+
+const state = vi.hoisted(() => ({
+  user: { id: 'usr-1' },
+  profile: { id: 'usr-1', account_id: 'acct-1' },
+  channels: [
+    {
+      id: 'ch-waha',
+      account_id: 'acct-1',
+      user_id: 'usr-1',
+      name: 'pauloa',
+      phone_number_id: 'account_acct_1_pauloa',
+      provider: 'waha',
+      connection_state: 'connected',
+    },
+  ],
+  contacts: [] as Array<Record<string, unknown>>,
+  conversations: [] as Array<Record<string, unknown>>,
+}));
+
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: vi.fn(async () => ({
+    auth: {
+      getSession: async () => ({
+        data: { session: { user: state.user } },
+      }),
+    },
+    from: (table: string) => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({
+            data: table === 'profiles' ? state.profile : null,
+          }),
+        }),
+      }),
+    }),
+  })),
+}));
+
+vi.mock('@/lib/whatsapp/providers/waha-provider', () => ({
+  chatId: (id: string) => id,
+  wahaSessions: {
+    getChats: vi.fn(async () => [
+      { id: '554899991111@c.us', name: 'Cliente Direto', picture: null },
+      { id: '120363405489123766@g.us', name: 'Grupo VIP', isGroup: true, picture: 'https://cdn.example.com/pic.jpg' },
+    ]),
+    getGroups: vi.fn(async () => [
+      { id: '120363405489123766@g.us', subject: 'Grupo VIP', picture: 'https://cdn.example.com/pic.jpg' },
+    ]),
+    getProfilePicture: vi.fn(async () => null),
+  },
+}));
+
+vi.mock('@/lib/contacts/dedupe', () => ({
+  findExistingContact: vi.fn(async (_db, accountId, phone) => {
+    return state.contacts.find((c) => c.account_id === accountId && c.phone === phone) || null;
+  }),
+}));
+
+vi.mock('@/lib/api/v1/contacts', () => ({
+  resolveAuditUserId: vi.fn(async () => 'usr-1'),
+}));
+
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: vi.fn(() => ({
+    from(table: string) {
+      const filters: Record<string, unknown> = {};
+      let pendingInsert: Record<string, unknown> | null = null;
+      let pendingUpdate: Record<string, unknown> | null = null;
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const builder: any = {
+        select: () => builder,
+        eq: (col: string, val: unknown) => {
+          filters[col] = val;
+          return builder;
+        },
+        limit: () => builder,
+        maybeSingle: async () => {
+          if (table === 'whatsapp_channels') {
+            const found = state.channels.find(
+              (c) =>
+                c.account_id === filters.account_id &&
+                c.provider === filters.provider &&
+                c.connection_state === filters.connection_state
+            );
+            return { data: found || null, error: null };
+          }
+          if (table === 'contacts') {
+            const found = state.contacts.find(
+              (c) => c.account_id === filters.account_id && c.phone === filters.phone
+            );
+            return { data: found || null, error: null };
+          }
+          if (table === 'conversations') {
+            const found = state.conversations.find(
+              (c) =>
+                c.account_id === filters.account_id &&
+                c.contact_id === filters.contact_id
+            );
+            return { data: found || null, error: null };
+          }
+          return { data: null, error: null };
+        },
+        insert: (row: Record<string, unknown>) => {
+          pendingInsert = row;
+          const inserted = { id: `id-${Date.now()}-${Math.random()}`, ...row };
+          if (table === 'contacts') state.contacts.push(inserted);
+          if (table === 'conversations') state.conversations.push(inserted);
+          return {
+            select: () => ({
+              single: async () => ({ data: inserted, error: null }),
+            }),
+          };
+        },
+        update: (row: Record<string, unknown>) => {
+          pendingUpdate = row;
+          return {
+            eq: (_col: string, val: unknown) => {
+              if (table === 'contacts') {
+                const found = state.contacts.find((c) => c.id === val);
+                if (found) Object.assign(found, pendingUpdate);
+              }
+              return Promise.resolve({ data: null, error: null });
+            },
+          };
+        },
+      };
+
+      return builder;
+    },
+  })),
+}));
+
+describe('POST /api/whatsapp/sync', () => {
+  beforeEach(() => {
+    state.contacts = [];
+    state.conversations = [];
+  });
+
+  it('syncs direct and group chats from WAHA into contacts and conversations', async () => {
+    const { POST } = await import('./route');
+    const req = new NextRequest('http://localhost:3000/api/whatsapp/sync', {
+      method: 'POST',
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(body.synced).toBe(2);
+
+    // Verify group contact was created with company='Grupo WhatsApp' and phone ending with @g.us
+    const groupContact = state.contacts.find((c) => String(c.phone).includes('@g.us'));
+    expect(groupContact).toBeDefined();
+    expect(groupContact).toMatchObject({
+      account_id: 'acct-1',
+      name: 'Grupo VIP',
+      phone: '120363405489123766@g.us',
+      company: 'Grupo WhatsApp',
+      avatar_url: 'https://cdn.example.com/pic.jpg',
+    });
+
+    // Verify conversation was created
+    expect(state.conversations).toHaveLength(2);
+  });
+});
+

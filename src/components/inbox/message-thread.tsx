@@ -964,10 +964,20 @@ export function MessageThread({
             </button>
           )}
           <div className={cn(
-            "flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-sm font-medium",
+            "flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-sm font-medium overflow-hidden",
             isGroup ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20" : "bg-muted text-foreground"
           )}>
-            {isGroup ? <Users className="h-4 w-4" /> : displayName.charAt(0).toUpperCase()}
+            {contact.avatar_url ? (
+              <img
+                src={contact.avatar_url}
+                alt={displayName}
+                className="h-full w-full object-cover"
+              />
+            ) : isGroup ? (
+              <Users className="h-4 w-4" />
+            ) : (
+              displayName.charAt(0).toUpperCase()
+            )}
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
@@ -1281,7 +1291,7 @@ export function MessageThread({
             </p>
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-4 max-w-4xl mx-auto w-full">
             {messageGroups.map((group) => (
               <div key={group.date}>
                 {/* Date separator */}

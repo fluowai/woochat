@@ -104,7 +104,9 @@ const webhookUrl = () => {
 };
 const webhookEvents = () => {
   const configured = process.env.WAHA_WEBHOOK_EVENTS;
-  if (!configured) return ['session.status', 'message'];
+  if (!configured) {
+    return ['session.status', 'message', 'message.any', 'group.v2.update'];
+  }
   try {
     const parsed: unknown = JSON.parse(configured);
     if (
@@ -289,6 +291,12 @@ export const wahaSessions = {
       body: JSON.stringify({
         name,
         config: {
+          ignore: {
+            status: true,
+            groups: false,
+            channels: true,
+            broadcast: true,
+          },
           webhooks: [
             {
               url: webhookUrl(),
@@ -341,6 +349,38 @@ export const wahaSessions = {
   checkExists: (name: string, phone: string) =>
     request<{ numberExists?: boolean; chatId?: string }>(
       `/api/contacts/check-exists?phone=${encodeURIComponent(phone)}&session=${session(name)}`
+    ),
+  getProfilePicture: (name: string, contactId: string) =>
+    request<{ profilePictureURL?: string }>(
+      `/api/contacts/profile-picture?contactId=${encodeURIComponent(contactId)}&session=${session(name)}`
+    ).catch(() => null),
+  getChats: (name: string) =>
+    request<
+      Array<{
+        id: string;
+        name?: string;
+        picture?: string;
+        isGroup?: boolean;
+        unreadCount?: number;
+      }>
+    >(`/api/${session(name)}/chats`).catch(() => []),
+  getGroups: (name: string) =>
+    request<
+      Array<{
+        id: string;
+        subject?: string;
+        name?: string;
+        picture?: string;
+      }>
+    >(`/api/${session(name)}/groups`).catch(() => []),
+  getChat: (name: string, chatId: string) =>
+    request<{
+      id: string;
+      name?: string;
+      subject?: string;
+      picture?: string;
+    }>(`/api/${session(name)}/chats/${encodeURIComponent(chatId)}`).catch(
+      () => null
     ),
   downloadFile: async (
     filePathOrUrl: string

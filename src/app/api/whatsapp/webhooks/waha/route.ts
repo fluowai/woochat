@@ -6,6 +6,7 @@ import { handleIncomingLeadReply } from '@/lib/cadences/stop-on-reply';
 import { toConnectionState } from '@/app/api/whatsapp/instances/route';
 import { wahaSessions } from '@/lib/whatsapp/providers/waha-provider';
 import { extensionForMime } from '@/lib/media/filename';
+import { ensureContactAvatar } from '@/lib/whatsapp/avatar';
 
 function db() {
   return createClient(
@@ -53,9 +54,17 @@ const SESSION_STATUS_VALUES = new Set([
 ]);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function resolveSenderIdentity(session: string, message: any) {
+async function resolveSenderIdentity(
+  session: string,
+  message: any,
+  fromMe = false
+) {
   const rawFrom = String(
-    message.from || message.chatId || message._data?.key?.remoteJid || ''
+    message._data?.key?.remoteJid ||
+      message.chatId ||
+      (fromMe ? message.to : message.from) ||
+      message.from ||
+      ''
   );
   const isGroup = rawFrom.endsWith('@g.us');
   if (isGroup) {
@@ -248,12 +257,16 @@ export async function POST(request: NextRequest) {
       .eq('id', channel.id);
   }
 
-  // 2. Inbound message processing
+  // 2. Message processing (both inbound from contacts/groups and outbound from phone)
   const message =
     inner.message && typeof inner.message === 'object' ? inner.message : inner;
   const fromMe = Boolean(message.fromMe);
   const rawChatId =
-    message.from || message.chatId || (fromMe ? message.to : null);
+    message._data?.key?.remoteJid ||
+    message.chatId ||
+    (fromMe ? message.to : message.from) ||
+    message.from ||
+    null;
   const text: string | null =
     message.body ||
     message.text?.body ||
@@ -271,10 +284,9 @@ export async function POST(request: NextRequest) {
   if (
     rawChatId &&
     String(rawChatId) !== 'status@broadcast' &&
-    !fromMe &&
     (text || hasMedia)
   ) {
-    // Receiving an inbound message proves this WAHA instance is connected
+    // Receiving any message proves this WAHA instance is connected
     if (
       channel.connection_state !== 'connected' ||
       (mePhoneDigits && channel.waba_id !== mePhoneDigits)
@@ -292,7 +304,8 @@ export async function POST(request: NextRequest) {
 
     const { phone, lid, isGroup } = await resolveSenderIdentity(
       session,
-      message
+      message,
+      fromMe
     );
 
     if (!phone) {
@@ -312,6 +325,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Resolve group metadata vs individual customer name
+    let groupSubject: string | null = null;
+    if (isGroup) {
+      groupSubject =
+        message._data?.chat?.name ||
+        message.chat?.name ||
+        message.chat?.subject ||
+        message._data?.subject ||
+        null;
+      if (!groupSubject && typeof wahaSessions.getChat === 'function') {
+        const fetchedChat = await wahaSessions
+          .getChat(session, phone)
+          .catch(() => null);
+        groupSubject =
+          fetchedChat?.name || fetchedChat?.subject || null;
+      }
+    }
+
     // Customer's real name (`_data.pushName` in NOWEB/Baileys, `notifyName` in WEBJS).
     // NEVER use `payload.me.pushName` (that is the connected instance's own name!).
     const customerName: string =
@@ -323,6 +354,10 @@ export async function POST(request: NextRequest) {
       message.sender?.name ||
       phone;
 
+    const contactName = isGroup
+      ? (groupSubject || 'Grupo WhatsApp')
+      : customerName;
+
     const mePushName = String(payload.me?.pushName || '').trim();
     const lidDigits = lid ? lid.split('@')[0].replace(/\D/g, '') : '';
 
@@ -331,7 +366,7 @@ export async function POST(request: NextRequest) {
     let existingContact = isGroup
       ? await client
           .from('contacts')
-          .select('id,name,phone')
+          .select('id,name,phone,avatar_url,company')
           .eq('account_id', channel.account_id)
           .eq('phone', phone)
           .limit(1)
@@ -357,19 +392,28 @@ export async function POST(request: NextRequest) {
         existingContact.phone === lidDigits &&
         phone !== lidDigits;
       const shouldUpdateName =
+        !isGroup &&
         customerName &&
         customerName !== phone &&
         (!existingContact.name ||
           existingContact.name === existingContact.phone ||
           existingContact.name === lidDigits ||
           (mePushName && existingContact.name === mePushName));
+      const shouldUpdateGroup =
+        isGroup &&
+        groupSubject &&
+        (existingContact.name !== groupSubject ||
+          existingContact.company !== 'Grupo WhatsApp');
 
-      if (shouldUpdatePhone || shouldUpdateName) {
+      if (shouldUpdatePhone || shouldUpdateName || shouldUpdateGroup) {
         await client
           .from('contacts')
           .update({
             ...(shouldUpdatePhone ? { phone } : {}),
             ...(shouldUpdateName ? { name: customerName } : {}),
+            ...(shouldUpdateGroup
+              ? { name: groupSubject, company: 'Grupo WhatsApp' }
+              : {}),
             updated_at: new Date().toISOString(),
           })
           .eq('id', existingContact.id);
@@ -381,7 +425,8 @@ export async function POST(request: NextRequest) {
           account_id: channel.account_id,
           user_id: ownerUserId,
           phone,
-          name: customerName,
+          name: contactName,
+          company: isGroup ? 'Grupo WhatsApp' : null,
         })
         .select('id')
         .single();
@@ -389,11 +434,20 @@ export async function POST(request: NextRequest) {
       if (createdContact?.id) {
         contactId = createdContact.id;
       } else if (isUniqueViolation(contactErr)) {
-        const raced = await findExistingContact(
-          client,
-          channel.account_id,
-          phone
-        ).catch(() => null);
+        const raced = isGroup
+          ? await client
+              .from('contacts')
+              .select('id,name,phone,avatar_url,company')
+              .eq('account_id', channel.account_id)
+              .eq('phone', phone)
+              .limit(1)
+              .maybeSingle()
+              .then((r) => r.data)
+          : await findExistingContact(
+              client,
+              channel.account_id,
+              phone
+            ).catch(() => null);
         contactId = raced?.id ?? null;
       }
     }
@@ -405,12 +459,60 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Background avatar sync if not set
+    if (contactId && !existingContact?.avatar_url) {
+      void ensureContactAvatar(client, contactId, phone, null, session).catch(
+        () => null
+      );
+    }
+
     const contentType = resolveContentType(
       message.type,
       mediaObj?.mimetype,
       hasMedia
     );
-    const previewText = text || `[${contentType}]`;
+
+    const isOutboundFromPhone = fromMe;
+    const senderType = isOutboundFromPhone
+      ? ('agent' as const)
+      : ('customer' as const);
+
+    // Group message author info
+    let authorName: string | null = null;
+    let authorPhone: string | null = null;
+    if (isGroup) {
+      if (isOutboundFromPhone) {
+        authorName = 'Você';
+        authorPhone = mePhoneDigits || null;
+      } else {
+        const rawAuthor = String(
+          message.participant ||
+            message.author ||
+            message._data?.key?.participant ||
+            message.sender?.id ||
+            ''
+        );
+        authorPhone =
+          rawAuthor.split('@')[0].split(':')[0].replace(/\D/g, '') || null;
+        authorName =
+          message._data?.pushName ||
+          message._data?.notifyName ||
+          message.notifyName ||
+          message.pushName ||
+          authorPhone ||
+          'Participante';
+      }
+    }
+
+    // Format text: in group inbound messages, prefix with [AuthorName]: so agents see who spoke
+    const deliveredText =
+      isGroup && !isOutboundFromPhone && text
+        ? text.startsWith(`[${authorName}]:`) || text.startsWith('[')
+          ? text
+          : `[${authorName}]: ${text}`
+        : text;
+
+    const previewText = deliveredText || `[${contentType}]`;
     const nowIso = new Date().toISOString();
 
     // Resolve or create Conversation (linked to channel.id)
@@ -426,6 +528,10 @@ export async function POST(request: NextRequest) {
     const existingConv = existingConvRows?.[0];
     if (existingConv?.id) {
       conversationId = existingConv.id;
+      const nextUnread = isOutboundFromPhone
+        ? (existingConv.unread_count ?? 0)
+        : (existingConv.unread_count ?? 0) + 1;
+
       await client
         .from('conversations')
         .update({
@@ -433,6 +539,7 @@ export async function POST(request: NextRequest) {
           channel_id: channel.id,
           last_message_text: previewText,
           last_message_at: nowIso,
+          unread_count: nextUnread,
           updated_at: nowIso,
         })
         .eq('id', conversationId);
@@ -447,7 +554,7 @@ export async function POST(request: NextRequest) {
           status: 'open',
           last_message_text: previewText,
           last_message_at: nowIso,
-          unread_count: 1,
+          unread_count: isOutboundFromPhone ? 0 : 1,
         })
         .select('id')
         .single();
@@ -469,9 +576,9 @@ export async function POST(request: NextRequest) {
 
       const msgRow = {
         conversation_id: conversationId,
-        sender_type: 'customer' as const,
+        sender_type: senderType,
         content_type: contentType,
-        content_text: text,
+        content_text: deliveredText,
         media_url: finalMediaUrl,
         media_type: mediaObj?.mimetype || null,
         message_id: externalMessageId,
@@ -483,6 +590,10 @@ export async function POST(request: NextRequest) {
           channel_name: channel.name,
           resolved_phone: phone,
           resolved_lid: lid,
+          is_group: isGroup,
+          author_phone: authorPhone,
+          author_name: authorName,
+          from_me: isOutboundFromPhone,
         },
       };
 
@@ -495,12 +606,14 @@ export async function POST(request: NextRequest) {
         await msgTable.insert(msgRow);
       }
 
-      // Trigger cadence stop-on-reply (best-effort)
-      await handleIncomingLeadReply({
-        accountId: channel.account_id,
-        phone,
-        replyContent: text || undefined,
-      }).catch(() => null);
+      // Trigger cadence stop-on-reply (best-effort, inbound only)
+      if (!isOutboundFromPhone) {
+        await handleIncomingLeadReply({
+          accountId: channel.account_id,
+          phone,
+          replyContent: text || undefined,
+        }).catch(() => null);
+      }
     }
   }
 
