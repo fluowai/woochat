@@ -115,7 +115,7 @@ export async function GET() {
     const { data: channels, error } = await db
       .from('whatsapp_channels')
       .select(
-        'id,name,phone_number_id,connection_state,last_error,created_at,updated_at'
+        'id,name,phone_number_id,waba_id,connection_state,last_error,created_at,updated_at'
       )
       .eq('account_id', current.accountId)
       .eq('provider', 'waha')
@@ -140,16 +140,26 @@ export async function GET() {
         try {
           live = await readInstance(channel.phone_number_id);
           const derivedState = toConnectionState(live.status);
-          if (derivedState !== channel.connection_state) {
+          const mePhone =
+            live.me?.id && !live.me.id.endsWith('@lid')
+              ? live.me.id.split('@')[0].split(':')[0].replace(/\D/g, '')
+              : null;
+          if (
+            derivedState !== channel.connection_state ||
+            (mePhone && mePhone !== channel.waba_id)
+          ) {
             await db
               .from('whatsapp_channels')
               .update({
                 connection_state: derivedState,
-                last_error: derivedState === 'connected' ? null : channel.last_error,
+                ...(mePhone ? { waba_id: mePhone } : {}),
+                last_error:
+                  derivedState === 'connected' ? null : channel.last_error,
                 updated_at: new Date().toISOString(),
               })
               .eq('id', channel.id);
             channel.connection_state = derivedState;
+            if (mePhone) channel.waba_id = mePhone;
           }
         } catch {
           live = {
@@ -161,6 +171,12 @@ export async function GET() {
         return {
           ...channel,
           sessionId: channel.phone_number_id,
+          connectedPhone:
+            (live.me?.id && !live.me.id.endsWith('@lid')
+              ? live.me.id.split('@')[0].split(':')[0].replace(/\D/g, '')
+              : null) ||
+            channel.waba_id ||
+            null,
           status: live.status,
           qrCode: live.qrCode,
           me: live.me ?? null,

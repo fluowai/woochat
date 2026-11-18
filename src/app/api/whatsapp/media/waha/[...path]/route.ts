@@ -1,0 +1,80 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { createClient as createServerClient } from '@/lib/supabase/server';
+import { createClient as createAdminClient } from '@supabase/supabase-js';
+import { wahaSessions } from '@/lib/whatsapp/providers/waha-provider';
+
+function admin() {
+  return createAdminClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
+}
+
+export async function GET(
+  _request: NextRequest,
+  context: { params: Promise<{ path: string[] }> }
+) {
+  const supabase = await createServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const { path } = await context.params;
+  if (!Array.isArray(path) || path.length === 0) {
+    return NextResponse.json({ error: 'Invalid media path' }, { status: 400 });
+  }
+
+  const relativePath = path.map((segment) => encodeURIComponent(segment)).join('/');
+
+  try {
+    const downloaded = await wahaSessions.downloadFile(relativePath);
+    return new NextResponse(new Uint8Array(downloaded.buffer), {
+      status: 200,
+      headers: {
+        'Content-Type': downloaded.contentType || 'application/octet-stream',
+        'Cache-Control': 'private, max-age=86400',
+      },
+    });
+  } catch {
+    // Fallback: if WAHA cleaned up its ephemeral /tmp file, check if the message
+    // metadata in Supabase has an embedded base64 jpegThumbnail.
+    const fileName = path[path.length - 1] || '';
+    const msgKeyPrefix = fileName.split('.')[0];
+    if (msgKeyPrefix) {
+      const { data: msg } = await admin()
+        .from('messages')
+        .select('metadata')
+        .ilike('message_id', `%${msgKeyPrefix}%`)
+        .limit(1)
+        .maybeSingle();
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const meta = (msg?.metadata as any) || {};
+      const innerMsg = meta?.payload?._data?.message || meta?._data?.message || {};
+      const thumbB64: string | undefined =
+        innerMsg?.imageMessage?.jpegThumbnail ||
+        innerMsg?.videoMessage?.jpegThumbnail ||
+        meta?.payload?.media?.data;
+
+      if (typeof thumbB64 === 'string' && thumbB64.length > 0) {
+        const cleanB64 = thumbB64.replace(/^data:[^;]+;base64,/, '');
+        const buf = Buffer.from(cleanB64, 'base64');
+        return new NextResponse(new Uint8Array(buf), {
+          status: 200,
+          headers: {
+            'Content-Type': 'image/jpeg',
+            'Cache-Control': 'private, max-age=86400',
+          },
+        });
+      }
+    }
+
+    return NextResponse.json(
+      { error: 'Media file no longer available on WAHA gateway' },
+      { status: 404 }
+    );
+  }
+}

@@ -9,6 +9,8 @@ type Instance = {
   id: string;
   name: string;
   sessionId: string;
+  connectedPhone?: string | null;
+  waba_id?: string | null;
   status?: string;
   last_error?: string | null;
   qrCode?: string | null;
@@ -203,11 +205,13 @@ export default function ChannelsPage() {
                         ? 'WhatsApp conectado'
                         : 'QR Code indisponível'}
                     </span>
-                    {instance.me?.id && (
+                    {(instance.connectedPhone ||
+                      instance.waba_id ||
+                      instance.me?.id) && (
                       <span className="mt-1 text-xs font-medium text-emerald-600">
-                        {instance.me.pushName
-                          ? `${instance.me.pushName} (${instance.me.id.split('@')[0]})`
-                          : instance.me.id.split('@')[0]}
+                        {instance.me?.pushName
+                          ? `${instance.me.pushName} (+${instance.connectedPhone || instance.waba_id || instance.me?.id?.split('@')[0]})`
+                          : `+${instance.connectedPhone || instance.waba_id || instance.me?.id?.split('@')[0]}`}
                       </span>
                     )}
                   </div>

@@ -244,4 +244,63 @@ describe('POST /api/whatsapp/webhooks/waha', () => {
     ).toBe('Suporte 02');
     expect(state.channels[1].connection_state).toBe('connected');
   });
+
+  it('extracts real phone from _data.key.remoteJidAlt when from is @lid, uses customer _data.pushName instead of me.pushName, and rewrites localhost media URLs', async () => {
+    const res = await POST(
+      new NextRequest(
+        'http://localhost:2109/api/whatsapp/webhooks/waha?secret=test-secret-123',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            id: 'evt_lid_1',
+            event: 'message',
+            session: 'account_acct_1_vendas_01_aaaa1111',
+            me: {
+              id: '554991439451@c.us',
+              lid: '43470152564872@lid',
+              pushName: 'WooScale | Inteligência Comercial',
+            },
+            payload: {
+              id: 'false_104565810663442@lid_AC38D7801905AB8725E5B6B3A8349CC6',
+              from: '104565810663442@lid',
+              fromMe: false,
+              body: null,
+              hasMedia: true,
+              media: {
+                url: 'http://localhost:3000/api/files/account_acct_1_vendas_01_aaaa1111/AC38D7801905AB8725E5B6B3A8349CC6.jpeg',
+                mimetype: 'image/jpeg',
+              },
+              _data: {
+                key: {
+                  id: 'AC38D7801905AB8725E5B6B3A8349CC6',
+                  fromMe: false,
+                  remoteJid: '104565810663442@lid',
+                  remoteJidAlt: '554888003260@s.whatsapp.net',
+                  addressingMode: 'lid',
+                },
+                pushName: 'Paulo',
+              },
+            },
+          }),
+        }
+      )
+    );
+
+    expect(res.status).toBe(200);
+    expect(state.contacts).toHaveLength(1);
+    // Must store the real phone (554888003260) and real customer name (Paulo), NOT the @lid or me.pushName!
+    expect(state.contacts[0]).toMatchObject({
+      account_id: 'acct-1',
+      phone: '554888003260',
+      name: 'Paulo',
+    });
+
+    // Must rewrite localhost:3000/api/files/... to our authenticated proxy route
+    expect(state.messages).toHaveLength(1);
+    expect(state.messages[0]).toMatchObject({
+      content_type: 'image',
+      media_url:
+        '/api/whatsapp/media/waha/account_acct_1_vendas_01_aaaa1111/AC38D7801905AB8725E5B6B3A8349CC6.jpeg',
+    });
+  });
 });

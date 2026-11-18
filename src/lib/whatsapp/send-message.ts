@@ -518,13 +518,62 @@ export async function sendMessageToConversation(
         break;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        if (!isRecipientNotAllowedError(message)) {
+        // For WAHA, also retry the Brazilian 8/9 digit variant or fallback JID
+        if (provider.id !== 'waha' && !isRecipientNotAllowedError(message)) {
           throw err;
         }
         lastError = err;
         console.warn(
-          `[send-message] variant "${variant}" rejected by Meta, trying next…`
+          `[send-message] variant "${variant}" failed (${provider.id}), trying next…`
         );
+      }
+    }
+
+    // For WAHA: if all phone variants failed (e.g. contact had a @lid stored or
+    // WhatsApp session requires the @lid / remoteJidAlt from the last inbound message),
+    // inspect the latest customer message metadata and retry with its JIDs.
+    if (lastError && provider.id === 'waha') {
+      try {
+        const msgQuery = db
+          .from('messages')
+          .select('metadata')
+          .eq('conversation_id', conversationId)
+          .eq('sender_type', 'customer');
+        const { data: lastMsg } =
+          typeof msgQuery.order === 'function'
+            ? await msgQuery
+                .order('created_at', { ascending: false })
+                .limit(1)
+                .maybeSingle()
+            : await msgQuery.maybeSingle();
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const meta = (lastMsg?.metadata as any) || {};
+        const fallbackJids = [
+          meta?.payload?._data?.key?.remoteJidAlt,
+          meta?.resolved_phone,
+          meta?.resolved_lid,
+          meta?.payload?.from,
+          meta?.payload?._data?.key?.remoteJid,
+        ].filter(
+          (v): v is string =>
+            typeof v === 'string' && v.trim().length > 0 && v !== sendTarget
+        );
+
+        for (const fbJid of fallbackJids) {
+          try {
+            waMessageId = await attempt(fbJid);
+            if (!fbJid.endsWith('@lid')) {
+              workingPhone = fbJid.split('@')[0].split(':')[0].replace(/\D/g, '');
+            }
+            lastError = null;
+            break;
+          } catch (fbErr) {
+            lastError = fbErr;
+          }
+        }
+      } catch {
+        // Ignore metadata lookup failure and surface lastError
       }
     }
 
@@ -532,11 +581,17 @@ export async function sendMessageToConversation(
   } catch (err) {
     const message =
       err instanceof Error ? err.message : 'Unknown Meta API error';
-    console.error('[send-message] Meta send failed for all variants:', message);
-    throw new SendMessageError('meta_error', `Meta API error: ${message}`, 502);
+    const prefix = provider.id === 'waha' ? 'WAHA API error' : 'Meta API error';
+    console.error(`[send-message] ${prefix} for all variants:`, message);
+    throw new SendMessageError('meta_error', `${prefix}: ${message}`, 502);
   }
 
-  if (hasValidPhone && workingPhone !== sanitizedPhone) {
+  if (
+    hasValidPhone &&
+    workingPhone &&
+    !workingPhone.includes('@') &&
+    workingPhone !== sanitizedPhone
+  ) {
     console.log(
       `[send-message] Auto-corrected contact phone: ${sanitizedPhone} → ${workingPhone}`
     );

@@ -6,7 +6,6 @@ import type {
   SendInteractiveListArgs,
   SendMediaMessageArgs,
   SendReactionMessageArgs,
-  SendTemplateMessageArgs,
   SendTextMessageArgs,
   SendTypingIndicatorArgs,
 } from '@/lib/whatsapp/meta-api';
@@ -42,7 +41,12 @@ class WahaApiError extends Error {
   status: number;
   body: string;
   code?: string | number;
-  constructor(message: string, status: number, body = message, code?: string | number) {
+  constructor(
+    message: string,
+    status: number,
+    body = message,
+    code?: string | number
+  ) {
     super(message);
     this.name = 'WahaApiError';
     this.status = status;
@@ -63,11 +67,15 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`${baseUrl()}${path}`, {
     ...init,
     headers,
-    signal: init.signal || AbortSignal.timeout(15000),
+    signal: init.signal || AbortSignal.timeout(25000),
   });
   if (!response.ok) {
     const body = await response.text().catch(() => '');
-    throw new WahaApiError(body || `WAHA API error: ${response.status}`, response.status, body);
+    throw new WahaApiError(
+      body || `WAHA API error: ${response.status}`,
+      response.status,
+      body
+    );
   }
   if (response.status === 204) return undefined as T;
   const contentType = response.headers?.get?.('content-type') || '';
@@ -99,14 +107,29 @@ const webhookEvents = () => {
   if (!configured) return ['session.status', 'message'];
   try {
     const parsed: unknown = JSON.parse(configured);
-    if (Array.isArray(parsed) && parsed.every((event) => typeof event === 'string')) return parsed;
+    if (
+      Array.isArray(parsed) &&
+      parsed.every((event) => typeof event === 'string')
+    ) {
+      return parsed;
+    }
   } catch {
     // Accept the common comma-separated environment format as a compatibility fallback.
   }
-  return configured.split(',').map((event) => event.trim()).filter(Boolean);
+  return configured
+    .split(',')
+    .map((event) => event.trim())
+    .filter(Boolean);
 };
-const chatId = (to: string) =>
-  to.includes('@') ? to : `${to.replace(/\D/g, '')}@c.us`;
+
+export const chatId = (to: string) => {
+  const trimmed = String(to || '').trim();
+  if (trimmed.includes('@')) {
+    // Normalize @s.whatsapp.net to @c.us for WAHA HTTP API endpoints
+    return trimmed.replace(/@s\.whatsapp\.net$/i, '@c.us');
+  }
+  return `${trimmed.replace(/\D/g, '')}@c.us`;
+};
 
 function unsupported<T>(): Promise<T> {
   return Promise.reject(
@@ -124,28 +147,61 @@ export const wahaProvider: WhatsAppProvider = {
   capabilities,
 
   async sendText(args: SendTextMessageArgs): Promise<MetaSendResult> {
-    const result = await request<{ id?: string; messageId?: string }>(
-      '/api/sendText',
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          session: args.phoneNumberId || 'default',
-          chatId: chatId(args.to),
-          text: args.text,
-        }),
+    const sessionName = args.phoneNumberId || 'default';
+    const targetChatId = chatId(args.to);
+    try {
+      const result = await request<{ id?: string; messageId?: string }>(
+        '/api/sendText',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            session: sessionName,
+            chatId: targetChatId,
+            text: args.text,
+          }),
+        }
+      );
+      return {
+        messageId: result.id || result.messageId || crypto.randomUUID(),
+      };
+    } catch (firstErr) {
+      // Fallback: ask WAHA to resolve canonical chatId (handles BR 8/9 digit JIDs and @lid mappings)
+      if (!args.to.includes('@')) {
+        const checked = await wahaSessions
+          .checkExists(sessionName, args.to.replace(/\D/g, ''))
+          .catch(() => null);
+        if (checked?.chatId && checked.chatId !== targetChatId) {
+          const retryResult = await request<{
+            id?: string;
+            messageId?: string;
+          }>('/api/sendText', {
+            method: 'POST',
+            body: JSON.stringify({
+              session: sessionName,
+              chatId: chatId(checked.chatId),
+              text: args.text,
+            }),
+          });
+          return {
+            messageId:
+              retryResult.id || retryResult.messageId || crypto.randomUUID(),
+          };
+        }
       }
-    );
-    return { messageId: result.id || result.messageId || crypto.randomUUID() };
+      throw firstErr;
+    }
   },
 
   async sendMedia(args: SendMediaMessageArgs): Promise<MetaSendResult> {
+    const sessionName = args.phoneNumberId || 'default';
+    const targetChatId = chatId(args.to);
     const result = await request<{ id?: string; messageId?: string }>(
       '/api/sendFile',
       {
         method: 'POST',
         body: JSON.stringify({
-          session: args.phoneNumberId || 'default',
-          chatId: chatId(args.to),
+          session: sessionName,
+          chatId: targetChatId,
           file: { url: args.link },
           caption: args.caption,
           filename: args.filename,
@@ -223,7 +279,7 @@ export const wahaProvider: WhatsAppProvider = {
 export interface WahaSessionStatus {
   name: string;
   status: string;
-  me?: { id?: string; pushName?: string };
+  me?: { id?: string; lid?: string; pushName?: string };
 }
 
 export const wahaSessions = {
@@ -233,10 +289,12 @@ export const wahaSessions = {
       body: JSON.stringify({
         name,
         config: {
-          webhooks: [{
-            url: webhookUrl(),
-            events: webhookEvents(),
-          }],
+          webhooks: [
+            {
+              url: webhookUrl(),
+              events: webhookEvents(),
+            },
+          ],
         },
       }),
     }),
@@ -276,4 +334,39 @@ export const wahaSessions = {
     request<{ mimetype?: string; data?: string }>(
       `/api/screenshot?session=${session(name)}`
     ),
+  resolveLid: (name: string, lid: string) =>
+    request<{ lid?: string; pn?: string }>(
+      `/api/${session(name)}/lids/${encodeURIComponent(lid)}`
+    ),
+  checkExists: (name: string, phone: string) =>
+    request<{ numberExists?: boolean; chatId?: string }>(
+      `/api/contacts/check-exists?phone=${encodeURIComponent(phone)}&session=${session(name)}`
+    ),
+  downloadFile: async (
+    filePathOrUrl: string
+  ): Promise<{ buffer: Buffer; contentType: string }> => {
+    let relativePath = filePathOrUrl;
+    const match = filePathOrUrl.match(/\/api\/files\/(.+)$/);
+    if (match) {
+      relativePath = match[1];
+    } else {
+      relativePath = relativePath.replace(/^\/+/, '');
+    }
+    const headers = new Headers();
+    if (apiKey()) headers.set('X-Api-Key', apiKey());
+    const response = await fetch(`${baseUrl()}/api/files/${relativePath}`, {
+      headers,
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) {
+      throw new WahaApiError(
+        `Failed to download WAHA file: ${response.status}`,
+        response.status
+      );
+    }
+    const buffer = Buffer.from(await response.arrayBuffer());
+    const contentType =
+      response.headers?.get?.('content-type') || 'application/octet-stream';
+    return { buffer, contentType };
+  },
 };

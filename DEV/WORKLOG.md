@@ -1632,3 +1632,17 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Adicionadas ações por instância: `PUT` para `reconnect`/`disconnect` e `DELETE` por `id` ou `sessionId`.
 - A tela `/channels` agora exibe um card por instância, QR Code individual, status e ações de reconectar, desconectar, excluir e atualizar.
 - Corrigido o conflito `422 Session already exists`: novas criações usam identificador WAHA único; sessões antigas continuam listadas e podem ser reconectadas.
+
+# 2026-11-18 — Resolução de Número Real (`@lid` → `remoteJidAlt`), Nome do Cliente (`_data.pushName`), Proxy/Mirror de Mídia WAHA e Envio Outbound
+
+- **Causa raiz diagnosticada nos payloads reais do WAHA (`NOWEB`) em `messages.metadata`**:
+  1. **Número `@lid` (`104565810663442`) em vez do número real (`554888003260`)**: no motor `NOWEB` (Baileys), o WAHA envia `payload.from = "104565810663442@lid"` e fornece o número real em `payload._data.key.remoteJidAlt = "554888003260@s.whatsapp.net"`.
+  2. **Nome da instância (`WooScale | Inteligência Comercial`) no lugar do nome do cliente (`Paulo`)**: o nome do remetente no motor `NOWEB` vem em `payload._data.pushName`, enquanto `payload.me.pushName` é o nome da própria instância conectada.
+  3. **Timeout `502 Bad Gateway` ao responder no painel (`POST /api/whatsapp/send`)**: como o contato havia sido salvo com o `@lid` sem sufixo (`104565810663442`), o `wahaProvider.sendText` enviava `chatId: "104565810663442@c.us"`, causando timeout no Baileys.
+  4. **Falha ao carregar imagem (`GET http://localhost:3000/api/files/...`)**: o container WAHA gerava URLs internas `http://localhost:3000/api/files/...` inacessíveis pelo navegador do usuário.
+- **Correções Aplicadas**:
+  - `src/app/api/whatsapp/webhooks/waha/route.ts`: extrai o número real de `_data.key.remoteJidAlt` / `participantAlt` (com fallback para `GET /api/{session}/lids/{lid}`), usa `_data.pushName` para o nome do cliente, persiste o número real da instância conectada (`payload.me.id`) em `whatsapp_channels.waba_id`, auto-corrige contatos `@lid` existentes, espelha a mídia no bucket `chat-media` do Supabase Storage (com fallback para `jpegThumbnail`) e reescreve URLs `/api/files/...` para `/api/whatsapp/media/waha/...`.
+  - `src/app/api/whatsapp/media/waha/[...path]/route.ts`: rota autenticada de proxy que baixa a mídia de `http://woocrm-waha:3000/api/files/...` com `X-Api-Key` (e fallback para `jpegThumbnail` em `messages.metadata`).
+  - `src/lib/media/blob-cache.ts`: `normalizeMediaUrl` converte qualquer URL legada `http://localhost:3000/api/files/...` para `/api/whatsapp/media/waha/...`.
+  - `src/lib/whatsapp/providers/waha-provider.ts` & `src/lib/whatsapp/send-message.ts`: resolução de JID canônico via `/api/contacts/check-exists` e fallback para os JIDs (`remoteJidAlt` / `@lid`) da última mensagem inbound da conversa.
+  - Contato e imagem existentes no banco Supabase corrigidos imediatamente (`phone = 554888003260`, `name = Paulo`, imagem espelhada no `chat-media`).

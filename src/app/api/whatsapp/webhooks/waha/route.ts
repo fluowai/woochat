@@ -4,6 +4,8 @@ import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { handleIncomingLeadReply } from '@/lib/cadences/stop-on-reply';
 import { toConnectionState } from '@/app/api/whatsapp/instances/route';
+import { wahaSessions } from '@/lib/whatsapp/providers/waha-provider';
+import { extensionForMime } from '@/lib/media/filename';
 
 function db() {
   return createClient(
@@ -50,6 +52,137 @@ const SESSION_STATUS_VALUES = new Set([
   'DISCONNECTED',
 ]);
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function resolveSenderIdentity(session: string, message: any) {
+  const rawFrom = String(
+    message.from || message.chatId || message._data?.key?.remoteJid || ''
+  );
+  const isGroup = rawFrom.endsWith('@g.us');
+  if (isGroup) {
+    return { phone: rawFrom, lid: null as string | null, isGroup: true };
+  }
+
+  // In WAHA NOWEB (Baileys), when `from` is a Linked Identity (`@lid`),
+  // the real phone JID (`@s.whatsapp.net` or `@c.us`) is provided in
+  // `_data.key.remoteJidAlt`, `_data.key.participantAlt`, or `remoteJidAlt`.
+  const candidates = [
+    message._data?.key?.remoteJidAlt,
+    message._data?.key?.participantAlt,
+    message.remoteJidAlt,
+    message.participantAlt,
+    message.sender?.id,
+    rawFrom,
+  ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+
+  const lidCandidate =
+    candidates.find((c) => c.endsWith('@lid')) ||
+    (rawFrom.endsWith('@lid') ? rawFrom : null);
+
+  let phoneJid = candidates.find(
+    (c) =>
+      !c.endsWith('@lid') &&
+      !c.endsWith('@g.us') &&
+      (c.endsWith('@s.whatsapp.net') ||
+        c.endsWith('@c.us') ||
+        /^\+?\d+$/.test(c.split('@')[0]))
+  );
+
+  // If only a @lid was in the webhook payload, ask WAHA's LID mapping endpoint
+  if (!phoneJid && lidCandidate && typeof wahaSessions.resolveLid === 'function') {
+    const resolved = await wahaSessions
+      .resolveLid(session, lidCandidate)
+      .catch(() => null);
+    if (resolved?.pn) {
+      phoneJid = resolved.pn;
+    }
+  }
+
+  const finalJid = phoneJid || rawFrom;
+  const digits = finalJid.split('@')[0].split(':')[0].replace(/\D/g, '');
+  return {
+    phone: digits,
+    lid: lidCandidate ? lidCandidate.trim() : null,
+    isGroup: false,
+  };
+}
+
+async function resolveInboundMediaUrl(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  client: any,
+  accountId: string,
+  rawMediaUrl: string | null,
+  mimeType: string | null,
+  externalMessageId: string | null,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  message: any
+): Promise<string | null> {
+  if (!rawMediaUrl && !message?._data?.message) return null;
+
+  const fileMatch = rawMediaUrl?.match(/\/api\/files\/(.+)$/);
+  const proxiedFallback = fileMatch
+    ? `/api/whatsapp/media/waha/${fileMatch[1]}`
+    : rawMediaUrl;
+
+  // Attempt to mirror the media into Supabase Storage `chat-media` bucket so
+  // the browser gets a fast, permanent HTTPS URL without hitting localhost:3000.
+  try {
+    if (!client.storage || typeof client.storage.from !== 'function') {
+      return proxiedFallback;
+    }
+
+    let buffer: Buffer | null = null;
+    let contentType = mimeType || 'image/jpeg';
+
+    if (rawMediaUrl && typeof wahaSessions.downloadFile === 'function') {
+      const downloaded = await wahaSessions
+        .downloadFile(rawMediaUrl)
+        .catch(() => null);
+      if (downloaded?.buffer?.byteLength) {
+        buffer = downloaded.buffer;
+        contentType = mimeType || downloaded.contentType || contentType;
+      }
+    }
+
+    // Fallback to embedded base64 jpegThumbnail from Baileys payload if WAHA file download failed
+    if (!buffer) {
+      const innerMsg = message?._data?.message || {};
+      const thumbB64: string | undefined =
+        innerMsg?.imageMessage?.jpegThumbnail ||
+        innerMsg?.videoMessage?.jpegThumbnail ||
+        message?.media?.data;
+      if (typeof thumbB64 === 'string' && thumbB64.length > 0) {
+        buffer = Buffer.from(
+          thumbB64.replace(/^data:[^;]+;base64,/, ''),
+          'base64'
+        );
+        contentType = 'image/jpeg';
+      }
+    }
+
+    if (buffer && buffer.byteLength > 0) {
+      const ext = extensionForMime(contentType);
+      const safeId = (externalMessageId || `${Date.now()}`)
+        .replace(/[^a-zA-Z0-9_-]/g, '_')
+        .slice(-40);
+      const storagePath = `account-${accountId}/inbound/${safeId}.${ext}`;
+      const bucket = client.storage.from('chat-media');
+      const { error: uploadErr } = await bucket.upload(storagePath, buffer, {
+        contentType,
+        cacheControl: '86400',
+        upsert: true,
+      });
+      if (!uploadErr) {
+        const { data: pub } = bucket.getPublicUrl(storagePath);
+        if (pub?.publicUrl) return pub.publicUrl;
+      }
+    }
+  } catch {
+    // Best-effort mirror; fall back to our authenticated WAHA media proxy route
+  }
+
+  return proxiedFallback;
+}
+
 export async function POST(request: NextRequest) {
   if (!authorized(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -60,8 +193,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
   }
 
-  // WAHA sends `{ event: "session.status" | "message", session: "...", payload: { ... } }`.
-  // Also tolerate flat or `{ event: { ... } }` synthetic shapes.
+  // WAHA sends `{ event: "session.status" | "message", session: "...", me: { id: "55...@c.us", pushName: "..." }, payload: { ... } }`.
   const eventName =
     typeof payload.event === 'string' ? payload.event : undefined;
   const inner =
@@ -78,7 +210,7 @@ export async function POST(request: NextRequest) {
   const client = db();
   const { data: channel } = await client
     .from('whatsapp_channels')
-    .select('id,account_id,user_id,name,connection_state')
+    .select('id,account_id,user_id,name,waba_id,connection_state')
     .eq('provider', 'waha')
     .eq('phone_number_id', session)
     .maybeSingle();
@@ -86,6 +218,13 @@ export async function POST(request: NextRequest) {
   if (!channel) {
     return NextResponse.json({ accepted: true, ignored: 'unknown_session' });
   }
+
+  // Extract the connected instance's own real phone number from `payload.me.id` (e.g. "554991439451@c.us")
+  const meRawId = String(payload.me?.id || inner.me?.id || '');
+  const mePhoneDigits =
+    meRawId && !meRawId.endsWith('@lid')
+      ? meRawId.split('@')[0].split(':')[0].replace(/\D/g, '')
+      : '';
 
   // 1. Session status update
   const rawStatus = String(inner.status || payload.status || '').toUpperCase();
@@ -99,6 +238,7 @@ export async function POST(request: NextRequest) {
       .from('whatsapp_channels')
       .update({
         connection_state: connectionState,
+        ...(mePhoneDigits ? { waba_id: mePhoneDigits } : {}),
         last_error:
           connectionState === 'error'
             ? JSON.stringify(payload).slice(0, 1000)
@@ -115,12 +255,18 @@ export async function POST(request: NextRequest) {
   const rawChatId =
     message.from || message.chatId || (fromMe ? message.to : null);
   const text: string | null =
-    message.body || message.text?.body || message.caption || null;
+    message.body ||
+    message.text?.body ||
+    message.caption ||
+    message._data?.message?.imageMessage?.caption ||
+    message._data?.message?.videoMessage?.caption ||
+    message._data?.message?.documentMessage?.caption ||
+    null;
   const mediaObj =
     message.media && typeof message.media === 'object' ? message.media : null;
-  const mediaUrl: string | null =
+  const rawMediaUrl: string | null =
     mediaObj?.url || message.mediaUrl || message.media_url || null;
-  const hasMedia = Boolean(message.hasMedia || mediaUrl);
+  const hasMedia = Boolean(message.hasMedia || rawMediaUrl);
 
   if (
     rawChatId &&
@@ -129,22 +275,25 @@ export async function POST(request: NextRequest) {
     (text || hasMedia)
   ) {
     // Receiving an inbound message proves this WAHA instance is connected
-    if (channel.connection_state !== 'connected') {
+    if (
+      channel.connection_state !== 'connected' ||
+      (mePhoneDigits && channel.waba_id !== mePhoneDigits)
+    ) {
       await client
         .from('whatsapp_channels')
         .update({
           connection_state: 'connected',
+          ...(mePhoneDigits ? { waba_id: mePhoneDigits } : {}),
           last_error: null,
           updated_at: new Date().toISOString(),
         })
         .eq('id', channel.id);
     }
 
-    const rawFrom = String(rawChatId);
-    const isGroup = rawFrom.endsWith('@g.us');
-    const phone = isGroup
-      ? rawFrom
-      : rawFrom.split('@')[0].replace(/\D/g, '');
+    const { phone, lid, isGroup } = await resolveSenderIdentity(
+      session,
+      message
+    );
 
     if (!phone) {
       return NextResponse.json({ accepted: true, ignored: 'empty_phone' });
@@ -163,18 +312,26 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const notifyName: string =
-      message.notifyName ||
+    // Customer's real name (`_data.pushName` in NOWEB/Baileys, `notifyName` in WEBJS).
+    // NEVER use `payload.me.pushName` (that is the connected instance's own name!).
+    const customerName: string =
+      message._data?.pushName ||
       message._data?.notifyName ||
-      payload.me?.pushName ||
+      message.notifyName ||
+      message.pushName ||
+      message.sender?.pushname ||
+      message.sender?.name ||
       phone;
 
-    // Resolve or create Contact (respecting user_id NOT NULL and phone dedupe)
+    const mePushName = String(payload.me?.pushName || '').trim();
+    const lidDigits = lid ? lid.split('@')[0].replace(/\D/g, '') : '';
+
+    // Resolve or create Contact (also auto-healing any contact previously created with @lid digits)
     let contactId: string | null = null;
-    const existingContact = isGroup
+    let existingContact = isGroup
       ? await client
           .from('contacts')
-          .select('id,name')
+          .select('id,name,phone')
           .eq('account_id', channel.account_id)
           .eq('phone', phone)
           .limit(1)
@@ -184,8 +341,39 @@ export async function POST(request: NextRequest) {
           () => null
         );
 
+    if (!existingContact && lidDigits && lidDigits !== phone) {
+      existingContact = await findExistingContact(
+        client,
+        channel.account_id,
+        lidDigits
+      ).catch(() => null);
+    }
+
     if (existingContact?.id) {
       contactId = existingContact.id;
+      const shouldUpdatePhone =
+        existingContact.phone &&
+        lidDigits &&
+        existingContact.phone === lidDigits &&
+        phone !== lidDigits;
+      const shouldUpdateName =
+        customerName &&
+        customerName !== phone &&
+        (!existingContact.name ||
+          existingContact.name === existingContact.phone ||
+          existingContact.name === lidDigits ||
+          (mePushName && existingContact.name === mePushName));
+
+      if (shouldUpdatePhone || shouldUpdateName) {
+        await client
+          .from('contacts')
+          .update({
+            ...(shouldUpdatePhone ? { phone } : {}),
+            ...(shouldUpdateName ? { name: customerName } : {}),
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', existingContact.id);
+      }
     } else {
       const { data: createdContact, error: contactErr } = await client
         .from('contacts')
@@ -193,7 +381,7 @@ export async function POST(request: NextRequest) {
           account_id: channel.account_id,
           user_id: ownerUserId,
           phone,
-          name: notifyName,
+          name: customerName,
         })
         .select('id')
         .single();
@@ -268,12 +456,23 @@ export async function POST(request: NextRequest) {
 
     if (conversationId) {
       const externalMessageId = message.id ? String(message.id) : null;
+      const finalMediaUrl = hasMedia
+        ? await resolveInboundMediaUrl(
+            client,
+            channel.account_id,
+            rawMediaUrl,
+            mediaObj?.mimetype || null,
+            externalMessageId,
+            message
+          )
+        : null;
+
       const msgRow = {
         conversation_id: conversationId,
         sender_type: 'customer' as const,
         content_type: contentType,
         content_text: text,
-        media_url: mediaUrl,
+        media_url: finalMediaUrl,
         media_type: mediaObj?.mimetype || null,
         message_id: externalMessageId,
         status: 'delivered' as const,
@@ -282,6 +481,8 @@ export async function POST(request: NextRequest) {
           waha_session: session,
           channel_id: channel.id,
           channel_name: channel.name,
+          resolved_phone: phone,
+          resolved_lid: lid,
         },
       };
 
