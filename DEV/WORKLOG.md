@@ -2,6 +2,71 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-19 — Integração Completa do FreeLLM e Gestão de Créditos de Plataforma pelo Mega Admin
+
+- **Contexto e Requisitos**:
+  - Integração do provedor FreeLLM (`https://free.wootech.com.br/v1`) para consumo de tokens em todas as funcionalidades de IA do sistema (Agentes SDR WhatsApp, Automações/Cadências, IA Copy de Transmissões, Embeddings de Base de Conhecimento RAG).
+  - Mapeamento completo dos 4 endpoints especificados:
+    - Base URL: `https://free.wootech.com.br/v1`
+    - Chat: `/v1/chat/completions` (OpenAI format, suporte a tool calling e streaming)
+    - Respostas: `/v1/responses` (custom direct response)
+    - Mensagens: `/v1/messages` (Compatível com Anthropic Claude)
+    - Incorporações: `/v1/embeddings` (modelo `"auto"` ou família de embeddings)
+  - Gestão de Créditos pelo Mega Admin: liberação de pool de créditos centralizado da plataforma para contas específicas (ex.: Conta X pode utilizar créditos liberados sem exigir que o cliente cadastre sua própria chave de API privada).
+  - Interface do usuário no painel de configurações para cadastrar e parametrizar a API do FreeLLM.
+- **Implementações**:
+  1. **Banco de Dados & Migração (`supabase/migrations/083_freellm_integration.sql`)**:
+     - Expandido o CHECK constraint de `ai_configs.provider` e `ai_usage_log.provider` para incluir `'freellm'`.
+     - Adicionadas colunas `use_platform_credits` (boolean) e `freellm_endpoint_type` (`'chat_completions' | 'responses' | 'messages'`) em `ai_configs`. Chave de API agora pode ser nula quando créditos de plataforma estão ativos.
+     - Criada tabela `public.freellm_account_credits` com RLS (leitura pelo tenant, controle total por `mega_admin`) para registrar tokens alocados e consumidos por conta.
+     - Criada tabela `public.platform_freellm_config` para configuração master de Base URL e API key encriptada gerenciada pelo Mega Admin.
+     - Atualizado bundle `supabase/000_FULL_DATABASE_SETUP.sql`.
+  2. **Camada de Provedor & Tipagens (`src/lib/ai/`)**:
+     - `types.ts`: Adicionado `'freellm'` ao enum `AiProvider`, tipos `FreeLlmEndpointType` e `FreeLlmCreditInfo`.
+     - `defaults.ts`: `AI_PROVIDER_DEFAULT_MODEL.freellm = 'auto'`, constante `FREELLM_DEFAULT_BASE_URL = 'https://free.wootech.com.br/v1'`.
+     - `providers/freellm.ts`: Engine com suporte a normalização de URL, resolução dinâmica do protocolo (`chat/completions`, `responses`, `messages` com conversão bidirecional Claude format), tool calling e parsing de actions.
+     - `freellm-platform.ts`: Funções de leitura/escrita de config master do Mega Admin, consulta, alocação e dedução atômica de tokens de contas.
+     - `embeddings.ts`: Suporte nativo ao FreeLLM direcionando para `${baseUrl}/embeddings` com `model: "auto"`.
+     - `generate.ts`: Despacho transparente para `generateFreeLlm`.
+     - `config.ts`: `loadAiConfig` resolve créditos de plataforma e chave master criptografada quando `use_platform_credits` estiver ativo.
+     - `usage.ts`: `logAiUsage` debita automaticamente os tokens consumidos da conta na tabela `freellm_account_credits`.
+     - `sdr-agent.ts`, `cadences/engine.ts`, `broadcasts/ai-copy/route.ts`: Mapeamento universal de roteamento para chamadas FreeLLM.
+  3. **Rotas de API (`src/app/api/`)**:
+     - `api/ai/config`: Valida e salva configuração de FreeLLM com protocolo e toggle de créditos de plataforma.
+     - `api/ai/test`: Testa conexões FreeLLM nos diferentes protocolos.
+     - `api/platform/freellm`: Painel Mega Admin para consulta/edição da configuração master e visão geral de contas e tokens.
+     - `api/platform/tenants/[id]/freellm`: Endpoint Mega Admin para alocar créditos, resetar consumo e habilitar agentes autônomos por conta.
+  4. **Frontend & Telas**:
+     - `src/components/settings/ai-config.tsx`: Seletor do FreeLLM com URL padrão pré-preenchida, escolha de protocolo, aviso de embeddings e card de status de créditos concedidos pelo Mega Admin.
+     - `src/components/settings/integrations-tab.tsx`: Adicionado FreeLLM na listagem de integrações de IA.
+     - `src/app/(dashboard)/platform/freellm/page.tsx`: Dashboard do Mega Admin com documentação de endpoints, formulário de chave master, métricas da plataforma e tabela de créditos por conta.
+     - `src/components/platform/manage-freellm-credits-dialog.tsx`: Modal para o Mega Admin liberar tokens com botões rápidos (500k, 1M, 2.5M, 5M).
+     - `src/app/(dashboard)/platform/page.tsx` & `tenants/page.tsx`: Link de navegação e botão de ação direta em cada empresa.
+     - `src/app/(dashboard)/agents/page.tsx`: Badge visual exibindo saldo de créditos FreeLLM disponíveis para os agentes autônomos.
+- **Validação**:
+  - `npm run typecheck`: 0 erros de tipagem.
+  - Testes unitários (`npx vitest run src/lib/ai`): 15 arquivos, 106 testes aprovados.
+  - Suíte completa de testes (`npm test`): 165 arquivos, 1662 testes aprovados.
+- **Arquivos**: `supabase/migrations/083_freellm_integration.sql`, `supabase/000_FULL_DATABASE_SETUP.sql`, `src/lib/ai/types.ts`, `src/lib/ai/defaults.ts`, `src/lib/ai/providers/freellm.ts`, `src/lib/ai/providers/freellm.test.ts`, `src/lib/ai/freellm-platform.ts`, `src/lib/ai/embeddings.ts`, `src/lib/ai/embeddings.test.ts`, `src/lib/ai/generate.ts`, `src/lib/ai/generate.test.ts`, `src/lib/ai/config.ts`, `src/lib/ai/usage.ts`, `src/lib/ai/usage.test.ts`, `src/lib/ai/sdr-agent.ts`, `src/lib/cadences/engine.ts`, `src/app/api/broadcasts/ai-copy/route.ts`, `src/app/api/ai/config/route.ts`, `src/app/api/ai/test/route.ts`, `src/app/api/platform/freellm/route.ts`, `src/app/api/platform/tenants/[id]/freellm/route.ts`, `src/components/settings/ai-config.tsx`, `src/components/settings/integrations-tab.tsx`, `src/components/platform/manage-freellm-credits-dialog.tsx`, `src/app/(dashboard)/platform/freellm/page.tsx`, `src/app/(dashboard)/platform/page.tsx`, `src/app/(dashboard)/platform/tenants/page.tsx`, `src/app/(dashboard)/agents/page.tsx`, `DEV/WORKLOG.md`.
+
+## 2026-11-19 — Correção de Alerta Header.flows e Execução de Migrações do Banco (500 em /api/flows/[id])
+
+- **Diagnóstico**:
+  1. `MISSING_MESSAGE: Header.flows (pt)`: O componente `Header` (`src/components/layout/header.tsx`) resolve títulos de rotas dinamicamente via `pageTitles['/flows'] = 'flows'`, mas as chaves `flows` ("Funis") e `aiAgents` ("Agentes de IA") não existiam sob o namespace `"Header"` nos arquivos de localização (`pt.json`, `en.json`, `es.json`, `ko.json`), disparando warnings repetitivos no console do navegador.
+  2. `HTTP 500 em /api/flows/[id]`: As migrações `081_typebot_full_features.sql` e `082_flow_advanced_features.sql` (que expandem a CHECK constraint de tipos de nó para suportar blocos do Typebot, `ab_split` e `meta_flow`) ainda não haviam sido aplicadas ao banco de dados Supabase de produção. Além disso, as rotas `GET`, `PUT` e `DELETE` em `src/app/api/flows/[id]/route.ts` careciam de tratamento estruturado de exceções e logs de diagnóstico.
+- **Implementações**:
+  1. **Execução das Migrações**: Executado `node scripts/migrate.mjs`, aplicando com sucesso `081_typebot_full_features.sql`, `082_flow_advanced_features.sql` e `083_freellm_integration.sql`. O banco está 100% atualizado e validado (`verify-schema.sql` aprovado).
+  2. **Internacionalização & Proteção de Cabeçalho**:
+     - Adicionadas as chaves `flows` e `aiAgents` no namespace `Header` em `messages/pt.json`, `messages/en.json`, `messages/es.json` e `messages/ko.json`.
+     - No componente `src/components/layout/header.tsx`, implementada a função defensiva `getHeaderTitle(t, titleKey)` com verificação prévia `t.has(titleKey)` e mapa de fallback estático, blindando contra avisos de chaves faltantes mesmo em transições de navegação com cache em memória no cliente.
+  3. **Resiliência de API**: Envolvidos os métodos `GET`, `PUT` e `DELETE` em `src/app/api/flows/[id]/route.ts` em blocos `try/catch` com logs explícitos de erro (`[flows-get]`, `[flows-put]`, `[flows-delete]`).
+- **Validação**:
+  - `node scripts/migrate.mjs`: Banco sincronizado e íntegro.
+  - `tsc --noEmit`: 0 erros.
+  - Testes dos funis (`npx vitest run src/lib/flows`): 120/120 testes aprovados.
+- **Arquivos**: `messages/pt.json`, `messages/en.json`, `messages/es.json`, `messages/ko.json`, `src/app/api/flows/[id]/route.ts`, `DEV/WORKLOG.md`.
+
+
 ## 2026-11-19 — Isolamento de Escopo Client/Server dos Agentes de IA & Build de Produção Aprovado (134/134 rotas)
 
 - **Contexto**:

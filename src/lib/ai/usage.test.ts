@@ -59,4 +59,36 @@ describe('logAiUsage', () => {
       }),
     ).resolves.toBeUndefined()
   })
+
+  it('updates freellm_account_credits when provider is freellm and tokens > 0', async () => {
+    const update = vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) })
+    const maybeSingle = vi.fn().mockResolvedValue({ data: { id: 'credit-1', used_tokens: 100 }, error: null })
+    const eq = vi.fn().mockReturnValue({ maybeSingle })
+    const select = vi.fn().mockReturnValue({ eq })
+    const insert = vi.fn().mockResolvedValue({ error: null })
+
+    const from = vi.fn((table: string) => {
+      if (table === 'freellm_account_credits') {
+        return { select, update }
+      }
+      return { insert }
+    })
+
+    const db = { from } as unknown as SupabaseClient
+
+    await logAiUsage(db, {
+      accountId: 'acct-1',
+      conversationId: 'conv-1',
+      mode: 'auto_reply',
+      provider: 'freellm',
+      model: 'auto',
+      usage: { promptTokens: 10, completionTokens: 15, totalTokens: 25 },
+    })
+
+    expect(from).toHaveBeenCalledWith('ai_usage_log')
+    expect(from).toHaveBeenCalledWith('freellm_account_credits')
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ used_tokens: 125 }),
+    )
+  })
 })

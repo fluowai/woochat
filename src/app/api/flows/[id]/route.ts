@@ -55,23 +55,39 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const { id } = await context.params
-  const guard = await requireOwnership(id)
-  if (!guard.ok) return NextResponse.json(guard.body, { status: guard.status })
-  const { supabase } = guard
+  try {
+    const { id } = await context.params
+    const guard = await requireOwnership(id)
+    if (!guard.ok) return NextResponse.json(guard.body, { status: guard.status })
+    const { supabase } = guard
 
-  const [{ data: flow }, { data: nodes }] = await Promise.all([
-    supabase.from('flows').select('*').eq('id', id).maybeSingle(),
-    supabase
-      .from('flow_nodes')
-      .select('*')
-      .eq('flow_id', id)
-      .order('created_at', { ascending: true }),
-  ])
-  if (!flow) {
-    return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
+    const [{ data: flow, error: flowErr }, { data: nodes, error: nodesErr }] = await Promise.all([
+      supabase.from('flows').select('*').eq('id', id).maybeSingle(),
+      supabase
+        .from('flow_nodes')
+        .select('*')
+        .eq('flow_id', id)
+        .order('created_at', { ascending: true }),
+    ])
+    if (flowErr) {
+      console.error('[flows-get] flow fetch error:', flowErr)
+      return NextResponse.json({ error: flowErr.message }, { status: 500 })
+    }
+    if (nodesErr) {
+      console.error('[flows-get] nodes fetch error:', nodesErr)
+      return NextResponse.json({ error: nodesErr.message }, { status: 500 })
+    }
+    if (!flow) {
+      return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
+    }
+    return NextResponse.json({ flow, nodes: nodes ?? [] })
+  } catch (err) {
+    console.error('[flows-get] unhandled error:', err)
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : t('common.internalServerError') },
+      { status: 500 },
+    )
   }
-  return NextResponse.json({ flow, nodes: nodes ?? [] })
 }
 
 interface PutBody {
@@ -94,124 +110,144 @@ export async function PUT(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const { id } = await context.params
-
-  // Writes require at least `agent` — the RLS flows_update policy demands
-  // it, but this route mutates via the service-role client which bypasses
-  // RLS, so the role must be enforced here (a viewer passes ownership).
   try {
-    await requireRole('agent')
-  } catch (err) {
-    return toErrorResponse(err)
-  }
+    const { id } = await context.params
 
-  const guard = await requireOwnership(id)
-  if (!guard.ok) return NextResponse.json(guard.body, { status: guard.status })
-
-  const body = (await request.json().catch(() => null)) as PutBody | null
-  if (!body) {
-    return NextResponse.json({ error: t('common.invalidJson') }, { status: 400 })
-  }
-  if (body.name !== undefined && !body.name.trim()) {
-    return NextResponse.json(
-      { error: t('flows.nameEmpty') },
-      { status: 400 },
-    )
-  }
-
-  const admin = supabaseAdmin()
-
-  // Update the flow row first — the body may not include `nodes` (a
-  // header-only save for editing the trigger config without touching
-  // the graph). Skip node replacement in that case.
-  const flowPatch: Record<string, unknown> = {
-    updated_at: new Date().toISOString(),
-  }
-  if (body.name !== undefined) flowPatch.name = body.name.trim()
-  if (body.description !== undefined)
-    flowPatch.description = body.description
-  if (body.trigger_type !== undefined) flowPatch.trigger_type = body.trigger_type
-  if (body.trigger_config !== undefined)
-    flowPatch.trigger_config = body.trigger_config
-  if (body.entry_node_id !== undefined)
-    flowPatch.entry_node_id = body.entry_node_id
-  if (body.fallback_policy !== undefined)
-    flowPatch.fallback_policy = body.fallback_policy
-
-  const { error: updErr } = await admin
-    .from('flows')
-    .update(flowPatch)
-    .eq('id', id)
-  if (updErr) {
-    return NextResponse.json({ error: updErr.message }, { status: 500 })
-  }
-
-  if (body.nodes !== undefined) {
-    // Delete-then-insert. Not transactional but the runner handles
-    // mid-edit reads safely (a node_not_found ends the run cleanly).
-    const { error: delErr } = await admin
-      .from('flow_nodes')
-      .delete()
-      .eq('flow_id', id)
-    if (delErr) {
-      return NextResponse.json({ error: delErr.message }, { status: 500 })
+    // Writes require at least `agent` — the RLS flows_update policy demands
+    // it, but this route mutates via the service-role client which bypasses
+    // RLS, so the role must be enforced here (a viewer passes ownership).
+    try {
+      await requireRole('agent')
+    } catch (err) {
+      return toErrorResponse(err)
     }
-    if (body.nodes.length > 0) {
-      const { error: insErr } = await admin.from('flow_nodes').insert(
-        body.nodes.map((n) => ({
-          flow_id: id,
-          node_key: n.node_key,
-          node_type: n.node_type,
-          config: n.config,
-          position_x: n.position_x ?? 0,
-          position_y: n.position_y ?? 0,
-        })),
+
+    const guard = await requireOwnership(id)
+    if (!guard.ok) return NextResponse.json(guard.body, { status: guard.status })
+
+    const body = (await request.json().catch(() => null)) as PutBody | null
+    if (!body) {
+      return NextResponse.json({ error: t('common.invalidJson') }, { status: 400 })
+    }
+    if (body.name !== undefined && !body.name.trim()) {
+      return NextResponse.json(
+        { error: t('flows.nameEmpty') },
+        { status: 400 },
       )
-      if (insErr) {
-        return NextResponse.json({ error: insErr.message }, { status: 500 })
+    }
+
+    const admin = supabaseAdmin()
+
+    // Update the flow row first — the body may not include `nodes` (a
+    // header-only save for editing the trigger config without touching
+    // the graph). Skip node replacement in that case.
+    const flowPatch: Record<string, unknown> = {
+      updated_at: new Date().toISOString(),
+    }
+    if (body.name !== undefined) flowPatch.name = body.name.trim()
+    if (body.description !== undefined)
+      flowPatch.description = body.description
+    if (body.trigger_type !== undefined) flowPatch.trigger_type = body.trigger_type
+    if (body.trigger_config !== undefined)
+      flowPatch.trigger_config = body.trigger_config
+    if (body.entry_node_id !== undefined)
+      flowPatch.entry_node_id = body.entry_node_id
+    if (body.fallback_policy !== undefined)
+      flowPatch.fallback_policy = body.fallback_policy
+
+    const { error: updErr } = await admin
+      .from('flows')
+      .update(flowPatch)
+      .eq('id', id)
+    if (updErr) {
+      console.error('[flows-put] update error:', updErr)
+      return NextResponse.json({ error: updErr.message }, { status: 500 })
+    }
+
+    if (body.nodes !== undefined) {
+      // Delete-then-insert. Not transactional but the runner handles
+      // mid-edit reads safely (a node_not_found ends the run cleanly).
+      const { error: delErr } = await admin
+        .from('flow_nodes')
+        .delete()
+        .eq('flow_id', id)
+      if (delErr) {
+        console.error('[flows-put] delete nodes error:', delErr)
+        return NextResponse.json({ error: delErr.message }, { status: 500 })
+      }
+      if (body.nodes.length > 0) {
+        const { error: insErr } = await admin.from('flow_nodes').insert(
+          body.nodes.map((n) => ({
+            flow_id: id,
+            node_key: n.node_key,
+            node_type: n.node_type,
+            config: n.config,
+            position_x: n.position_x ?? 0,
+            position_y: n.position_y ?? 0,
+          })),
+        )
+        if (insErr) {
+          console.error('[flows-put] insert nodes error:', insErr)
+          return NextResponse.json({ error: insErr.message }, { status: 500 })
+        }
       }
     }
-  }
 
-  // Re-fetch and return the new state — the editor uses the response
-  // to reconcile its local form state.
-  const [{ data: flow }, { data: nodes }] = await Promise.all([
-    admin.from('flows').select('*').eq('id', id).maybeSingle(),
-    admin
-      .from('flow_nodes')
-      .select('*')
-      .eq('flow_id', id)
-      .order('created_at', { ascending: true }),
-  ])
-  return NextResponse.json({ flow, nodes: nodes ?? [] })
+    // Re-fetch and return the new state — the editor uses the response
+    // to reconcile its local form state.
+    const [{ data: flow }, { data: nodes }] = await Promise.all([
+      admin.from('flows').select('*').eq('id', id).maybeSingle(),
+      admin
+        .from('flow_nodes')
+        .select('*')
+        .eq('flow_id', id)
+        .order('created_at', { ascending: true }),
+    ])
+    return NextResponse.json({ flow, nodes: nodes ?? [] })
+  } catch (err) {
+    console.error('[flows-put] unhandled error:', err)
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : t('common.internalServerError') },
+      { status: 500 },
+    )
+  }
 }
 
 export async function DELETE(
   _request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const { id } = await context.params
-
-  // Writes require at least `agent` — see the PUT handler note. The
-  // service-role client below bypasses the agent-gated flows_delete RLS.
   try {
-    await requireRole('agent')
+    const { id } = await context.params
+
+    // Writes require at least `agent` — see the PUT handler note. The
+    // service-role client below bypasses the agent-gated flows_delete RLS.
+    try {
+      await requireRole('agent')
+    } catch (err) {
+      return toErrorResponse(err)
+    }
+
+    const guard = await requireOwnership(id)
+    if (!guard.ok) return NextResponse.json(guard.body, { status: guard.status })
+
+    // CASCADE on flow_nodes / flow_runs / flow_run_events handles the
+    // children. Active runs end abruptly — there's no graceful "drain"
+    // mechanism in v1, but that's intentional: deleting a flow is a
+    // deliberate destructive action and the partial unique index will
+    // free up the contact for new triggers immediately.
+    const { error } = await supabaseAdmin().from('flows').delete().eq('id', id)
+    if (error) {
+      console.error('[flows-delete] delete error:', error)
+      return NextResponse.json({ error: error.message }, { status: 500 })
+    }
+    return NextResponse.json({ ok: true })
   } catch (err) {
-    return toErrorResponse(err)
+    console.error('[flows-delete] unhandled error:', err)
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : t('common.internalServerError') },
+      { status: 500 },
+    )
   }
-
-  const guard = await requireOwnership(id)
-  if (!guard.ok) return NextResponse.json(guard.body, { status: guard.status })
-
-  // CASCADE on flow_nodes / flow_runs / flow_run_events handles the
-  // children. Active runs end abruptly — there's no graceful "drain"
-  // mechanism in v1, but that's intentional: deleting a flow is a
-  // deliberate destructive action and the partial unique index will
-  // free up the contact for new triggers immediately.
-  const { error } = await supabaseAdmin().from('flows').delete().eq('id', id)
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
-  }
-  return NextResponse.json({ ok: true })
 }
 

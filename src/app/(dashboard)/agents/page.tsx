@@ -25,6 +25,8 @@ export default function AgentsPage() {
     autoReplyEnabled?: boolean;
     model?: string;
     provider?: string;
+    usePlatformCredits?: boolean;
+    remainingTokens?: number;
   } | null>(null);
 
   // Land first-time users on Setup, returning users on the Playground.
@@ -41,6 +43,8 @@ export default function AgentsPage() {
             autoReplyEnabled: Boolean(data?.auto_reply_enabled),
             model: data?.model,
             provider: data?.provider,
+            usePlatformCredits: Boolean(data?.use_platform_credits),
+            remainingTokens: data?.freellm_credits?.remaining_tokens,
           });
           setTab(data?.configured ? 'playground' : 'setup');
         }
@@ -71,7 +75,13 @@ export default function AgentsPage() {
         </div>
 
         {configInfo && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {configInfo.usePlatformCredits && typeof configInfo.remainingTokens === 'number' && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+                <Sparkles className="h-3.5 w-3.5" />
+                FreeLLM Mega ({configInfo.remainingTokens.toLocaleString('pt-BR')} tokens)
+              </span>
+            )}
             {configInfo.configured && configInfo.isActive && configInfo.autoReplyEnabled ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
                 <CheckCircle2 className="h-3.5 w-3.5" />

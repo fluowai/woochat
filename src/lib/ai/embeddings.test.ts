@@ -108,4 +108,20 @@ describe('embedTexts', () => {
     )
     await expect(embedTexts('sk-x', ['a', 'b'])).rejects.toBeInstanceOf(AiError)
   })
+
+  it('routes to FreeLLM /v1/embeddings with model auto when baseUrl is provided', async () => {
+    const fetchMock = vi.fn(async (_url: string, opts: { body: string }) => {
+      const n = JSON.parse(opts.body).input.length
+      return okEmbeddings(n)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const out = await embedTexts('freellm-key', ['doc 1', 'doc 2'], {
+      baseUrl: 'https://free.wootech.com.br/v1',
+    })
+    expect(out).toHaveLength(2)
+    const [url, opts] = fetchMock.mock.calls[0]
+    expect(url).toBe('https://free.wootech.com.br/v1/embeddings')
+    expect(JSON.parse((opts as any).body).model).toBe('auto')
+  })
 })

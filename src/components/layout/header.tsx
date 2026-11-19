@@ -53,6 +53,31 @@ function getPageTitleKey(pathname: string): string {
   return match ? match[1] : 'dashboard';
 }
 
+function getHeaderTitle(t: ReturnType<typeof useTranslations>, titleKey: string): string {
+  try {
+    if (typeof (t as any).has === 'function' && (t as any).has(titleKey)) {
+      return t(titleKey);
+    }
+  } catch {
+    // fallback below
+  }
+  const FALLBACKS: Record<string, string> = {
+    flows: 'Funis',
+    aiAgents: 'Agentes de IA',
+    dashboard: 'Painel',
+    inbox: 'Caixa de entrada',
+    notifications: 'Notificações',
+    contacts: 'Contatos',
+    pipelines: 'Pipelines',
+    broadcasts: 'Campanhas',
+    calls: 'Chamadas',
+    channels: 'Canais',
+    automations: 'Automações',
+    settings: 'Configurações',
+  };
+  return FALLBACKS[titleKey] || (titleKey === 'dashboard' ? 'Painel' : titleKey);
+}
+
 interface HeaderProps {
   /** Wired to the shell's drawer state. Used only on mobile — the
    *  hamburger button is hidden on lg+. */
@@ -117,7 +142,7 @@ export function Header({
         )}
 
         <h1 className="text-foreground truncate text-base font-semibold sm:text-lg">
-          {t(titleKey as string)}
+          {getHeaderTitle(t, titleKey)}
         </h1>
       </div>
 

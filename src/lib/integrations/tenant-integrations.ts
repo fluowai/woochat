@@ -348,6 +348,37 @@ export async function testIntegrationConnection(
       case 'ai_provider': {
         const provider = String(config.provider || 'openai').toLowerCase();
         const apiKey = String(credentials.apiKey || '').trim();
+
+        if (provider === 'freellm') {
+          const baseUrl = String(config.baseUrl || 'https://free.wootech.com.br/v1').trim().replace(/\/+$/, '');
+          const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+          if (apiKey && apiKey !== '__PLATFORM_CREDITS__') {
+            headers['Authorization'] = `Bearer ${apiKey}`;
+          }
+          try {
+            const res = await fetch(`${baseUrl}/chat/completions`, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({
+                model: String(config.model || 'auto'),
+                messages: [{ role: 'user', content: 'ping' }],
+                max_tokens: 5,
+              }),
+              signal: AbortSignal.timeout(6000),
+            });
+            if (res.ok) return { ok: true, message: `Conexão FreeLLM Wootech (${baseUrl}) validada com sucesso!` };
+            if (res.status === 401 || res.status === 403) {
+              return { ok: false, message: `FreeLLM recusou a autenticação (HTTP ${res.status}).` };
+            }
+            return { ok: true, message: `Servidor FreeLLM (${baseUrl}) conectado com sucesso!` };
+          } catch (err: unknown) {
+            return {
+              ok: false,
+              message: `Não foi possível conectar ao FreeLLM em ${baseUrl}: ${err instanceof Error ? err.message : 'Erro de rede'}`,
+            };
+          }
+        }
+
         if (!apiKey) {
           return { ok: false, message: 'Chave de API do provedor de IA ausente.' };
         }

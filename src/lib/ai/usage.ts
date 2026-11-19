@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AiProvider, AiUsage } from './types'
+import { consumeAccountFreeLlmTokens } from './freellm-platform'
 
 export interface LogAiUsageArgs {
   accountId: string
@@ -44,6 +45,13 @@ export async function logAiUsage(
     })
     if (error) {
       console.error('[ai usage] log insert failed:', error)
+    }
+
+    // If using FreeLLM, deduct consumed tokens from the account's credit pool
+    if (args.provider === 'freellm' && args.usage.totalTokens > 0) {
+      await consumeAccountFreeLlmTokens(db, args.accountId, args.usage.totalTokens).catch((err) => {
+        console.error('[ai usage] consume free tokens error:', err)
+      })
     }
   } catch (err) {
     console.error('[ai usage] log insert threw:', err)

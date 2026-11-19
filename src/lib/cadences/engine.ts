@@ -143,25 +143,29 @@ export async function personalizeMessageWithAi(
 
   const apiKey =
     tenantApiKey ||
+    process.env.FREELLM_API_KEY ||
     process.env.OPENAI_API_KEY ||
     process.env.GROQ_API_KEY ||
     '';
 
-  if (!apiKey) {
+  if (!apiKey && aiProvider !== 'freellm') {
     // Fallback: return interpolated template without AI modification
     return interpolateVariables(baseText, lead);
   }
 
-  const useGroq = tenantApiKey ? aiProvider === 'groq' : (!process.env.OPENAI_API_KEY && Boolean(process.env.GROQ_API_KEY));
+  const isFreeLlm = aiProvider === 'freellm' || (!tenantApiKey && Boolean(process.env.FREELLM_API_KEY));
+  const useGroq = !isFreeLlm && (tenantApiKey ? aiProvider === 'groq' : (!process.env.OPENAI_API_KEY && Boolean(process.env.GROQ_API_KEY)));
   const customBaseUrl = String(aiIntegration?.config?.baseUrl || aiIntegration?.credentials?.baseUrl || '').trim();
   const endpoint = aiProvider === 'custom' && customBaseUrl
     ? `${customBaseUrl.replace(/\/+$/, '')}/chat/completions`
-    : useGroq
-      ? 'https://api.groq.com/openai/v1/chat/completions'
-      : 'https://api.openai.com/v1/chat/completions';
+    : isFreeLlm
+      ? `${(customBaseUrl || 'https://free.wootech.com.br/v1').replace(/\/+$/, '')}/chat/completions`
+      : useGroq
+        ? 'https://api.groq.com/openai/v1/chat/completions'
+        : 'https://api.openai.com/v1/chat/completions';
 
   const model = String(aiIntegration?.config?.model || aiIntegration?.credentials?.model || '').trim() ||
-    (useGroq ? 'llama-3.3-70b-versatile' : 'gpt-4o-mini');
+    (isFreeLlm ? 'auto' : useGroq ? 'llama-3.3-70b-versatile' : 'gpt-4o-mini');
 
   const systemPrompt = `Você é um copywriter especialista em vendas B2B e prospecção ativa.
 Sua missão é reescrever levemente a mensagem de abordagem mantendo seu objetivo comercial e chamada para ação, mas tornando-a altamente personalizada, empática e natural para o contato.

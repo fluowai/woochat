@@ -13,7 +13,10 @@ export const AI_PROVIDER_DEFAULT_MODEL: Record<AiProvider, string> = {
   openai: 'gpt-4o-mini',
   anthropic: 'claude-3-5-haiku-20241022',
   openai_compatible: 'llama-3.3-70b-versatile',
+  freellm: 'auto',
 }
+
+export const FREELLM_DEFAULT_BASE_URL = 'https://free.wootech.com.br/v1'
 
 /**
  * Sentinel the model is instructed to emit (in auto-reply mode) when it

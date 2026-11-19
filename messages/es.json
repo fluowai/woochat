@@ -77,6 +77,8 @@
     "calls": "Llamadas",
     "channels": "Canales",
     "automations": "Automatizaciones",
+    "flows": "Embudos",
+    "aiAgents": "Agentes de IA",
     "settings": "Configuración",
     "openMenu": "Abrir menú",
     "openAccountMenu": "Abrir menú de la cuenta",

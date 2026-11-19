@@ -18,6 +18,7 @@ import {
   Smartphone,
   UserCheck,
   Users,
+  Zap,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -194,6 +195,19 @@ function TenantList({
                   {t.usersCount} usuário{t.usersCount === 1 ? '' : 's'}
                 </span>
               </div>
+
+              <Link href="/platform/freellm">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 text-xs cursor-pointer border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
+                  title={`Gerenciar créditos FreeLLM de ${t.ownerName}`}
+                >
+                  <Zap className="h-3.5 w-3.5 text-amber-500" />
+                  <span>FreeLLM</span>
+                </Button>
+              </Link>
 
               <Button
                 type="button"

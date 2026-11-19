@@ -36,31 +36,52 @@ export function toVectorLiteral(embedding: number[]): string {
   return `[${embedding.join(',')}]`
 }
 
+export interface EmbedTextsOptions {
+  baseUrl?: string | null
+  model?: string | null
+}
+
 /**
  * Embed a list of strings, preserving input order. Batched; throws
  * `AiError` on provider/network failure so callers can decide whether
  * to degrade (retrieval) or surface (ingest).
+ *
+ * Supports OpenAI and FreeLLM (https://free.wootech.com.br/v1/embeddings)
+ * with model "auto" or specified embedding family.
  */
 export async function embedTexts(
   apiKey: string,
   inputs: string[],
+  opts: EmbedTextsOptions = {},
 ): Promise<number[][]> {
   if (inputs.length === 0) return []
   const timeoutMs = aiRequestTimeoutMs()
   const out: number[][] = []
+
+  const baseUrl = (opts.baseUrl || '').trim().replace(/\/+$/, '')
+  const isFreeLlm = baseUrl.includes('wootech.com.br') || baseUrl.includes('freellm')
+  const endpoint = baseUrl
+    ? (baseUrl.endsWith('/embeddings') ? baseUrl : `${baseUrl}/embeddings`)
+    : OPENAI_EMBEDDINGS_URL
+
+  const model = opts.model || (isFreeLlm ? 'auto' : EMBEDDING_MODEL)
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  }
+  if (apiKey && apiKey.trim() && apiKey !== '__PLATFORM_CREDITS__') {
+    headers['Authorization'] = `Bearer ${apiKey.trim()}`
+  }
 
   for (let start = 0; start < inputs.length; start += BATCH_SIZE) {
     const batch = inputs.slice(start, start + BATCH_SIZE)
 
     let res: Response
     try {
-      res = await fetch(OPENAI_EMBEDDINGS_URL, {
+      res = await fetch(endpoint, {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ model: EMBEDDING_MODEL, input: batch }),
+        headers,
+        body: JSON.stringify({ model, input: batch }),
         signal: AbortSignal.timeout(timeoutMs),
       })
     } catch (err) {
@@ -68,7 +89,7 @@ export async function embedTexts(
     }
 
     if (!res.ok) {
-      throw await providerHttpError('OpenAI embeddings', res)
+      throw await providerHttpError(isFreeLlm ? 'FreeLLM embeddings' : 'OpenAI embeddings', res)
     }
 
     const data = (await res.json().catch(() => null)) as EmbeddingResponse | null

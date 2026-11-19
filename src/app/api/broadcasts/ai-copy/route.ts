@@ -102,22 +102,28 @@ export async function POST(request: Request) {
     const apiKey = String(tenantAi?.credentials?.apiKey || '').trim();
     const provider = String(tenantAi?.config?.provider || '').toLowerCase();
 
-    if (apiKey && (provider === 'openai' || provider === 'groq')) {
+    if ((apiKey || provider === 'freellm') && (provider === 'openai' || provider === 'groq' || provider === 'freellm')) {
       try {
         const endpoint =
-          provider === 'groq'
-            ? 'https://api.groq.com/openai/v1/chat/completions'
-            : 'https://api.openai.com/v1/chat/completions';
+          provider === 'freellm'
+            ? `${(String(tenantAi?.config?.baseUrl || 'https://free.wootech.com.br/v1')).replace(/\/+$/, '')}/chat/completions`
+            : provider === 'groq'
+              ? 'https://api.groq.com/openai/v1/chat/completions'
+              : 'https://api.openai.com/v1/chat/completions';
         const model =
           String(tenantAi?.config?.model || '').trim() ||
-          (provider === 'groq' ? 'llama-3.3-70b-versatile' : 'gpt-4o-mini');
+          (provider === 'freellm' ? 'auto' : provider === 'groq' ? 'llama-3.3-70b-versatile' : 'gpt-4o-mini');
+
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+        };
+        if (apiKey && apiKey !== '__PLATFORM_CREDITS__') {
+          headers['Authorization'] = `Bearer ${apiKey}`;
+        }
 
         const res = await fetch(endpoint, {
           method: 'POST',
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            'Content-Type': 'application/json',
-          },
+          headers,
           body: JSON.stringify({
             model,
             temperature: 0.7,

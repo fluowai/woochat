@@ -1,7 +1,7 @@
 -- ============================================================
 -- WOODESK COMERCIAL (WOOTECH) — SETUP COMPLETO DE BANCO DE DADOS
--- Gerado a partir das migrações 001 a 069+
--- Pode ser colado e executado diretamente no SQL Editor do Supabase
+-- Gerado a partir das migrações 001 a 050
+-- Pode ser executado diretamente no SQL Editor do Supabase
 -- ============================================================
 
 -- ------------------------------------------------------------
@@ -7354,6 +7354,7 @@ CREATE INDEX IF NOT EXISTS idx_email_verification_tokens_expires
 ALTER TABLE email_verification_tokens ENABLE ROW LEVEL SECURITY;
 
 -- Apenas service_role pode acessar esta tabela
+DROP POLICY IF EXISTS email_verification_tokens_service_only ON email_verification_tokens;
 CREATE POLICY email_verification_tokens_service_only
   ON email_verification_tokens FOR ALL
   USING (false)
@@ -7380,6 +7381,7 @@ CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_expires
 ALTER TABLE password_reset_tokens ENABLE ROW LEVEL SECURITY;
 
 -- Apenas service_role pode acessar esta tabela
+DROP POLICY IF EXISTS password_reset_tokens_service_only ON password_reset_tokens;
 CREATE POLICY password_reset_tokens_service_only
   ON password_reset_tokens FOR ALL
   USING (false)
@@ -8318,6 +8320,202 @@ WHERE provider = 'meta'
     OR access_token IS NULL
     OR access_token LIKE 'wa-akg-%'
   );
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 081_typebot_full_features.sql
+-- ------------------------------------------------------------
+-- ============================================================
+-- Migration 081: Full Typebot Feature Compatibility for Funnels (Flows)
+-- ============================================================
+-- Expands the flow_nodes.node_type CHECK constraint to support the
+-- complete Typebot taxonomy without suppressing any native features:
+--   - Bubbles: send_message, send_media, embed
+--   - Inputs: collect_input, collect_number, collect_email,
+--             collect_phone, collect_date, send_buttons, send_list,
+--             rating, collect_file, payment
+--   - Logic: start, condition, set_variable, wait_delay, redirect,
+--            code_script, handoff, end
+--   - Integrations: webhook, http_fetch, ai_chat, crm_lead,
+--                   send_email, google_sheets, set_tag
+-- ============================================================
+
+ALTER TABLE flow_nodes
+  DROP CONSTRAINT IF EXISTS flow_nodes_node_type_check;
+
+ALTER TABLE flow_nodes
+  ADD CONSTRAINT flow_nodes_node_type_check
+  CHECK (node_type IN (
+    'start',
+    'send_message',
+    'send_media',
+    'embed',
+    'collect_input',
+    'collect_number',
+    'collect_email',
+    'collect_phone',
+    'collect_date',
+    'send_buttons',
+    'send_list',
+    'rating',
+    'collect_file',
+    'payment',
+    'condition',
+    'set_variable',
+    'wait_delay',
+    'redirect',
+    'code_script',
+    'handoff',
+    'end',
+    'webhook',
+    'http_fetch',
+    'ai_chat',
+    'crm_lead',
+    'send_email',
+    'google_sheets',
+    'set_tag'
+  ));
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 082_flow_advanced_features.sql
+-- ------------------------------------------------------------
+-- ============================================================
+-- Migration 082: Advanced Funnel Features (A/B Testing & Meta Flows)
+-- ============================================================
+-- Expands the flow_nodes.node_type CHECK constraint to support:
+--   - ab_split: Split traffic between branches A and B with weighted percentage
+--   - meta_flow: WhatsApp Native Interactive Flows (Meta Forms)
+-- ============================================================
+
+ALTER TABLE flow_nodes
+  DROP CONSTRAINT IF EXISTS flow_nodes_node_type_check;
+
+ALTER TABLE flow_nodes
+  ADD CONSTRAINT flow_nodes_node_type_check
+  CHECK (node_type IN (
+    'start',
+    'send_message',
+    'send_media',
+    'embed',
+    'collect_input',
+    'collect_number',
+    'collect_email',
+    'collect_phone',
+    'collect_date',
+    'send_buttons',
+    'send_list',
+    'rating',
+    'collect_file',
+    'payment',
+    'condition',
+    'set_variable',
+    'wait_delay',
+    'redirect',
+    'code_script',
+    'ab_split',
+    'meta_flow',
+    'handoff',
+    'end',
+    'webhook',
+    'http_fetch',
+    'ai_chat',
+    'crm_lead',
+    'send_email',
+    'google_sheets',
+    'set_tag'
+  ));
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 083_freellm_integration.sql
+-- ------------------------------------------------------------
+-- ============================================================
+-- 083_freellm_integration.sql — FreeLLM (Wootech) integration & platform credits
+-- ============================================================
+
+-- 1. Allow 'freellm' provider in ai_configs and add platform credits support
+ALTER TABLE ai_configs
+  DROP CONSTRAINT IF EXISTS ai_configs_provider_check;
+
+ALTER TABLE ai_configs
+  ADD CONSTRAINT ai_configs_provider_check
+  CHECK (provider IN ('openai', 'anthropic', 'openai_compatible', 'freellm'));
+
+ALTER TABLE ai_configs
+  ADD COLUMN IF NOT EXISTS use_platform_credits BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS freellm_endpoint_type TEXT NOT NULL DEFAULT 'chat_completions';
+
+ALTER TABLE ai_configs
+  DROP CONSTRAINT IF EXISTS ai_configs_freellm_endpoint_type_check;
+
+ALTER TABLE ai_configs
+  ADD CONSTRAINT ai_configs_freellm_endpoint_type_check
+  CHECK (freellm_endpoint_type IN ('chat_completions', 'responses', 'messages'));
+
+-- Make api_key nullable when use_platform_credits is TRUE
+ALTER TABLE ai_configs ALTER COLUMN api_key DROP NOT NULL;
+
+-- 2. Allow 'freellm' provider in ai_usage_log
+ALTER TABLE ai_usage_log
+  DROP CONSTRAINT IF EXISTS ai_usage_log_provider_check;
+
+ALTER TABLE ai_usage_log
+  ADD CONSTRAINT ai_usage_log_provider_check
+  CHECK (provider IN ('openai', 'anthropic', 'openai_compatible', 'freellm'));
+
+-- 3. FreeLLM Account Credits (released by Mega Admin for Account X to use in their agents)
+CREATE TABLE IF NOT EXISTS public.freellm_account_credits (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  is_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  allocated_tokens BIGINT NOT NULL DEFAULT 1000000, -- default 1M tokens
+  used_tokens BIGINT NOT NULL DEFAULT 0,
+  allow_agents BOOLEAN NOT NULL DEFAULT TRUE,
+  granted_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  CONSTRAINT freellm_account_credits_account_id_key UNIQUE (account_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_freellm_account_credits_account ON public.freellm_account_credits(account_id);
+
+ALTER TABLE public.freellm_account_credits ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS freellm_credits_select ON public.freellm_account_credits;
+CREATE POLICY freellm_credits_select ON public.freellm_account_credits
+  FOR SELECT USING (is_account_member(account_id) OR is_platform_member('support'));
+
+DROP POLICY IF EXISTS freellm_credits_admin ON public.freellm_account_credits;
+CREATE POLICY freellm_credits_admin ON public.freellm_account_credits
+  FOR ALL USING (is_platform_member('mega_admin'));
+
+-- 4. Platform FreeLLM Master Configuration (managed globally by Mega Admin)
+CREATE TABLE IF NOT EXISTS public.platform_freellm_config (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  base_url TEXT NOT NULL DEFAULT 'https://free.wootech.com.br/v1',
+  api_key_encrypted TEXT,
+  default_model TEXT NOT NULL DEFAULT 'auto',
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE public.platform_freellm_config ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS platform_freellm_select ON public.platform_freellm_config;
+CREATE POLICY platform_freellm_select ON public.platform_freellm_config
+  FOR SELECT USING (is_platform_member('support'));
+
+DROP POLICY IF EXISTS platform_freellm_admin ON public.platform_freellm_config;
+CREATE POLICY platform_freellm_admin ON public.platform_freellm_config
+  FOR ALL USING (is_platform_member('mega_admin'));
+
+-- Seed default platform FreeLLM configuration row if none exists
+INSERT INTO public.platform_freellm_config (base_url, default_model, is_active)
+SELECT 'https://free.wootech.com.br/v1', 'auto', TRUE
+WHERE NOT EXISTS (SELECT 1 FROM public.platform_freellm_config);
 
 
 -- ------------------------------------------------------------

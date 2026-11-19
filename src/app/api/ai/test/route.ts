@@ -5,6 +5,9 @@ import { decrypt } from '@/lib/whatsapp/encryption'
 import { validateAiCredentials } from '@/lib/ai/validate'
 import { AiError, type AiProvider } from '@/lib/ai/types'
 import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible'
+import { normalizeFreeLlmBaseUrl } from '@/lib/ai/providers/freellm'
+import { getEffectiveFreeLlmMasterKey } from '@/lib/ai/freellm-platform'
+import { FREELLM_DEFAULT_BASE_URL } from '@/lib/ai/defaults'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -31,13 +34,18 @@ export async function POST(request: Request) {
     }
 
     const provider = body.provider as AiProvider
-    if (provider !== 'openai' && provider !== 'anthropic' && provider !== 'openai_compatible') {
+    if (
+      provider !== 'openai' &&
+      provider !== 'anthropic' &&
+      provider !== 'openai_compatible' &&
+      provider !== 'freellm'
+    ) {
       return NextResponse.json(
         { error: t('ai.providerInvalid') },
         { status: 400 },
       )
     }
-    const model = typeof body.model === 'string' ? body.model.trim() : ''
+    const model = typeof body.model === 'string' ? body.model.trim() : (provider === 'freellm' ? 'auto' : '')
     if (!model) {
       return NextResponse.json({ error: t('ai.modelRequired') }, { status: 400 })
     }
@@ -47,7 +55,7 @@ export async function POST(request: Request) {
 
     const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : ''
     let apiKeyPlain = rawKey
-    if (!apiKeyPlain || provider === 'openai_compatible') {
+    if (!apiKeyPlain || provider === 'openai_compatible' || provider === 'freellm') {
       const { data } = await supabase
         .from('ai_configs')
         .select('api_key, provider, base_url')
@@ -56,17 +64,21 @@ export async function POST(request: Request) {
       existing = data as unknown as { api_key: string; provider: AiProvider; base_url: string | null } | null
     }
     if (!apiKeyPlain) {
-      if (!existing?.api_key) {
+      if (existing?.api_key) {
+        try {
+          apiKeyPlain = decrypt(existing.api_key)
+        } catch {
+          return NextResponse.json(
+            { error: t('ai.storedKeyReenter') },
+            { status: 400 },
+          )
+        }
+      } else if (provider === 'freellm') {
+        // Fallback to platform master key for test
+        apiKeyPlain = await getEffectiveFreeLlmMasterKey(supabase)
+      } else {
         return NextResponse.json(
           { error: t('ai.enterApiKey') },
-          { status: 400 },
-        )
-      }
-      try {
-        apiKeyPlain = decrypt(existing.api_key)
-      } catch {
-        return NextResponse.json(
-          { error: t('ai.storedKeyReenter') },
           { status: 400 },
         )
       }
@@ -86,6 +98,10 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: err instanceof AiError ? err.message : t('ai.baseUrlInvalid'), code: 'invalid_base_url' }, { status: 400 })
       }
       baseUrl = candidate
+    } else if (provider === 'freellm') {
+      baseUrl = normalizeFreeLlmBaseUrl(
+        baseUrlProvided ? requestedBaseUrl : existing?.base_url || FREELLM_DEFAULT_BASE_URL,
+      )
     }
 
     try {

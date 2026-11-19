@@ -1,5 +1,18 @@
 # DEV/VERIFY.md — verificação
 
+## Integração Completa do FreeLLM e Gestão de Créditos de Plataforma (2026-11-19)
+
+| Gate | Comando | Resultado |
+|---|---|---|
+| Typecheck do Projeto | `npm run typecheck` (`tsc --noEmit`) | ✅ 0 erros (exit code 0) |
+| Testes Unitários de IA (FreeLLM Engine) | `npx vitest run src/lib/ai` | ✅ 15 arquivos / 106 testes aprovados (100% verde) |
+| Testes Específicos do FreeLLM | `npx vitest run src/lib/ai/providers/freellm.test.ts` | ✅ 11/11 testes aprovados (endpoints chat, responses, messages, tools, actions, errors) |
+| Embeddings e RAG com FreeLLM | `npx vitest run src/lib/ai/embeddings.test.ts` | ✅ 4/4 testes aprovados (roteamento para `https://free.wootech.com.br/v1/embeddings` com `model: "auto"`) |
+| Consumo Atômico de Créditos | `npx vitest run src/lib/ai/usage.test.ts` | ✅ 4/4 testes aprovados (débito automático em `freellm_account_credits`) |
+| Despacho Central de IA | `npx vitest run src/lib/ai/generate.test.ts` | ✅ 6/6 testes aprovados (provedor `freellm` despachado corretamente) |
+| Suíte Completa de Testes | `npm test` (`vitest run`) | ✅ 165 arquivos / 1662 testes aprovados (100% verde) |
+| Integridade do Esquema do Banco | `node scripts/bundle-migrations.mjs` | ✅ Bundle gerado com 79 migrações íntegras |
+
 ## Funis 100% Typebot + Conexão Dual (WAHA e Meta) + 6 Grandes Inovações (2026-11-19)
 
 | Gate | Comando | Resultado |

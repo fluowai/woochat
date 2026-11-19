@@ -6,7 +6,16 @@
 // whether the account is on OpenAI or Anthropic.
 // ============================================================
 
-export type AiProvider = 'openai' | 'anthropic' | 'openai_compatible'
+export type AiProvider = 'openai' | 'anthropic' | 'openai_compatible' | 'freellm'
+
+export type FreeLlmEndpointType = 'chat_completions' | 'responses' | 'messages'
+
+export interface FreeLlmCreditInfo {
+  allocatedTokens: number
+  usedTokens: number
+  isEnabled: boolean
+  allowAgents: boolean
+}
 
 /**
  * Account AI setup, decrypted and ready to use. Produced by
@@ -16,7 +25,7 @@ export type AiProvider = 'openai' | 'anthropic' | 'openai_compatible'
 export interface AiConfig {
   provider: AiProvider
   model: string
-  /** Base URL for OpenAI-compatible providers; null for native providers. */
+  /** Base URL for OpenAI-compatible and FreeLLM providers; null for native providers. */
   baseUrl: string | null
   apiKey: string
   systemPrompt: string | null
@@ -31,6 +40,12 @@ export interface AiConfig {
    *  knowledge base is embedded and semantic retrieval turns on; when
    *  null, retrieval falls back to lexical full-text search. */
   embeddingsApiKey: string | null
+  /** True when account uses platform FreeLLM credits released by Mega Admin. */
+  usePlatformCredits?: boolean
+  /** Endpoint flavor for FreeLLM calls. Defaults to 'chat_completions'. */
+  freellmEndpointType?: FreeLlmEndpointType
+  /** Metadata on credits released by Mega Admin, if any. */
+  freellmCredits?: FreeLlmCreditInfo | null
 }
 
 /** A single conversation turn in the shape both providers accept. */

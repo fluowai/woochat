@@ -308,3 +308,37 @@ describe('generateReply — OpenAI-compatible', () => {
     expect(fetchMock.mock.calls[0][1].redirect).toBe('manual')
   })
 })
+
+describe('generateReply — FreeLLM (Wootech)', () => {
+  it('dispatches to FreeLLM /v1/chat/completions with auto model', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: 'FreeLLM system reply' } }],
+          usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await generateReply({
+      config: config({
+        provider: 'freellm',
+        model: 'auto',
+        baseUrl: 'https://free.wootech.com.br/v1',
+      }),
+      systemPrompt: 'sys',
+      messages: [{ role: 'user', content: 'Hi' }],
+    })
+
+    expect(result).toEqual({
+      text: 'FreeLLM system reply',
+      handoff: false,
+      usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+    })
+    const [url, opts] = fetchMock.mock.calls[0]
+    expect(url).toBe('https://free.wootech.com.br/v1/chat/completions')
+    expect(opts.headers.Authorization).toBe('Bearer sk-test')
+  })
+})

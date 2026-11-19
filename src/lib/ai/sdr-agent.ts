@@ -167,9 +167,14 @@ export async function runSdrTurn(args: {
   const aiIntegration = await getTenantIntegrationCredentials(accountId, 'ai_provider');
   const aiProvider = String(aiIntegration?.config?.provider || aiIntegration?.credentials?.provider || 'openai').toLowerCase();
   const tenantApiKey = String(aiIntegration?.credentials?.apiKey || '').trim();
-  const apiKey = tenantApiKey || process.env.OPENAI_API_KEY || process.env.GROQ_API_KEY || '';
+  const apiKey =
+    tenantApiKey ||
+    process.env.FREELLM_API_KEY ||
+    process.env.OPENAI_API_KEY ||
+    process.env.GROQ_API_KEY ||
+    '';
 
-  if (!apiKey) {
+  if (!apiKey && aiProvider !== 'freellm') {
     // Deterministic fallback if no LLM key is configured
     const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
     const lower = lastUserMsg.toLowerCase();
@@ -209,15 +214,18 @@ export async function runSdrTurn(args: {
     return fallbackResult;
   }
 
-  const useGroq = tenantApiKey ? aiProvider === 'groq' : (!process.env.OPENAI_API_KEY && Boolean(process.env.GROQ_API_KEY));
+  const isFreeLlm = aiProvider === 'freellm' || (!tenantApiKey && Boolean(process.env.FREELLM_API_KEY));
+  const useGroq = !isFreeLlm && (tenantApiKey ? aiProvider === 'groq' : (!process.env.OPENAI_API_KEY && Boolean(process.env.GROQ_API_KEY)));
   const customBaseUrl = String(aiIntegration?.config?.baseUrl || aiIntegration?.credentials?.baseUrl || '').trim();
   const endpoint = aiProvider === 'custom' && customBaseUrl
     ? `${customBaseUrl.replace(/\/+$/, '')}/chat/completions`
-    : useGroq
-      ? 'https://api.groq.com/openai/v1/chat/completions'
-      : 'https://api.openai.com/v1/chat/completions';
+    : isFreeLlm
+      ? `${(customBaseUrl || 'https://free.wootech.com.br/v1').replace(/\/+$/, '')}/chat/completions`
+      : useGroq
+        ? 'https://api.groq.com/openai/v1/chat/completions'
+        : 'https://api.openai.com/v1/chat/completions';
   const model = String(aiIntegration?.config?.model || aiIntegration?.credentials?.model || '').trim() ||
-    (useGroq ? 'llama-3.3-70b-versatile' : 'gpt-4o-mini');
+    (isFreeLlm ? 'auto' : useGroq ? 'llama-3.3-70b-versatile' : 'gpt-4o-mini');
 
   const objectionsBlock = objections.length > 0
     ? `\nPlaybook de Objeções:\n${objections.map((o) => `- Se disser "${o.objection}": responda "${o.response}"`).join('\n')}`

@@ -8,8 +8,11 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
 import { validateAiCredentials } from '@/lib/ai/validate'
 import { embedTexts } from '@/lib/ai/embeddings'
-import { AiError, type AiProvider } from '@/lib/ai/types'
+import { AiError, type AiProvider, type FreeLlmEndpointType } from '@/lib/ai/types'
 import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible'
+import { normalizeFreeLlmBaseUrl } from '@/lib/ai/providers/freellm'
+import { getAccountFreeLlmCredits, getEffectiveFreeLlmMasterKey } from '@/lib/ai/freellm-platform'
+import { FREELLM_DEFAULT_BASE_URL } from '@/lib/ai/defaults'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -24,6 +27,7 @@ function bad(message: string) {
  * Any member may read the config so the inbox/settings can reflect
  * whether AI is set up. The encrypted key is NEVER returned — only a
  * `has_key` flag; the settings form shows a masked placeholder.
+ * Also returns FreeLLM credits information allocated by Mega Admin.
  */
 export async function GET() {
   try {
@@ -34,7 +38,7 @@ export async function GET() {
       // `api_key` is selected only to derive `has_key` — it is stripped
       // out below and never returned to the client.
       .select(
-        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, api_key, embeddings_api_key',
+        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, api_key, embeddings_api_key, use_platform_credits, freellm_endpoint_type',
       )
       .eq('account_id', accountId)
       .maybeSingle()
@@ -47,14 +51,51 @@ export async function GET() {
       )
     }
 
-    if (!data) return NextResponse.json({ configured: false })
+    const credits = await getAccountFreeLlmCredits(supabase, accountId).catch(() => null)
+    const creditsPayload = credits
+      ? {
+          is_enabled: credits.isEnabled,
+          allocated_tokens: credits.allocatedTokens,
+          used_tokens: credits.usedTokens,
+          remaining_tokens: credits.remainingTokens,
+          allow_agents: credits.allowAgents,
+          notes: credits.notes,
+        }
+      : null
+
+    if (!data) {
+      if (credits && credits.isEnabled && credits.allowAgents) {
+        return NextResponse.json({
+          configured: true,
+          has_key: true,
+          has_embeddings_key: true,
+          provider: 'freellm',
+          model: 'auto',
+          base_url: FREELLM_DEFAULT_BASE_URL,
+          freellm_endpoint_type: 'chat_completions',
+          use_platform_credits: true,
+          is_active: true,
+          auto_reply_enabled: true,
+          auto_reply_max_per_conversation: 3,
+          handoff_agent_id: null,
+          system_prompt: null,
+          freellm_credits: creditsPayload,
+        })
+      }
+      return NextResponse.json({
+        configured: false,
+        freellm_credits: creditsPayload,
+      })
+    }
+
     // The keys are selected only to derive the has_* flags; neither is
     // returned to the client.
     const { api_key, embeddings_api_key, ...safe } = data
     return NextResponse.json({
       configured: true,
-      has_key: !!api_key,
-      has_embeddings_key: !!embeddings_api_key,
+      has_key: Boolean(api_key || safe.use_platform_credits),
+      has_embeddings_key: Boolean(embeddings_api_key || (safe.provider === 'freellm' && safe.use_platform_credits)),
+      freellm_credits: creditsPayload,
       ...safe,
     })
   } catch (err) {
@@ -82,14 +123,26 @@ export async function POST(request: Request) {
     if (!body || typeof body !== 'object') return bad(t('common.invalidRequestBody'))
 
     const provider = body.provider as AiProvider
-    if (provider !== 'openai' && provider !== 'anthropic' && provider !== 'openai_compatible') {
+    if (
+      provider !== 'openai' &&
+      provider !== 'anthropic' &&
+      provider !== 'openai_compatible' &&
+      provider !== 'freellm'
+    ) {
       return bad(t('ai.providerInvalid'))
     }
-    const model = typeof body.model === 'string' ? body.model.trim() : ''
+    const model = typeof body.model === 'string' ? body.model.trim() : (provider === 'freellm' ? 'auto' : '')
     if (!model) return bad(t('ai.modelRequired'))
 
     const baseUrlProvided = 'base_url' in body
     const requestedBaseUrl = typeof body.base_url === 'string' ? body.base_url.trim() : ''
+
+    const usePlatformCredits = body.use_platform_credits === true
+    const freellmEndpointType = (
+      ['chat_completions', 'responses', 'messages'].includes(body.freellm_endpoint_type)
+        ? body.freellm_endpoint_type
+        : 'chat_completions'
+    ) as FreeLlmEndpointType
 
     const systemPrompt =
       typeof body.system_prompt === 'string' && body.system_prompt.trim()
@@ -139,7 +192,7 @@ export async function POST(request: Request) {
       .eq('account_id', accountId)
       .maybeSingle()
 
-    let apiKeyPlain: string
+    let apiKeyPlain = ''
     let baseUrl: string | null = null
     if (provider === 'openai_compatible') {
       const candidate = baseUrlProvided
@@ -154,14 +207,29 @@ export async function POST(request: Request) {
         return bad(err instanceof AiError ? err.message : t('ai.baseUrlInvalid'))
       }
       baseUrl = candidate
+    } else if (provider === 'freellm') {
+      baseUrl = normalizeFreeLlmBaseUrl(
+        baseUrlProvided ? requestedBaseUrl : existing?.base_url || FREELLM_DEFAULT_BASE_URL,
+      )
     }
-    if (rawKey) {
+
+    if (usePlatformCredits) {
+      apiKeyPlain = (await getEffectiveFreeLlmMasterKey(supabase)) || '__PLATFORM_CREDITS__'
+    } else if (rawKey) {
       apiKeyPlain = rawKey
     } else if (existing?.api_key) {
       try {
         apiKeyPlain = decrypt(existing.api_key)
       } catch {
         return bad(t('ai.storedKeyReenter'))
+      }
+    } else if (provider === 'freellm') {
+      // Check if account has platform credits available
+      const credits = await getAccountFreeLlmCredits(supabase, accountId).catch(() => null)
+      if (credits?.isEnabled) {
+        apiKeyPlain = (await getEffectiveFreeLlmMasterKey(supabase)) || '__PLATFORM_CREDITS__'
+      } else {
+        return bad(t('ai.apiKeyRequired'))
       }
     } else {
       return bad(t('ai.apiKeyRequired'))
@@ -178,7 +246,7 @@ export async function POST(request: Request) {
       model !== existing.model ||
       baseUrl !== (existing.base_url ?? null)
 
-    if (credentialsChanged) {
+    if (credentialsChanged && apiKeyPlain !== '__PLATFORM_CREDITS__') {
       try {
         await validateAiCredentials({
           provider,
@@ -230,6 +298,8 @@ export async function POST(request: Request) {
       is_active: isActive,
       auto_reply_enabled: autoReplyEnabled,
       auto_reply_max_per_conversation: maxPer,
+      use_platform_credits: usePlatformCredits,
+      freellm_endpoint_type: freellmEndpointType,
     }
     // Only touch the handoff target when the form actually sent the field,
     // so a partial save (e.g. flipping a toggle) doesn't wipe it.
@@ -256,7 +326,7 @@ export async function POST(request: Request) {
       const { error: insErr } = await supabase.from('ai_configs').insert({
         account_id: accountId,
         created_by: userId,
-        api_key: encryptedKey, // guaranteed non-null: rawKey required when no existing row
+        api_key: encryptedKey || (usePlatformCredits ? null : ''),
         ...shared,
       })
       if (insErr) {

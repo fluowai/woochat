@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Sparkles, CheckCircle2, Trash2, Eye, EyeOff } from 'lucide-react';
+import { Loader2, Sparkles, CheckCircle2, Trash2, Eye, EyeOff, Zap, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
 import { Button } from '@/components/ui/button';
@@ -27,7 +27,7 @@ import {
 import { SettingsPanelHead } from './settings-panel-head';
 import { AiKnowledgeCard } from './ai-knowledge';
 import { AI_PROVIDER_DEFAULT_MODEL } from '@/lib/ai/defaults';
-import type { AiProvider } from '@/lib/ai/types';
+import type { AiProvider, FreeLlmEndpointType } from '@/lib/ai/types';
 import type { AccountMember } from '@/types';
 import { fetchAccountMembers, memberLabel } from '@/lib/account/members';
 import { useTranslations } from 'next-intl';
@@ -38,12 +38,15 @@ const MASKED_KEY = '••••••••••••••••';
 // unassigned" choice gets a sentinel that maps to null in the payload.
 const HANDOFF_QUEUE = '__queue__';
 
-const PROVIDER_LABEL: Record<Exclude<AiProvider, 'openai_compatible'>, string> = {
+const PROVIDER_LABEL: Record<AiProvider, string> = {
+  freellm: 'FreeLLM Wootech (free.wootech.com.br)',
   openai: 'OpenAI',
   anthropic: 'Anthropic (Claude)',
+  openai_compatible: 'API compatível com OpenAI',
 };
 
 const KEY_PLACEHOLDER: Record<AiProvider, string> = {
+  freellm: 'Chave FreeLLM ou deixe vazio para usar créditos Mega',
   openai: 'sk-...',
   anthropic: 'sk-ant-...',
   openai_compatible: 'your-api-key',
@@ -60,9 +63,19 @@ export function AiConfig() {
   const [removing, setRemoving] = useState(false);
 
   const [configured, setConfigured] = useState(false);
-  const [provider, setProvider] = useState<AiProvider>('openai');
-  const [model, setModel] = useState(AI_PROVIDER_DEFAULT_MODEL.openai);
-  const [baseUrl, setBaseUrl] = useState('');
+  const [provider, setProvider] = useState<AiProvider>('freellm');
+  const [model, setModel] = useState('auto');
+  const [baseUrl, setBaseUrl] = useState('https://free.wootech.com.br/v1');
+  const [freellmEndpointType, setFreellmEndpointType] = useState<FreeLlmEndpointType>('chat_completions');
+  const [usePlatformCredits, setUsePlatformCredits] = useState(false);
+  const [freellmCredits, setFreellmCredits] = useState<{
+    is_enabled: boolean;
+    allocated_tokens: number;
+    used_tokens: number;
+    remaining_tokens: number;
+    allow_agents: boolean;
+    notes?: string;
+  } | null>(null);
   const [apiKey, setApiKey] = useState('');
   const [keyEdited, setKeyEdited] = useState(false);
   const [showKey, setShowKey] = useState(false);
@@ -93,11 +106,16 @@ export function AiConfig() {
         toast.error(data.error ?? t('loadFailed'));
         return;
       }
+      if (data.freellm_credits) {
+        setFreellmCredits(data.freellm_credits);
+      }
       if (data.configured) {
         setConfigured(true);
         setProvider(data.provider);
-        setModel(data.model);
-        setBaseUrl(data.base_url ?? '');
+        setModel(data.model || (data.provider === 'freellm' ? 'auto' : ''));
+        setBaseUrl(data.base_url ?? (data.provider === 'freellm' ? 'https://free.wootech.com.br/v1' : ''));
+        setFreellmEndpointType(data.freellm_endpoint_type || 'chat_completions');
+        setUsePlatformCredits(Boolean(data.use_platform_credits));
         setSystemPrompt(data.system_prompt ?? '');
         setIsActive(data.is_active);
         setAutoReplyEnabled(data.auto_reply_enabled);
@@ -131,10 +149,16 @@ export function AiConfig() {
   // typed a custom model.
   const handleProviderChange = (next: AiProvider) => {
     setProvider(next);
+    if (next === 'freellm') {
+      setModel('auto');
+      if (!baseUrl) setBaseUrl('https://free.wootech.com.br/v1');
+      return;
+    }
     const isDefaultModel =
       model === AI_PROVIDER_DEFAULT_MODEL.openai ||
       model === AI_PROVIDER_DEFAULT_MODEL.anthropic ||
       model === AI_PROVIDER_DEFAULT_MODEL.openai_compatible ||
+      model === AI_PROVIDER_DEFAULT_MODEL.freellm ||
       model.trim() === '';
     if (isDefaultModel) setModel(next === 'openai_compatible' ? '' : AI_PROVIDER_DEFAULT_MODEL[next]);
   };
@@ -147,8 +171,15 @@ export function AiConfig() {
 
   const buildBody = () => ({
     provider,
-    model: model.trim(),
-    base_url: provider === 'openai_compatible' ? baseUrl.trim() : null,
+    model: model.trim() || (provider === 'freellm' ? 'auto' : ''),
+    base_url:
+      provider === 'freellm'
+        ? baseUrl.trim() || 'https://free.wootech.com.br/v1'
+        : provider === 'openai_compatible'
+          ? baseUrl.trim()
+          : null,
+    use_platform_credits: provider === 'freellm' ? usePlatformCredits : false,
+    freellm_endpoint_type: provider === 'freellm' ? freellmEndpointType : undefined,
     api_key: keyPayload(),
     embeddings_api_key: embeddingsKeyPayload(),
     system_prompt: systemPrompt.trim() || null,
@@ -166,8 +197,13 @@ export function AiConfig() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           provider,
-          model: model.trim(),
-          base_url: provider === 'openai_compatible' ? baseUrl.trim() : null,
+          model: model.trim() || (provider === 'freellm' ? 'auto' : ''),
+          base_url:
+            provider === 'freellm'
+              ? baseUrl.trim() || 'https://free.wootech.com.br/v1'
+              : provider === 'openai_compatible'
+                ? baseUrl.trim()
+                : null,
           api_key: keyPayload(),
         }),
       });
@@ -182,7 +218,7 @@ export function AiConfig() {
   };
 
   const handleSave = async () => {
-    if (!model.trim()) {
+    if (!model.trim() && provider !== 'freellm') {
       toast.error(t('missingModel'));
       return;
     }
@@ -190,8 +226,12 @@ export function AiConfig() {
       toast.error(t('missingBaseUrl'));
       return;
     }
-    if (!configured && !keyEdited) {
+    if (provider !== 'freellm' && !configured && !keyEdited) {
       toast.error(t('missingApiKey'));
+      return;
+    }
+    if (provider === 'freellm' && !usePlatformCredits && !configured && !keyEdited && !hasStoredKey) {
+      toast.error('Informe sua chave de API FreeLLM ou use os créditos liberados pelo Mega Admin.');
       return;
     }
     setSaving(true);
@@ -288,6 +328,7 @@ export function AiConfig() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="freellm">{PROVIDER_LABEL.freellm}</SelectItem>
                     <SelectItem value="openai">{PROVIDER_LABEL.openai}</SelectItem>
                     <SelectItem value="anthropic">
                       {PROVIDER_LABEL.anthropic}
@@ -310,6 +351,52 @@ export function AiConfig() {
                 />
               </div>
 
+              {provider === 'freellm' && (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="freellm-base-url">Base de URL (FreeLLM)</Label>
+                    <Input
+                      id="freellm-base-url"
+                      value={baseUrl}
+                      onChange={(e) => setBaseUrl(e.target.value)}
+                      placeholder="https://free.wootech.com.br/v1"
+                      disabled={disabled}
+                      autoComplete="off"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Padrão de produção: <code>https://free.wootech.com.br/v1</code>
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label>Protocolo / Endpoint FreeLLM</Label>
+                    <Select
+                      value={freellmEndpointType}
+                      onValueChange={(v) => setFreellmEndpointType(v as FreeLlmEndpointType)}
+                      disabled={disabled}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="chat_completions">
+                          Chat (/v1/chat/completions) — Padrão
+                        </SelectItem>
+                        <SelectItem value="responses">
+                          Respostas (/v1/responses)
+                        </SelectItem>
+                        <SelectItem value="messages">
+                          Mensagens (/v1/messages — Compatível com Claude)
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      Incorporações mapeadas automaticamente em <code>/v1/embeddings</code> (model: &quot;auto&quot;).
+                    </p>
+                  </div>
+                </>
+              )}
+
               {provider === 'openai_compatible' && (
                 <div className="space-y-2">
                   <Label htmlFor="ai-base-url">{t('baseUrl')}</Label>
@@ -326,6 +413,51 @@ export function AiConfig() {
               )}
             </div>
 
+            {/* Banner: Mega Admin Released Credits */}
+            {freellmCredits && freellmCredits.is_enabled && (
+              <div className="rounded-xl border border-primary/30 bg-gradient-to-r from-primary/10 via-amber-500/5 to-transparent p-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <Zap className="h-4 w-4 text-primary" />
+                      <span className="text-xs font-bold uppercase tracking-wider text-primary">
+                        Créditos FreeLLM Liberados pelo Mega Admin
+                      </span>
+                    </div>
+                    <p className="text-sm font-semibold text-foreground">
+                      {freellmCredits.remaining_tokens.toLocaleString('pt-BR')} tokens disponíveis{' '}
+                      <span className="text-xs font-normal text-muted-foreground">
+                        ({freellmCredits.used_tokens.toLocaleString('pt-BR')} consumidos de{' '}
+                        {freellmCredits.allocated_tokens.toLocaleString('pt-BR')})
+                      </span>
+                    </p>
+                    {freellmCredits.notes && (
+                      <p className="text-xs text-muted-foreground italic">
+                        Nota do Mega Admin: &quot;{freellmCredits.notes}&quot;
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Label htmlFor="toggle-platform-credits" className="text-xs font-medium cursor-pointer">
+                      Usar créditos da plataforma
+                    </Label>
+                    <Switch
+                      id="toggle-platform-credits"
+                      checked={usePlatformCredits}
+                      onCheckedChange={(checked) => {
+                        setUsePlatformCredits(checked);
+                        if (checked && provider !== 'freellm') {
+                          handleProviderChange('freellm');
+                        }
+                      }}
+                      disabled={disabled}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="space-y-2">
               <Label htmlFor="ai-key">{t('apiKey')}</Label>
               <div className="flex gap-2">
@@ -333,19 +465,19 @@ export function AiConfig() {
                   <Input
                     id="ai-key"
                     type={showKey ? 'text' : 'password'}
-                    value={apiKey}
+                    value={usePlatformCredits ? 'Usando créditos compartilhados do Mega Admin' : apiKey}
                     onChange={(e) => {
                       setApiKey(e.target.value);
                       setKeyEdited(true);
                     }}
                     onFocus={() => {
-                      if (!keyEdited && hasStoredKey) {
+                      if (!keyEdited && hasStoredKey && !usePlatformCredits) {
                         setApiKey('');
                         setKeyEdited(true);
                       }
                     }}
                     placeholder={KEY_PLACEHOLDER[provider]}
-                    disabled={disabled}
+                    disabled={disabled || usePlatformCredits}
                     autoComplete="off"
                   />
                   <button

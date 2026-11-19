@@ -199,6 +199,13 @@ export default function PlatformAdminPage() {
           <span>Auditoria</span>
         </Link>
         <Link
+          href="/platform/freellm"
+          className="bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all"
+        >
+          <Radio className="h-3.5 w-3.5 text-amber-500" />
+          <span>FreeLLM & Créditos IA</span>
+        </Link>
+        <Link
           href="/platform/emails"
           className="bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all"
         >
