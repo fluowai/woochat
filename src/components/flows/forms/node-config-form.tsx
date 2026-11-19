@@ -29,6 +29,7 @@ import {
   Loader2,
   Paperclip,
   Plus,
+  Sparkles,
   Trash2,
   Upload,
   X,
@@ -1693,18 +1694,66 @@ function AiChatForm({
   onUpdateConfig: (patch: Record<string, unknown>) => void;
   t: ReturnType<typeof useTranslations>;
 }) {
+  const [creditInfo, setCreditInfo] = useState<{
+    usePlatformCredits: boolean;
+    remainingTokens?: number;
+    allocatedTokens?: number;
+    provider?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/ai/config')
+      .then((res) => res.json())
+      .then((data) => {
+        if (!active || !data) return;
+        const usePlatform = !!data.use_platform_credits;
+        const remaining = data.freellm_credits?.remainingTokens;
+        setCreditInfo({
+          usePlatformCredits: usePlatform,
+          remainingTokens: remaining,
+          allocatedTokens: data.freellm_credits?.allocatedTokens,
+          provider: data.provider,
+        });
+        if (!cfg.model || cfg.model === 'gpt-4o') {
+          if (usePlatform || data.provider === 'freellm') {
+            onUpdateConfig({ model: 'freellm' });
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <>
+      {creditInfo?.usePlatformCredits && (
+        <div className="flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-xs text-primary">
+          <Sparkles className="size-3.5 shrink-0" />
+          <span>
+            <strong>Créditos Mega Admin Ativos:</strong>{' '}
+            {creditInfo.remainingTokens != null
+              ? `${creditInfo.remainingTokens.toLocaleString('pt-BR')} tokens disponíveis`
+              : 'Pool da Plataforma Liberado'}
+          </span>
+        </div>
+      )}
       <div>
         <label className="mb-1 block text-xs text-muted-foreground">Modelo de IA</label>
         <Select
-          value={cfg.model || "gpt-4o"}
+          value={cfg.model || "freellm"}
           onValueChange={(v) => onUpdateConfig({ model: v })}
         >
           <SelectTrigger className="bg-muted text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
+            <SelectItem value="freellm">⭐ WooTech FreeLLM (Créditos da Plataforma / auto)</SelectItem>
+            <SelectItem value="freellm:chat">WooTech FreeLLM — Chat (/v1/chat/completions)</SelectItem>
+            <SelectItem value="freellm:responses">WooTech FreeLLM — Respostas (/v1/responses)</SelectItem>
+            <SelectItem value="freellm:messages">WooTech FreeLLM — Mensagens Claude (/v1/messages)</SelectItem>
             <SelectItem value="gpt-4o">OpenAI GPT-4o (Mais Preciso)</SelectItem>
             <SelectItem value="gpt-4o-mini">OpenAI GPT-4o Mini (Rápido)</SelectItem>
             <SelectItem value="gemini-1.5-flash">Google Gemini 1.5 Flash</SelectItem>

@@ -227,7 +227,7 @@ export function defaultConfigFor(type: NodeType): Record<string, unknown> {
       return {
         system_prompt: "Você é um assistente comercial consultivo e atencioso.",
         user_prompt: "{{last_user_message}}",
-        model: "gpt-4o",
+        model: "freellm",
         temperature: 0.7,
         save_to_var: "resposta_ia",
         next_node_key: "",

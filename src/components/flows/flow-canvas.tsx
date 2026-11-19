@@ -275,7 +275,13 @@ function FlowNodeCard({ data, selected }: NodeProps) {
           <div className="p-2.5 rounded-xl bg-primary/10 border border-primary/25 space-y-1">
             <div className="flex items-center gap-1.5 text-primary text-[11px] font-semibold">
               <Sparkles className="size-3" />
-              <span>{cfg.model || 'GPT-4o / Gemini'}</span>
+              <span>
+                {cfg.model === 'freellm' || !cfg.model
+                  ? 'WooTech FreeLLM'
+                  : cfg.model.startsWith('freellm:')
+                  ? `FreeLLM (${cfg.model.split(':')[1]})`
+                  : (cfg.model || 'WooTech FreeLLM')}
+              </span>
             </div>
             <p className="text-[11px] text-foreground/90 line-clamp-2 italic">
               &quot;{cfg.system_prompt || 'Assistente com inteligência artificial'}&quot;

@@ -42,7 +42,11 @@ import {
 import { decideFallback, resolveFallbackPolicy } from "./fallback";
 import { addContactTagAndDispatch } from "@/lib/contacts/tag-events";
 import { removeContactTag } from "@/lib/contacts/tag-write";
+import { loadAiConfig } from "@/lib/ai/config";
+import { generateReply } from "@/lib/ai/generate";
+import { logAiUsage } from "@/lib/ai/usage";
 import {
+  type AiChatNodeConfig,
   type CollectInputNodeConfig,
   type ConditionNodeConfig,
   type DispatchInboundInput,
@@ -832,6 +836,96 @@ async function advanceFromNodeKey(
       }
       return { outcome: "advanced" };
     }
+    if (node.node_type === "ai_chat") {
+      const cfg = node.config as unknown as AiChatNodeConfig;
+      const saveVar = cfg.save_to_var || "resposta_ia";
+      const systemPrompt = interpolateVars(
+        cfg.system_prompt || "Você é um assistente comercial atencioso e consultivo.",
+        run.vars,
+      );
+      const rawUserPrompt = cfg.user_prompt || "{{last_user_message}}";
+      const userPrompt = interpolateVars(rawUserPrompt, {
+        ...run.vars,
+        last_user_message: run.vars.last_user_message || (run.vars.text ?? ""),
+      });
+
+      try {
+        const aiConfig = await loadAiConfig(db as any, run.account_id);
+        if (aiConfig) {
+          const requestedModel = cfg.model || "freellm";
+          const isFreeLlm =
+            requestedModel.startsWith("freellm") ||
+            aiConfig.usePlatformCredits ||
+            aiConfig.provider === "freellm";
+
+          const provider = isFreeLlm ? "freellm" : aiConfig.provider;
+          const endpointType = requestedModel === "freellm:responses"
+            ? "responses"
+            : requestedModel === "freellm:messages"
+            ? "messages"
+            : (aiConfig.freellmEndpointType || "chat_completions");
+
+          const effectiveModel = isFreeLlm ? "auto" : (cfg.model || aiConfig.model || "gpt-4o");
+
+          const activeConfig = {
+            ...aiConfig,
+            provider,
+            model: effectiveModel,
+            freellmEndpointType: endpointType,
+          };
+
+          const reply = await generateReply({
+            config: activeConfig,
+            systemPrompt,
+            messages: [{ role: "user", content: userPrompt }],
+            toolContext: {
+              accountId: run.account_id,
+              conversationId: run.conversation_id ?? undefined,
+              contactId: run.contact_id ?? undefined,
+              userId: run.user_id ?? undefined,
+            },
+          });
+
+          if (reply?.text) {
+            run.vars = {
+              ...run.vars,
+              [saveVar]: reply.text,
+            };
+            await db
+              .from("flow_runs")
+              .update({ vars: run.vars })
+              .eq("id", run.id);
+
+            await logEvent(db, run.id, "node_entered", node.node_key, {
+              node_type: "ai_chat",
+              model: requestedModel,
+              provider,
+              save_to_var: saveVar,
+            });
+
+            if (reply.usage) {
+              await logAiUsage(db as any, {
+                accountId: run.account_id,
+                conversationId: run.conversation_id,
+                mode: "auto_reply",
+                provider,
+                model: effectiveModel,
+                usage: reply.usage,
+              });
+            }
+          }
+        }
+      } catch (err) {
+        console.error("[flow_ai_chat] execution failed:", err);
+        await logEvent(db, run.id, "error", node.node_key, {
+          reason: "ai_chat_execution_failed",
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+
+      currentKey = cfg.next_node_key || "";
+      continue;
+    }
     if (
       node.node_type === "set_variable" ||
       node.node_type === "wait_delay" ||
@@ -839,7 +933,6 @@ async function advanceFromNodeKey(
       node.node_type === "code_script" ||
       node.node_type === "webhook" ||
       node.node_type === "http_fetch" ||
-      node.node_type === "ai_chat" ||
       node.node_type === "crm_lead" ||
       node.node_type === "send_email" ||
       node.node_type === "google_sheets"

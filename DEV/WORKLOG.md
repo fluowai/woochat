@@ -2,6 +2,30 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-19 — Integração do WooTech FreeLLM aos Funis de Atendimento e Execução Nativa do Bloco de IA
+
+- **Diagnóstico**:
+  - No editor de funis (`/flows/[id]`), o bloco de "Inteligência Artificial" (`ai_chat` / `#ai_response`) listava apenas provedores proprietários (OpenAI, Gemini, Anthropic) no seletor de "Modelo de IA", omitindo o WooTech FreeLLM mesmo quando a conta possuía créditos liberados pelo Mega Admin.
+  - Além disso, o motor de execução de funis (`src/lib/flows/engine.ts`) tratava o nó `ai_chat` como um no-op simples, sem invocar a geração real de IA nem persistir a resposta em `run.vars[save_to_var]`.
+- **Implementações**:
+  - `src/components/flows/forms/node-config-form.tsx`:
+    - Adicionado hook que carrega `/api/ai/config` para verificar se a conta tem créditos do Mega Admin ativos e exibir banner visual com a quantidade de tokens disponíveis.
+    - Incluídas as opções do WooTech FreeLLM no `Select`:
+      - `⭐ WooTech FreeLLM (Créditos da Plataforma / auto)`
+      - `WooTech FreeLLM — Chat (/v1/chat/completions)`
+      - `WooTech FreeLLM — Respostas (/v1/responses)`
+      - `WooTech FreeLLM — Mensagens Claude (/v1/messages)`
+    - O modelo padrão ao criar novos nós de IA passa a ser `freellm` (com auto-seleção quando créditos de plataforma estão ativos).
+  - `src/components/flows/flow-editor-state.tsx`: Nó `ai_chat` agora inicializa com `model: "freellm"`.
+  - `src/components/flows/flow-canvas.tsx`: Renderização do card no canvas com badge do WooTech FreeLLM.
+  - `src/lib/flows/engine.ts`:
+    - Implementada a execução real do nó `ai_chat` no WhatsApp: interpola variáveis no prompt do sistema e na mensagem de entrada (incluindo `last_user_message`), despacha para `generateReply()` com FreeLLM/créditos de plataforma, salva o texto gerado em `run.vars[save_to_var]` (permitindo que nós subsequentes enviem a resposta via `{{resposta_ia}}`) e registra o consumo de tokens em `logAiUsage` com dedução atômica no pool de créditos do Mega Admin.
+- **Validação**:
+  - `npm run typecheck`: 0 erros.
+  - `npx vitest run src/lib/flows`: 7 arquivos / 120 testes aprovados (100% verde).
+  - `npx vitest run src/lib/ai`: 15 arquivos / 106 testes aprovados (100% verde).
+- **Arquivos**: `src/components/flows/forms/node-config-form.tsx`, `src/components/flows/flow-editor-state.tsx`, `src/components/flows/flow-canvas.tsx`, `src/lib/flows/engine.ts`, `DEV/WORKLOG.md`.
+
 ## 2026-11-19 — Correção de CORS no Teste do FreeLLM & Adição do Link no Menu Mega Admin
 
 - **Diagnóstico**:
