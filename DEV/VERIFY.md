@@ -16,6 +16,7 @@
 
 | Gate | Comando | Resultado |
 |---|---|---|
+| ESLint (CI Gate) | `npm run lint` | ✅ 0 erros, 286 warnings (exit code 0) |
 | Typecheck do Projeto | `npx tsc --noEmit` | ✅ 0 erros (exit code 0) |
 | Testes Unitários de IA & Tools | `npx vitest run src/lib/ai` | ✅ 14 arquivos / 92 testes aprovados (100% verde) |
 | Testes de Webhooks & WhatsApp | `npx vitest run src/app/api/whatsapp src/lib/whatsapp` | ✅ 36 arquivos / 464 testes aprovados (100% verde) |

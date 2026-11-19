@@ -278,7 +278,7 @@ function FlowNodeCard({ data, selected }: NodeProps) {
               <span>{cfg.model || 'GPT-4o / Gemini'}</span>
             </div>
             <p className="text-[11px] text-foreground/90 line-clamp-2 italic">
-              "{cfg.system_prompt || 'Assistente com inteligência artificial'}"
+              &quot;{cfg.system_prompt || 'Assistente com inteligência artificial'}&quot;
             </p>
             <div className="text-[9.5px] text-muted-foreground font-mono">
               → vars.{cfg.save_to_var || 'resposta_ia'}
@@ -341,7 +341,7 @@ function FlowNodeCard({ data, selected }: NodeProps) {
         {/* set_variable */}
         {node.node_type === 'set_variable' && (
           <div className="p-2 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-xs font-mono text-indigo-400 truncate">
-            vars.{cfg.var_key || 'var'} = "{cfg.value || ''}"
+            vars.{cfg.var_key || 'var'} = &quot;{cfg.value || ''}&quot;
           </div>
         )}
 

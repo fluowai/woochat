@@ -1512,7 +1512,7 @@ function WaitDelayForm({
           className="rounded border-border accent-primary"
         />
         <label htmlFor="show_typing" className="text-xs text-foreground cursor-pointer">
-          Simular status "digitando..." durante a pausa
+          Simular status &quot;digitando...&quot; durante a pausa
         </label>
       </div>
       <NextNodeRow
