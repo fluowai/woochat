@@ -1,5 +1,5 @@
 import type { AiProvider } from './types'
-import { formatToolsDescription } from './tools'
+import { formatToolsDescription } from './tool-definitions'
 
 // ============================================================
 // Tunables + prompt scaffold for the AI reply assistant.

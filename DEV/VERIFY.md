@@ -12,6 +12,15 @@
 | Resolução de Rotas e Grafos | `npx vitest run src/lib/flows/edges.test.ts src/lib/flows/validate.test.ts` | ✅ 60 testes aprovados (`ab_split`, `meta_flow`, reachability) |
 
 
+## Resolução de Compilação de Produção & Isolamento Client/Server (2026-11-19)
+
+| Gate | Comando | Resultado |
+|---|---|---|
+| Next.js Production Build | `npm run build:webpack` | ✅ Compilado com sucesso (134/134 rotas estáticas e dinâmicas geradas) |
+| Suíte de Testes Vitest | `npm test` | ✅ 164 arquivos / 1648 testes aprovados (100% verde) |
+| Typecheck do Projeto | `npm run typecheck` | ✅ 0 erros (exit code 0) |
+| Linter ESLint (CI Gate) | `npm run lint` | ✅ 0 erros (exit code 0) |
+
 ## Resolução de Paridade i18n & Gates de CI (2026-11-19)
 
 | Gate | Comando | Resultado |

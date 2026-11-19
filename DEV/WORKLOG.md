@@ -2,6 +2,21 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-19 — Isolamento de Escopo Client/Server dos Agentes de IA & Build de Produção Aprovado (134/134 rotas)
+
+- **Contexto**:
+  - Na execução de CI #64, o passo de testes passou 100% (1648/1648 testes), porém a etapa `Build` (`npm run build`) falhou no bundling do Next.js.
+  - Causa raiz: `defaults.ts` importava `formatToolsDescription` de `tools.ts`. Como `defaults.ts` é consumido por `ai-config.tsx` (componente cliente `'use client'` em `/agents`), o Webpack tentava empacotar `tools.ts` e suas dependências de servidor (`admin-client.ts`, `node:async_hooks`, `node:crypto`) no bundle do navegador, disparando erro de esquemas `node:*` no client.
+- **O que mudou**:
+  - `src/lib/ai/tool-definitions.ts`: Criado módulo 100% puro e agnóstico de ambiente com os esquemas JSON de ferramentas (`AGENT_TOOLS`, `AgentToolDefinition`) e o formatador de texto `formatToolsDescription`.
+  - `src/lib/ai/tools.ts`: Re-exporta as definições de `tool-definitions.ts` e preserva com exclusividade as lógicas de execução e banco de dados de servidor (`executeAgentTool`).
+  - `src/lib/ai/defaults.ts`: Atualizado para importar `formatToolsDescription` de `tool-definitions.ts`.
+- **Validação**:
+  - `npm run build:webpack`: Compilação de produção concluída com êxito em todas as 134 rotas estáticas e dinâmicas da aplicação.
+  - `npm run typecheck`: 0 erros.
+  - `npm test`: 1648/1648 testes aprovados.
+  - `npm run lint`: 0 erros.
+
 ## 2026-11-19 — Paridade de Catálogos i18n & Aprovação Completa do CI (1648/1648 testes)
 
 - **Contexto**:
