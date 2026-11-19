@@ -51,7 +51,11 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        if (data.code === 'ai_not_configured') {
+        if (res.status === 504) {
+          toast.error(
+            'O servidor de IA demorou para responder (Timeout 504). O sistema tentou fallback automático; tente reenviar sua mensagem ou selecione outro modelo em Configurações.',
+          );
+        } else if (data.code === 'ai_not_configured') {
           toast.error(t('notConfigured'));
         } else {
           toast.error(data.error ?? t('noReply'));
@@ -192,6 +196,29 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
             <Loader2 className="h-4 w-4 animate-spin" /> {t('thinking')}
           </div>
         )}
+      </div>
+
+      {/* Quick Prompts */}
+      <div className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 border-t border-border/40 bg-muted/20">
+        <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+          <Zap className="h-3 w-3 text-primary" /> Testar:
+        </span>
+        {[
+          'Boa Tarde',
+          'Quais são os serviços e valores?',
+          'Gostaria de agendar um horário para amanhã',
+          'Vocês aceitam parcelamento?',
+        ].map((sample, i) => (
+          <button
+            key={i}
+            type="button"
+            disabled={sending}
+            onClick={() => setInput(sample)}
+            className="rounded-full bg-muted/80 hover:bg-primary/10 hover:text-primary px-2.5 py-0.5 text-[10px] text-muted-foreground transition-colors disabled:opacity-50"
+          >
+            {sample}
+          </button>
+        ))}
       </div>
 
       {/* Composer */}

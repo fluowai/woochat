@@ -349,6 +349,31 @@ export function AiConfig() {
                   placeholder={AI_PROVIDER_DEFAULT_MODEL[provider]}
                   disabled={disabled}
                 />
+                {provider === 'freellm' && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="text-[11px] text-muted-foreground">Modelos recomendados:</span>
+                    {[
+                      { id: 'auto', label: 'Auto (Inteligente)' },
+                      { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite (1.4s)' },
+                      { id: 'gpt-oss20b', label: 'GPT-OSS 20B (1.7s)' },
+                      { id: 'glm-5.3', label: 'GLM 5.3' },
+                    ].map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setModel(m.id)}
+                        disabled={disabled}
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                          model === m.id
+                            ? 'bg-primary text-primary-foreground'
+                            : 'bg-muted text-muted-foreground hover:bg-primary/10 hover:text-primary'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {provider === 'freellm' && (

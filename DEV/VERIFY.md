@@ -1,5 +1,17 @@
 # DEV/VERIFY.md — verificação
 
+## Resolução do Timeout 504 no FreeLLM, Biblioteca de 24 Modelos & Gerador de Agentes com IA (2026-11-19)
+
+| Gate | Comando | Resultado |
+|---|---|---|
+| Typecheck do Projeto | `npm run typecheck` (`tsc --noEmit`) | ✅ 0 erros (exit code 0) |
+| Testes Unitários de IA (FreeLLM Failover Engine) | `npx vitest run src/lib/ai/providers/freellm.test.ts` | ✅ 12/12 testes aprovados (fallback automático em erro 503/timeout, responses, messages, tools, auth) |
+| Biblioteca de Modelos & Templates de Nicho | `npx vitest run src/lib/ai/agent-templates.test.ts` | ✅ 5/5 testes aprovados (12 negócios locais + 12 infoprodutos validados) |
+| Presets & Aplicação de Agentes em 1 Clique | `npx vitest run src/app/api/ai/presets/presets.test.ts` | ✅ 2/2 testes aprovados (GET presets, POST apply atualizando ai_configs e sdr_configurations) |
+| Suíte Completa de IA | `npx vitest run src/lib/ai` | ✅ 15 arquivos / 107 testes aprovados (100% verde) |
+| Suíte Global do Projeto | `npm test` (`vitest run`) | ✅ 167 arquivos / 1.670 testes aprovados (100% verde) |
+| Migração e Integridade do Banco | `node scripts/migrate.mjs` | ✅ Migração `084_agent_presets.sql` aplicada com 100% de sucesso e schema validado |
+
 ## Integração Completa do FreeLLM e Gestão de Créditos de Plataforma (2026-11-19)
 
 | Gate | Comando | Resultado |

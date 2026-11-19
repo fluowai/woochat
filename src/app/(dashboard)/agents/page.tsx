@@ -7,11 +7,12 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { AiPlayground } from '@/components/agents/ai-playground';
 import { AiUsageCard } from '@/components/agents/ai-usage';
 import { SdrConfigTab } from '@/components/agents/sdr-config-tab';
+import { AgentTemplatesTab } from '@/components/agents/agent-templates-tab';
 import { AiConfig } from '@/components/settings/ai-config';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
 
-type Tab = 'playground' | 'sdr' | 'setup' | 'usage';
+type Tab = 'playground' | 'templates' | 'sdr' | 'setup' | 'usage';
 
 export default function AgentsPage() {
   const t = useTranslations('Agents');
@@ -112,6 +113,9 @@ export default function AgentsPage() {
             <TabsTrigger value="playground">
               <Sparkles className="mr-1.5 h-4 w-4" /> {t('tabPlayground')}
             </TabsTrigger>
+            <TabsTrigger value="templates">
+              <Bot className="mr-1.5 h-4 w-4 text-primary" /> Modelos & Nichos (24+)
+            </TabsTrigger>
             <TabsTrigger value="sdr">
               <ShieldCheck className="mr-1.5 h-4 w-4" /> Agente SDR & Agenda
             </TabsTrigger>
@@ -127,6 +131,15 @@ export default function AgentsPage() {
 
           <TabsContent value="playground" className="mt-4">
             <AiPlayground onGoToSetup={() => setTab('setup')} />
+          </TabsContent>
+
+          <TabsContent value="templates" className="mt-4">
+            <AgentTemplatesTab
+              onActivateSuccess={() => {
+                setTab('playground');
+              }}
+              onGoToPlayground={() => setTab('playground')}
+            />
           </TabsContent>
 
           <TabsContent value="sdr" className="mt-4">

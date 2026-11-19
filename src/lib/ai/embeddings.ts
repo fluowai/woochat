@@ -39,6 +39,7 @@ export function toVectorLiteral(embedding: number[]): string {
 export interface EmbedTextsOptions {
   baseUrl?: string | null
   model?: string | null
+  timeoutMs?: number
 }
 
 /**
@@ -55,7 +56,9 @@ export async function embedTexts(
   opts: EmbedTextsOptions = {},
 ): Promise<number[][]> {
   if (inputs.length === 0) return []
-  const timeoutMs = aiRequestTimeoutMs()
+  const timeoutMs = typeof opts.timeoutMs === 'number' && opts.timeoutMs > 0
+    ? opts.timeoutMs
+    : aiRequestTimeoutMs()
   const out: number[][] = []
 
   const baseUrl = (opts.baseUrl || '').trim().replace(/\/+$/, '')

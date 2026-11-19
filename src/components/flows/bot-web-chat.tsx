@@ -154,11 +154,22 @@ export function BotWebChat({
   const syncLeadToCrm = useCallback(
     async (currentVars: Record<string, string>) => {
       if (!flowId) return;
+      const hasLeadInfo = !!(
+        currentVars.name ||
+        currentVars.nome ||
+        currentVars.email ||
+        currentVars['e-mail'] ||
+        currentVars.phone ||
+        currentVars.telefone
+      );
+      if (!hasLeadInfo) return;
+
       try {
         await fetch(`/api/bot/${flowId}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            action: 'lead',
             name: currentVars.name || currentVars.nome || undefined,
             email: currentVars.email || currentVars['e-mail'] || undefined,
             company: currentVars.company || currentVars.empresa || undefined,
@@ -845,10 +856,12 @@ export function BotWebChat({
           { role: 'user', content: userText },
         ];
 
-        const res = await fetch('/api/ai/playground', {
+        const targetEndpoint = flowId ? `/api/bot/${flowId}` : '/api/ai/playground';
+        const res = await fetch(targetEndpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            action: 'ai_chat',
             messages: conversationHistory,
             system_prompt: currentNode.config?.system_prompt,
             model: currentNode.config?.model,

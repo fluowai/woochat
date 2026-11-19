@@ -146,16 +146,21 @@ export async function generateFreeLlm(args: FreeLlmArgs): Promise<ProviderResult
 
   const enableTools = Boolean(toolContext && toolContext.accountId)
 
-  const makeRequest = async (currentMessages: unknown[]): Promise<OpenAiStyleResponse> => {
+  const makeRequest = async (
+    currentMessages: unknown[],
+    attemptModel: string = model || 'auto',
+    includeTools: boolean = enableTools,
+  ): Promise<OpenAiStyleResponse> => {
     let res: Response
+    const perAttemptTimeout = Math.min(timeoutMs, 12000)
     try {
       const body: Record<string, unknown> = {
-        model: model || 'auto',
+        model: attemptModel || 'auto',
         messages: currentMessages,
         max_tokens: MAX_OUTPUT_TOKENS,
       }
 
-      if (endpointType === 'chat_completions' && enableTools) {
+      if (endpointType === 'chat_completions' && includeTools) {
         body.tools = AGENT_TOOLS
         body.tool_choice = 'auto'
       }
@@ -171,7 +176,7 @@ export async function generateFreeLlm(args: FreeLlmArgs): Promise<ProviderResult
         method: 'POST',
         headers,
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(perAttemptTimeout),
       })
     } catch (err) {
       throw toNetworkError(err)
@@ -184,7 +189,60 @@ export async function generateFreeLlm(args: FreeLlmArgs): Promise<ProviderResult
     return (await res.json().catch(() => null)) as OpenAiStyleResponse
   }
 
-  let data = await makeRequest(formattedMessages)
+  // Candidate models for automatic failover
+  const candidateModels = Array.from(
+    new Set([
+      model || 'auto',
+      'gemini-3.1-flash-lite',
+      'gpt-oss20b',
+      'auto',
+    ].filter(Boolean)),
+  )
+
+  let data: OpenAiStyleResponse | null = null
+  let lastError: unknown = null
+
+  for (let i = 0; i < candidateModels.length; i++) {
+    const curModel = candidateModels[i]
+    const tryWithTools = i === 0 ? enableTools : false
+
+    try {
+      data = await makeRequest(formattedMessages, curModel, tryWithTools)
+      if (
+        data?.choices?.[0]?.message?.content ||
+        data?.choices?.[0]?.text ||
+        data?.response ||
+        data?.choices?.[0]?.message?.tool_calls
+      ) {
+        break
+      }
+    } catch (err) {
+      lastError = err
+      if (err instanceof AiError && err.code === 'invalid_key') {
+        throw err
+      }
+      // If tools caused routing_exhausted/upstream error, retry immediately without tools
+      if (i === 0 && tryWithTools) {
+        try {
+          data = await makeRequest(formattedMessages, curModel, false)
+          if (
+            data?.choices?.[0]?.message?.content ||
+            data?.choices?.[0]?.text ||
+            data?.response
+          ) {
+            break
+          }
+        } catch (retryErr) {
+          lastError = retryErr
+        }
+      }
+      console.warn(`[FreeLLM] Attempt with model '${curModel}' failed, trying fallback...`, err)
+    }
+  }
+
+  if (!data && lastError) {
+    throw lastError
+  }
   let choice = data?.choices?.[0]?.message
   let text = choice?.content || data?.choices?.[0]?.text || data?.response || data?.text || ''
 
@@ -227,7 +285,7 @@ export async function generateFreeLlm(args: FreeLlmArgs): Promise<ProviderResult
     const followUpData = await makeRequest(followUpMessages).catch(() => null)
     if (followUpData?.choices?.[0]?.message?.content) {
       text = followUpData.choices[0].message.content
-      if (followUpData.usage) {
+      if (followUpData.usage && data) {
         data.usage = followUpData.usage
       }
     }

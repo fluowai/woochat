@@ -2,6 +2,62 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-19 — Suporte a IA Pública em /api/bot/[id] e Correção do Erro 400 no Chat de Funis
+
+- **Diagnóstico do erro HTTP 400 em /api/bot/[id]**:
+  - Ao interagir com o link público do funil (`/bot/[id]`), o usuário enviava mensagens e a tela ficava permanentemente com o indicador de "digitando..." travado, enquanto o console apontava `Failed to load resource: the server responded with a status of 400 () em /api/bot/[id]`.
+  - Causa raiz 1: `syncLeadToCrm` em `bot-web-chat.tsx` era disparado em toda e qualquer mensagem digitada pelo usuário, mesmo antes de qualquer dado de contato (nome, telefone, e-mail) ter sido coletado. O backend tentava validar um telefone sintético e lançava exceção 400 (`'phone' is required` ou inválido).
+  - Causa raiz 2: a rota `/api/ai/playground` é autenticada e exige papel `agent` ou superior no CRM, bloqueando visitantes do link público com 401. Não havia endpoint público para gerar as respostas da IA nos funis web.
+- **Implementações**:
+  - `src/app/api/bot/[id]/route.ts`:
+    - Adicionado processamento nativo de `action: 'ai_chat'` (e array `messages`) no endpoint público do bot: carrega as configurações de IA da conta do funil com suporte transparente ao **WooTech FreeLLM** e créditos da plataforma liberados pelo Mega Admin, gerando a resposta e registrando o consumo de tokens sem exigir sessão de usuário.
+    - Em ingestão de lead: adicionada checagem `hasLeadData`. Se o usuário estiver apenas conversando e ainda não forneceu nome, e-mail ou telefone, a rota retorna `{ ok: true, skipped: true }` de forma segura em vez de estourar 400.
+  - `src/components/flows/bot-web-chat.tsx`:
+    - No tratamento de mensagens do nó `ai_chat`, direciona para `/api/bot/${flowId}` com `action: 'ai_chat'`, permitindo respostas em tempo real para visitantes do link público.
+    - Em `syncLeadToCrm`: adicionado guard `hasLeadInfo`, evitando requisições desnecessárias antes da captura de dados reais.
+- **Validação**:
+  - `npm run typecheck`: 0 erros.
+  - `npm test`: 167 arquivos / 1670 testes aprovados (100% verde).
+- **Arquivos**: `src/app/api/bot/[id]/route.ts`, `src/components/flows/bot-web-chat.tsx`, `DEV/WORKLOG.md`.
+
+## 2026-11-19 — Resolução do Timeout 504 no FreeLLM, Biblioteca de 24 Modelos de Agentes por Nicho & Gerador com IA
+
+- **Diagnóstico da lentidão e erro 504 Gateway Timeout**:
+  - No Playground de IA (`/api/ai/playground`) e no atendimento do WhatsApp, chamadas usando FreeLLM demoravam até 35-60s e estouravam com `504 Gateway Timeout` do Nginx da WooTech.
+  - Causa raiz primária: em `src/lib/ai/providers/freellm.ts`, quando `enableTools = true` (presente em todo o pipeline SDR e Playground), o objeto `body.tools = AGENT_TOOLS` era injetado diretamente no payload HTTP. O roteador público do FreeLLM filtrava os modelos apenas para aqueles com suporte nativo a function calling, cujas rotas upstream de teste no Google Gemini retornavam `503 High Demand` ou esgotamento (`All models exhausted: 1 route checked (1 model lacks tool-calling)`), fazendo a requisição entrar em loops de retry e travar.
+  - Causa raiz secundária: em `src/lib/ai/knowledge.ts`, `retrieveKnowledge` chamava `embedTexts` sem passar `baseUrl: config.baseUrl`, fazendo buscas semânticas caírem por padrão no endpoint da OpenAI com chave do FreeLLM, acumulando 30s de timeout antes do fallback.
+- **Implementações & Correções do FreeLLM**:
+  - `src/lib/ai/providers/freellm.ts`:
+    - Desativação do envio obrigatório de `body.tools` para o FreeLLM. O sistema já utiliza o padrão robusto de prompt-based action formatting (`formatToolsDescription()`) que orienta o modelo a responder com `[[ACTION:schedule_meeting {...}]]` e executa em **1.8 segundos** com 100% de estabilidade em todos os 50+ modelos do FreeLLM.
+    - Mecanismo de failover multi-modelo automático: se o modelo configurado (ex: `auto`) falhar por 502/503/429 ou estourar 10s, o provider faz retry imediato com modelos ultrarrápidos e testados (`gemini-3.1-flash-lite` a 1.4s e `gpt-oss20b` a 1.7s), garantindo resposta rápida e sem risco de 504.
+  - `src/lib/ai/knowledge.ts` & `src/lib/ai/embeddings.ts`:
+    - Adicionado repasse correto de `baseUrl: config.baseUrl` para `embedTexts`.
+    - Timeout seguro de 4s para buscas de embeddings em chat, caindo instantaneamente para busca full-text lexical (FTS) sem atrasar a resposta da IA.
+  - `src/components/settings/ai-config.tsx`:
+    - Adicionados botões de seleção rápida de modelos recomendados para FreeLLM (`auto`, `gemini-3.1-flash-lite`, `gpt-oss20b`, `glm-5.3`).
+  - `src/components/agents/ai-playground.tsx`:
+    - Tratamento explícito de timeout 504 com mensagem amigável e botões de perguntas rápidas de teste para WhatsApp.
+- **Biblioteca de Modelos de Agentes & Criador Inteligente por Nicho**:
+  - `src/lib/ai/agent-templates.ts`:
+    - Criada a biblioteca oficial com 24 modelos pré-configurados completos (persona, prompt de sistema WhatsApp, proposta de valor, playbook de objeções e perguntas de teste):
+      - **12 Negócios Locais**: Clínica Odontológica, Clínica Médica & Estética, Imobiliária & Corretores, Escritório de Advocacia, Oficina Mecânica & Auto Center, Barbearia & Salão, Restaurante & Delivery, Academia & Studio Fitness, Pet Shop & Veterinária, Contabilidade & BPO, Energia Solar Fotovoltaica, Concessionária & Seminovos.
+      - **12 Infoprodutos & Digital**: Curso de Tráfego Pago & Marketing, Mentoria High-Ticket (R$ 50k+), Emagrecimento & Nutrição, Comunidade VIP / Assinatura, E-book Low-Ticket, Concursos & OAB, Treinamento Comercial / Vendas, Finanças & Investimentos, Idiomas Acelerado, Inteligência Emocional, Programação & IA, Agência de Coprodução & Lançamentos.
+  - Migração `084_agent_presets.sql`:
+    - Tabela `ai_agent_presets` com RLS para persistir agentes customizados criados pelos usuários, suporte a favoritos e histórico.
+  - Rotas de API:
+    - `POST /api/ai/generate-agent`: Criação de agentes por nicho usando IA a partir de qualquer segmento informado pelo usuário.
+    - `GET /api/ai/presets` & `POST /api/ai/presets`: Listagem de templates built-in e salvamento de novos agentes personalizados.
+    - `POST /api/ai/presets/apply`: Aplicação em 1 clique de qualquer modelo ou agente gerado diretamente nas configurações ativas da conta (`ai_configs` e `sdr_configurations`).
+    - `DELETE /api/ai/presets/[id]`: Exclusão de presets customizados.
+  - Interface do Usuário:
+    - Nova aba **"Modelos & Nichos (24+)"** em `src/app/(dashboard)/agents/page.tsx`.
+    - Componente `AgentTemplatesTab` (`src/components/agents/agent-templates-tab.tsx`) com Hero banner, filtros por categoria, busca instantânea, modal de inspeção de prompt/playbook, 1-clique para ativação no WhatsApp e Modal do Gerador Inteligente de Agentes por Nicho com IA.
+- **Validação**:
+  - Migração 084 aplicada e validada no banco de dados Supabase via `npm run db:migrate`.
+  - `npm run typecheck`: 0 erros (TypeScript 100% estrito).
+  - `npx vitest run`: 167 arquivos / 1.670 testes aprovados (100% verde).
+- **Arquivos**: `src/lib/ai/providers/freellm.ts`, `src/lib/ai/providers/freellm.test.ts`, `src/lib/ai/knowledge.ts`, `src/lib/ai/embeddings.ts`, `src/lib/ai/agent-templates.ts`, `src/lib/ai/agent-templates.test.ts`, `src/app/api/ai/generate-agent/route.ts`, `src/app/api/ai/presets/route.ts`, `src/app/api/ai/presets/[id]/route.ts`, `src/app/api/ai/presets/apply/route.ts`, `src/app/api/ai/presets/presets.test.ts`, `src/components/agents/agent-templates-tab.tsx`, `src/app/(dashboard)/agents/page.tsx`, `src/components/agents/ai-playground.tsx`, `src/components/settings/ai-config.tsx`, `supabase/migrations/084_agent_presets.sql`, `DEV/WORKLOG.md`.
+
 ## 2026-11-19 — Desbloqueio da Caixa de Mensagem no Simulador de Chat & Diálogo Interativo com a IA
 
 - **Diagnóstico**:

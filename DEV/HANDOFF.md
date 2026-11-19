@@ -2,6 +2,14 @@
 
 ## Estado atual
 
+- **Resolução do Timeout 504 no FreeLLM, Biblioteca de 24 Modelos & Gerador de Agentes por Nicho**:
+  - Eliminado o erro 504 Gateway Timeout no Playground e no atendimento do WhatsApp.
+  - Implementado failover multi-modelo automático no FreeLLM com modelos ultra-rápidos (`gemini-3.1-flash-lite` a 1.4s e `gpt-oss20b` a 1.7s).
+  - Corrigido o repasse de endpoint em `retrieveKnowledge` e adicionado timeout defensivo de 4s em buscas de embeddings.
+  - Nova aba **"Modelos & Nichos (24+)"** em `/agents`, com catálogo completo de 24 templates (12 para Negócios Locais e 12 para Infoprodutos & Negócios Digitais) e modal gerador com IA para qualquer nicho sob demanda.
+  - Migração `084_agent_presets.sql` aplicada no banco de dados Supabase com RLS.
+  - Suíte completa de testes (1.670 testes) e typecheck 100% aprovados.
+
 - **Aba Funis (Typebot Full Compatibility & White-label)**:
   - Adicionada a taxonomia completa de blocos do Typebot sem supressão de nenhuma funcionalidade:
     - Bubbles (Texto, Mídia, Embed/Web)

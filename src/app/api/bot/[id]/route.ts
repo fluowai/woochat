@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { ingestFunnelLead } from '@/lib/api/v1/leads';
+import { loadAiConfig } from '@/lib/ai/config';
+import { generateReply } from '@/lib/ai/generate';
+import { logAiUsage } from '@/lib/ai/usage';
 
 export const runtime = 'nodejs';
 
@@ -92,16 +95,98 @@ export async function POST(
       return NextResponse.json({ error: 'Funil sem conta vinculada' }, { status: 400 });
     }
 
-    // 2. Extract lead details
+    // A. AI Chat interaction for web bot visitors (public or preview)
+    if (body.action === 'ai_chat' || Array.isArray(body.messages)) {
+      const rawMessages = Array.isArray(body.messages) ? body.messages : [];
+      const messages = rawMessages.map((m: any) => ({
+        role: (m.role === 'user' || m.sender === 'user') ? ('user' as const) : ('assistant' as const),
+        content: String(m.content || m.text || ''),
+      }));
+
+      const systemPrompt = typeof body.system_prompt === 'string' && body.system_prompt.trim()
+        ? body.system_prompt.trim()
+        : 'Você é um assistente comercial consultivo e atencioso.';
+
+      const requestedModel = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : 'freellm';
+
+      try {
+        const aiConfig = await loadAiConfig(admin, accountId);
+        if (!aiConfig) {
+          return NextResponse.json({
+            ok: true,
+            text: 'Olá! Sou o assistente virtual da equipe e estou à sua disposição. Como posso ajudar você hoje?',
+          });
+        }
+
+        const isFreeLlm =
+          requestedModel.startsWith('freellm') ||
+          aiConfig.usePlatformCredits ||
+          aiConfig.provider === 'freellm';
+
+        const provider = isFreeLlm ? 'freellm' : aiConfig.provider;
+        const endpointType = requestedModel === 'freellm:responses'
+          ? 'responses'
+          : requestedModel === 'freellm:messages'
+          ? 'messages'
+          : (aiConfig.freellmEndpointType || 'chat_completions');
+
+        const effectiveModel = isFreeLlm ? 'auto' : (requestedModel || aiConfig.model || 'gpt-4o');
+
+        const activeConfig = {
+          ...aiConfig,
+          provider,
+          model: effectiveModel,
+          freellmEndpointType: endpointType,
+        };
+
+        const reply = await generateReply({
+          config: activeConfig,
+          systemPrompt,
+          messages,
+          toolContext: {
+            accountId,
+          },
+        });
+
+        if (reply?.usage) {
+          await logAiUsage(admin, {
+            accountId,
+            conversationId: null,
+            mode: 'auto_reply',
+            provider,
+            model: effectiveModel,
+            usage: reply.usage,
+          });
+        }
+
+        return NextResponse.json({
+          ok: true,
+          text: reply?.text || 'Entendido perfeitamente! Como posso te ajudar a prosseguir?',
+        });
+      } catch (aiErr: any) {
+        console.error('[POST /api/bot/[id] AI error]:', aiErr);
+        return NextResponse.json({
+          ok: true,
+          text: 'Recebi sua mensagem! Como posso te ajudar com mais detalhes?',
+        });
+      }
+    }
+
+    // B. Lead ingestion — only proceed if real lead details (name, email, or phone) exist
     const rawVars = (body.variables && typeof body.variables === 'object') ? body.variables : {};
     const name = body.name || rawVars.name || rawVars.nome || rawVars.lead_name || undefined;
     const email = body.email || rawVars.email || rawVars['e-mail'] || rawVars.lead_email || undefined;
     const company = body.company || rawVars.company || rawVars.empresa || rawVars.organization || undefined;
     let rawPhone = body.phone || rawVars.phone || rawVars.telefone || rawVars.whatsapp || '';
 
-    // If phone is missing or incomplete, sanitize / synthesize an E.164 phone
-    let sanitizedPhone = '';
     const digitsOnly = String(rawPhone).replace(/\D/g, '');
+    const hasLeadData = Boolean(name || email || company || digitsOnly.length >= 8);
+    if (!hasLeadData) {
+      // Nothing to ingest yet — user is just chatting or beginning flow
+      return NextResponse.json({ ok: true, skipped: true });
+    }
+
+    let sanitizedPhone = '';
     if (digitsOnly.length >= 8) {
       if (String(rawPhone).trim().startsWith('+')) {
         sanitizedPhone = `+${digitsOnly}`;

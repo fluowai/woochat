@@ -346,4 +346,47 @@ describe('generateFreeLlm — Responses (/v1/responses)', () => {
       status: 401,
     })
   })
+
+  it('falls back to alternate model when primary model returns 503 or fails', async () => {
+    let callCount = 0
+    let requestedModels: string[] = []
+
+    globalThis.fetch = vi.fn().mockImplementation(async (_url, init) => {
+      callCount++
+      const body = JSON.parse(init.body as string)
+      requestedModels.push(body.model)
+
+      if (callCount === 1) {
+        return new Response(
+          JSON.stringify({
+            error: { message: 'Google API error 503: High demand', code: 'upstream_failed' },
+          }),
+          { status: 503, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: 'Resposta recuperada via modelo de fallback.' } }],
+          usage: { prompt_tokens: 10, completion_tokens: 12, total_tokens: 22 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    })
+
+    const result = await generateFreeLlm({
+      apiKey: 'test-key',
+      model: 'auto',
+      systemPrompt: 'System',
+      messages: [{ role: 'user', content: 'Oi' }],
+      timeoutMs: 5000,
+      baseUrl: 'https://free.wootech.com.br/v1',
+      endpointType: 'chat_completions',
+    })
+
+    expect(result.text).toBe('Resposta recuperada via modelo de fallback.')
+    expect(callCount).toBeGreaterThanOrEqual(2)
+    expect(requestedModels[0]).toBe('auto')
+    expect(requestedModels[1]).toBe('gemini-3.1-flash-lite')
+  })
 })
