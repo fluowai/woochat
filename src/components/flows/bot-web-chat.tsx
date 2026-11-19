@@ -605,12 +605,13 @@ export function BotWebChat({
 
         case 'ai_chat': {
           setIsTyping(true);
-          await new Promise((r) => setTimeout(r, 1000));
+          await new Promise((r) => setTimeout(r, 800));
           setIsTyping(false);
           const aiReply =
+            (typeof config.initial_message === 'string' && config.initial_message) ||
             'Olá! Entendido perfeitamente. Sou o assistente inteligente da equipe e estou pronto para te ajudar. Como podemos prosseguir?';
           const saveVar = config.save_to_var || 'resposta_ia';
-          const updated = { ...currentVars, [saveVar]: aiReply };
+          const updated = { ...currentVars, [saveVar]: aiReply, resposta_ia: aiReply };
           varsRef.current = updated;
           setVariables(updated);
           setMessages((prev) => [
@@ -625,6 +626,10 @@ export function BotWebChat({
           if (config.next_node_key) {
             await new Promise((r) => setTimeout(r, 600));
             executeNode(config.next_node_key, updated);
+          } else {
+            setAwaitingInput(true);
+            setInputPlaceholder('Digite sua resposta para a IA...');
+            setTimeout(() => inputRef.current?.focus(), 200);
           }
           break;
         }
@@ -750,7 +755,7 @@ export function BotWebChat({
   };
 
   // Handle text submit from user
-  const handleSendText = (e?: React.FormEvent) => {
+  const handleSendText = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!inputText.trim()) return;
 
@@ -828,11 +833,111 @@ export function BotWebChat({
       },
     ]);
 
-    // 4. Advance flow to next node with updated variables
+    // 4. Special handling for AI chat node: interactive response from LLM
+    if (currentNode?.node_type === 'ai_chat') {
+      setIsTyping(true);
+      try {
+        const conversationHistory = [
+          ...messages.map((m) => ({
+            role: m.sender === 'user' ? 'user' : 'assistant',
+            content: m.text,
+          })),
+          { role: 'user', content: userText },
+        ];
+
+        const res = await fetch('/api/ai/playground', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: conversationHistory,
+            system_prompt: currentNode.config?.system_prompt,
+            model: currentNode.config?.model,
+          }),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        const replyText = data.text || data.reply?.text;
+        const finalReply =
+          replyText ||
+          `Entendido perfeitamente! Como assistente de IA, registrei suas informações. O que mais você gostaria de saber?`;
+
+        const saveVar = currentNode.config?.save_to_var || 'resposta_ia';
+        const nextVars = {
+          ...updatedVars,
+          [saveVar]: finalReply,
+          [`vars.${saveVar}`]: finalReply,
+        };
+        varsRef.current = nextVars;
+        setVariables(nextVars);
+
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `ai-${Date.now()}-${Math.random()}`,
+            sender: 'bot',
+            text: finalReply,
+            timestamp: getTimeString(),
+          },
+        ]);
+
+        if (currentNode.config?.next_node_key) {
+          setTimeout(() => {
+            executeNode(currentNode.config.next_node_key, nextVars);
+          }, 600);
+        } else {
+          setAwaitingInput(true);
+          setInputPlaceholder('Digite sua resposta para a IA...');
+          setTimeout(() => inputRef.current?.focus(), 200);
+        }
+      } catch {
+        const fallbackText = `Recebi sua mensagem: "${userText}". Como posso te ajudar a prosseguir?`;
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `ai-${Date.now()}-${Math.random()}`,
+            sender: 'bot',
+            text: fallbackText,
+            timestamp: getTimeString(),
+          },
+        ]);
+        if (currentNode.config?.next_node_key) {
+          setTimeout(() => {
+            executeNode(currentNode.config.next_node_key, updatedVars);
+          }, 600);
+        } else {
+          setAwaitingInput(true);
+          setInputPlaceholder('Digite sua resposta para a IA...');
+          setTimeout(() => inputRef.current?.focus(), 200);
+        }
+      } finally {
+        setIsTyping(false);
+      }
+      return;
+    }
+
+    // 5. Button text matching if user typed a button title
+    if (currentNode?.node_type === 'send_buttons') {
+      const buttons = Array.isArray(currentNode.config?.buttons) ? currentNode.config.buttons : [];
+      const match = buttons.find((b: any) =>
+        b.title?.trim().toLowerCase() === userText.toLowerCase() ||
+        b.reply_id?.trim().toLowerCase() === userText.toLowerCase()
+      );
+      if (match && match.next_node_key) {
+        setTimeout(() => {
+          executeNode(match.next_node_key, updatedVars);
+        }, 500);
+        return;
+      }
+    }
+
+    // 6. Advance flow to next node with updated variables
     if (currentNode && currentNode.config?.next_node_key) {
       setTimeout(() => {
         executeNode(currentNode.config.next_node_key, updatedVars);
       }, 500);
+    } else {
+      setAwaitingInput(true);
+      setInputPlaceholder('Mensagem');
     }
   };
 
@@ -1643,13 +1748,11 @@ export function BotWebChat({
             <Input
               ref={inputRef}
               type="text"
-              disabled={!awaitingInput}
+              disabled={isTyping}
               placeholder={
-                awaitingInput
-                  ? inputPlaceholder
-                  : isWhatsApp
-                  ? 'Aguarde a interação ou escolha uma opção...'
-                  : 'Aguarde a interação ou escolha uma opção...'
+                isTyping
+                  ? 'Aguarde o bot responder...'
+                  : inputPlaceholder || 'Mensagem'
               }
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
@@ -1669,9 +1772,7 @@ export function BotWebChat({
                 className="size-11 rounded-full flex items-center justify-center text-[#8696a0] hover:bg-black/10 dark:hover:bg-white/10 hover:text-inherit transition-colors shrink-0"
                 title="Mensagem de áudio"
                 onClick={() => {
-                  if (awaitingInput) {
-                    inputRef.current?.focus();
-                  }
+                  inputRef.current?.focus();
                 }}
               >
                 <Mic className="size-5" />
@@ -1679,7 +1780,7 @@ export function BotWebChat({
             ) : (
               <Button
                 type="submit"
-                disabled={!awaitingInput || !inputText.trim()}
+                disabled={isTyping || !inputText.trim()}
                 className={`h-11 w-11 p-0 rounded-full shrink-0 transition-all ${
                   isWhatsApp
                     ? 'bg-[#00a884] hover:bg-[#008f72] text-white shadow-xs'

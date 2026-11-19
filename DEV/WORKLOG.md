@@ -2,6 +2,22 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-19 — Desbloqueio da Caixa de Mensagem no Simulador de Chat & Diálogo Interativo com a IA
+
+- **Diagnóstico**:
+  - No simulador de funil (`bot-web-chat.tsx`), a caixa de digitação inferior ficava permanentemente desabilitada (`disabled={!awaitingInput}`) com o placeholder *"Aguarde a interação ou escolha uma opção..."* após a execução do nó de IA (`ai_chat`), impedindo que o usuário respondesse.
+  - Causa raiz: quando o nó `ai_chat` não possui um `next_node_key` conectado (como em funis onde a IA atende o cliente terminalmente), o simulador enviava a mensagem inicial da IA mas nunca chamava `setAwaitingInput(true)`. Além disso, o `<Input>` estava rigidamente condicionado a nós com pergunta fixa (`collect_input`), travando a digitação livre no chat.
+- **Implementações**:
+  - `src/components/flows/bot-web-chat.tsx`:
+    - No caso `ai_chat`: quando o nó não possui um próximo bloco conectado, o simulador agora ativa `setAwaitingInput(true)` e define o placeholder para *"Digite sua resposta para a IA..."*.
+    - Em `handleSendText`: adicionado tratamento específico para mensagens do usuário enviadas ao nó `ai_chat`, despachando a conversa para o endpoint `/api/ai/playground` (com o histórico e o prompt do sistema) para gerar respostas contínuas e interativas da IA no simulador.
+    - Suporte a digitação em nós de botões (`send_buttons`): permite ao usuário responder digitando o texto da opção além de clicar.
+    - No campo `<Input>` e no botão de envio: o campo agora só fica desabilitado enquanto o bot está ativamente digitando (`disabled={isTyping}`), permitindo ao usuário digitar sua resposta livremente.
+- **Validação**:
+  - `npm run typecheck`: 0 erros.
+  - `npx vitest run src/lib/flows src/components/flows`: 9 arquivos / 134 testes aprovados (100% verde).
+- **Arquivos**: `src/components/flows/bot-web-chat.tsx`, `DEV/WORKLOG.md`.
+
 ## 2026-11-19 — Integração do WooTech FreeLLM aos Funis de Atendimento e Execução Nativa do Bloco de IA
 
 - **Diagnóstico**:
