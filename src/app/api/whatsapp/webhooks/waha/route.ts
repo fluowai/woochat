@@ -623,6 +623,7 @@ export async function POST(request: NextRequest) {
             userId: ownerUserId,
             contactId,
             conversationId,
+            channelId: channel.id,
             message: {
               kind: 'text',
               text: text || '',

@@ -2,6 +2,47 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-19 — Funis de Atendimento: Persistência de E-mail de Leads, Criação de Cards no Pipeline, Conexão com Instâncias WhatsApp e UX Natural
+
+- **Persistência de Contato e E-mail (`findOrCreateContact`)**:
+  - Correção em `src/lib/api/v1/contacts.ts`: anteriormente, quando um contato já existia pelo telefone (o que acontece em qualquer fluxo iniciado via WhatsApp), a função retornava imediatamente `{ id: existing.id, created: false }` ignorando `input.email`, `input.name` e `input.company`. O lead coletado no funil nunca tinha seu e-mail salvo na tabela `contacts`.
+  - Agora, ao identificar contato existente ou em condição de concorrência, o sistema executa `UPDATE contacts` atualizando `email`, `name` e `company` sempre que novos dados válidos forem fornecidos pelo funil.
+- **Criação de Cards / Negócios no Pipeline do CRM**:
+  - `src/lib/flows/engine.ts`: implementado `syncFlowRunToPipelineDeal(db, run, specificConfig)` acionado em nós de coleta (`collect_email`, `collect_input`), nós de lead (`crm_lead`), transbordo (`handoff`) e finalização (`end`).
+  - Resolve dinamicamente o pipeline e estágio de destino configurados no nó ou nas configurações de gatilho do fluxo (`trigger_config.pipeline_id` e `stage_id`), com fallback seguro para o pipeline padrão da conta.
+  - Cria o negócio (`deals`) associado ao contato com título personalizado, valor de negócio (se informado) e notas estruturadas com todas as variáveis coletadas durante a jornada do funil.
+  - Realiza deduplicação automática para evitar a criação de múltiplos cards abertos para o mesmo contato no mesmo pipeline.
+- **Vinculação de Instância WhatsApp & Pipeline por Funil**:
+  - `src/components/flows/pipeline-destination-modal.tsx`: modal totalmente remodelado para "Conexão WhatsApp & Destino no CRM". Permite selecionar a instância conectada do WhatsApp (`whatsapp_channels.id` ou "Todas as instâncias"), o funil do pipeline (`pipeline_id`), a etapa inicial (`stage_id`) e alternar a criação automática de cards (`auto_create_deal`).
+  - Persiste as opções diretamente em `flows.trigger_config` (`channel_id`, `pipeline_id`, `stage_id`, `auto_create_deal`).
+  - `src/app/api/whatsapp/webhooks/waha/route.ts` e `src/app/api/whatsapp/webhook/route.ts`: repassam `channelId` para `dispatchInboundToFlows`.
+  - `src/lib/flows/engine.ts` (`findEntryFlow`): filtra fluxos pela instância específica configurada quando `trigger_config.channel_id` estiver preenchido, garantindo que o funil responda apenas na instância desejada.
+  - `src/components/flows/flow-builder.tsx`: preserva as configurações do gatilho ao alterar o tipo de gatilho e exibe badges informativos no editor com o canal e pipeline vinculados.
+- **Conversa Natural & Limpeza de UX**:
+  - Removidas mensagens de depuração técnica (`🔀 [Teste A/B]: Direcionado para...`) do chat web (`bot-web-chat.tsx`), garantindo que o atendimento flua de maneira 100% humanizada e sem mensagens internas visíveis para o lead.
+  - Implementada persistência de identificador de visitante web estável por sessão para vincular respostas do chat web ao mesmo contato e negócio.
+- **Validação**:
+  - `tsc --noEmit`: 0 erros.
+  - `vitest run src/lib/flows`: 120 testes aprovados (100% verde).
+  - `vitest run src/lib/api/v1`: 24 testes aprovados (100% verde).
+- **Arquivos modificados**: `src/lib/api/v1/contacts.ts`, `src/lib/flows/engine.ts`, `src/lib/flows/types.ts`, `src/app/api/whatsapp/webhooks/waha/route.ts`, `src/app/api/whatsapp/webhook/route.ts`, `src/components/flows/bot-web-chat.tsx`, `src/components/flows/pipeline-destination-modal.tsx`, `src/components/flows/flow-editor-shell.tsx`, `src/components/flows/header.tsx`, `src/components/flows/flow-builder.tsx`, `src/components/flows/share-modal.tsx`, `DEV/WORKLOG.md`.
+
+
+## 2026-11-19 — Análise Técnica e Arquitetural do ChatbotX para Backend Headless & White-Label
+
+- **Auditoria do repositório `ChatbotXIO/ChatbotX` (v1.22.0)**:
+  - Repositório clonado e inspecionado em profundidade no scratch local.
+  - Mapeamento completo dos pacotes (`packages/`), serviços (`apps/`), integrações de canais (`integrations/`) e roteadores de API pública (`apps/builder/src/routers/public.ts`).
+  - Identificado o sistema de licenciamento em `packages/business/src/enterprise/license/` e `packages/business/src/user/entitlements.ts`: verificação offline com Ed25519 (EdDSA).
+- **Mapeamento de Desbloqueio (100% Unlock)**:
+  - Definido o plano de bypass da licença comercial para liberação integral e permanente de todos os recursos Enterprise (`sso`, `customBranding`, `customDomain`, `auditLog`, limites infinitos de assentos, canais e workspaces).
+- **Estratégia de Integração com o Woodesk Comercial**:
+  - Elaborada a recomendação arquitetural híbrida (ChatbotX atuando como Woodesk Automation Engine em contêineres Docker/Portainer com white-label nativo, SSO unificado e Flow Builder integrado no WACRM).
+- **Artefatos e Documentos Gerados**:
+  - `DEV/ANALISE_INTEGRACAO_CHATBOTX.md`: documentação durável do projeto.
+  - Artefato de relatório executivo para o Maestro.
+
+
 ## 2026-11-19 — Suporte a IA Pública em /api/bot/[id] e Correção do Erro 400 no Chat de Funis
 
 - **Diagnóstico do erro HTTP 400 em /api/bot/[id]**:

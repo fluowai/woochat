@@ -510,6 +510,7 @@ export interface DispatchInboundInput {
   userId: string;
   contactId: string;
   conversationId: string;
+  channelId?: string | null;
   message: ParsedInbound;
 }
 

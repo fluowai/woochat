@@ -20,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { GitBranch, Layers, CheckCircle2, Loader2, Sparkles, AlertCircle } from 'lucide-react';
+import { GitBranch, Layers, CheckCircle2, Loader2, Sparkles, AlertCircle, Smartphone } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface Pipeline {
@@ -36,13 +36,28 @@ interface PipelineStage {
   pipeline_id: string;
 }
 
+interface WhatsAppChannel {
+  id: string;
+  name: string;
+  phone_number_id: string | null;
+  provider: string;
+  connection_state: string;
+}
+
 interface PipelineDestinationModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   flowId: string;
   initialPipelineId?: string;
   initialStageId?: string;
-  onSave?: (pipelineId: string, stageId: string) => void;
+  initialChannelId?: string;
+  initialAutoCreateDeal?: boolean;
+  onSave?: (settings: {
+    pipelineId: string;
+    stageId: string;
+    channelId: string | null;
+    autoCreateDeal: boolean;
+  }) => void;
 }
 
 export function PipelineDestinationModal({
@@ -51,6 +66,8 @@ export function PipelineDestinationModal({
   flowId,
   initialPipelineId,
   initialStageId,
+  initialChannelId,
+  initialAutoCreateDeal = true,
   onSave,
 }: PipelineDestinationModalProps) {
   const supabase = createClient();
@@ -58,10 +75,13 @@ export function PipelineDestinationModal({
   const [saving, setSaving] = useState(false);
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
   const [stages, setStages] = useState<PipelineStage[]>([]);
+  const [channels, setChannels] = useState<WhatsAppChannel[]>([]);
   const [selectedPipelineId, setSelectedPipelineId] = useState<string>(initialPipelineId || '');
   const [selectedStageId, setSelectedStageId] = useState<string>(initialStageId || '');
+  const [selectedChannelId, setSelectedChannelId] = useState<string>(initialChannelId || 'all');
+  const [autoCreateDeal, setAutoCreateDeal] = useState<boolean>(initialAutoCreateDeal);
 
-  // Load pipelines on modal open
+  // Load pipelines and channels on modal open
   useEffect(() => {
     if (!open) return;
     let active = true;
@@ -69,23 +89,37 @@ export function PipelineDestinationModal({
     async function loadData() {
       setLoading(true);
       try {
-        const { data: pList, error: pErr } = await supabase
-          .from('pipelines')
-          .select('id, name')
-          .order('created_at', { ascending: true });
+        const [pRes, chRes] = await Promise.all([
+          supabase.from('pipelines').select('id, name').order('created_at', { ascending: true }),
+          supabase
+            .from('whatsapp_channels')
+            .select('id, name, phone_number_id, provider, connection_state')
+            .order('created_at', { ascending: true }),
+        ]);
 
-        if (pErr) throw pErr;
+        if (pErr(pRes.error)) throw pRes.error;
         if (!active) return;
 
-        const fetchedPipelines = (pList as Pipeline[]) || [];
+        const fetchedPipelines = (pRes.data as Pipeline[]) || [];
+        const fetchedChannels = (chRes.data as WhatsAppChannel[]) || [];
+
         setPipelines(fetchedPipelines);
+        setChannels(fetchedChannels);
 
         // Pick initial pipeline if none is selected
-        const currentPipelineId = initialPipelineId && fetchedPipelines.some((p) => p.id === initialPipelineId)
-          ? initialPipelineId
-          : fetchedPipelines[0]?.id || '';
+        const currentPipelineId =
+          initialPipelineId && fetchedPipelines.some((p) => p.id === initialPipelineId)
+            ? initialPipelineId
+            : fetchedPipelines[0]?.id || '';
 
         setSelectedPipelineId(currentPipelineId);
+
+        // Pick initial channel
+        if (initialChannelId && fetchedChannels.some((c) => c.id === initialChannelId)) {
+          setSelectedChannelId(initialChannelId);
+        } else {
+          setSelectedChannelId('all');
+        }
 
         if (currentPipelineId) {
           const { data: sList, error: sErr } = await supabase
@@ -100,25 +134,30 @@ export function PipelineDestinationModal({
           const fetchedStages = (sList as PipelineStage[]) || [];
           setStages(fetchedStages);
 
-          const currentStageId = initialStageId && fetchedStages.some((s) => s.id === initialStageId)
-            ? initialStageId
-            : fetchedStages[0]?.id || '';
+          const currentStageId =
+            initialStageId && fetchedStages.some((s) => s.id === initialStageId)
+              ? initialStageId
+              : fetchedStages[0]?.id || '';
 
           setSelectedStageId(currentStageId);
         }
       } catch (err: any) {
-        console.error('Erro ao carregar funis do pipeline:', err);
-        toast.error('Não foi possível carregar os pipelines disponíveis.');
+        console.error('Erro ao carregar configurações de pipeline e canais:', err);
+        toast.error('Não foi possível carregar os pipelines e canais disponíveis.');
       } finally {
         if (active) setLoading(false);
       }
+    }
+
+    function pErr(err: any) {
+      return err;
     }
 
     loadData();
     return () => {
       active = false;
     };
-  }, [open, initialPipelineId, initialStageId, supabase]);
+  }, [open, initialPipelineId, initialStageId, initialChannelId, supabase]);
 
   // When pipeline selection changes, load its stages
   const handlePipelineChange = async (pipelineId: string) => {
@@ -141,7 +180,7 @@ export function PipelineDestinationModal({
   };
 
   const handleConfirm = async () => {
-    if (!selectedPipelineId) {
+    if (!selectedPipelineId && pipelines.length > 0) {
       toast.error('Selecione um funil do pipeline.');
       return;
     }
@@ -158,10 +197,14 @@ export function PipelineDestinationModal({
       if (fErr) throw fErr;
 
       const currentTriggerConfig = (flowData?.trigger_config as Record<string, unknown>) || {};
+      const updatedChannelId = selectedChannelId === 'all' ? null : selectedChannelId || null;
+
       const updatedTriggerConfig = {
         ...currentTriggerConfig,
-        pipeline_id: selectedPipelineId,
+        pipeline_id: selectedPipelineId || null,
         stage_id: selectedStageId || null,
+        channel_id: updatedChannelId,
+        auto_create_deal: autoCreateDeal,
       };
 
       // 2. Persist to Supabase
@@ -172,8 +215,13 @@ export function PipelineDestinationModal({
 
       if (updateErr) throw updateErr;
 
-      toast.success('Destino do funil no pipeline configurado com sucesso!');
-      onSave?.(selectedPipelineId, selectedStageId);
+      toast.success('Conexões e destino no CRM configurados com sucesso!');
+      onSave?.({
+        pipelineId: selectedPipelineId,
+        stageId: selectedStageId,
+        channelId: updatedChannelId,
+        autoCreateDeal,
+      });
       onOpenChange(false);
     } catch (err: any) {
       console.error('Erro ao salvar destino do pipeline:', err);
@@ -185,10 +233,11 @@ export function PipelineDestinationModal({
 
   const selectedPipeline = pipelines.find((p) => p.id === selectedPipelineId);
   const selectedStage = stages.find((s) => s.id === selectedStageId);
+  const selectedChannel = channels.find((c) => c.id === selectedChannelId);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md bg-card border-border shadow-2xl p-6">
+      <DialogContent className="sm:max-w-lg bg-card border-border shadow-2xl p-6">
         <DialogHeader className="pb-3 border-b border-border/60">
           <div className="flex items-center gap-2.5">
             <div className="size-9 rounded-xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center">
@@ -196,13 +245,13 @@ export function PipelineDestinationModal({
             </div>
             <div>
               <DialogTitle className="text-base font-bold text-foreground flex items-center gap-2">
-                <span>Destino no Pipeline (Funil de Vendas)</span>
+                <span>Conexão WhatsApp & Destino no CRM</span>
                 <Badge variant="outline" className="text-[10px] border-primary/30 text-primary bg-primary/10">
-                  CRM
+                  Integração Total
                 </Badge>
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                Escolha em qual funil do pipeline os leads capturados neste fluxo serão inseridos.
+                Vincule qual WhatsApp responderá por este funil e em qual pipeline os cards/negócios serão gerados.
               </DialogDescription>
             </div>
           </div>
@@ -211,56 +260,46 @@ export function PipelineDestinationModal({
         {loading ? (
           <div className="py-10 flex flex-col items-center justify-center gap-2">
             <Loader2 className="size-6 animate-spin text-primary" />
-            <span className="text-xs text-muted-foreground">Carregando funis do pipeline...</span>
-          </div>
-        ) : pipelines.length === 0 ? (
-          <div className="py-8 text-center space-y-3">
-            <AlertCircle className="size-8 text-amber-400 mx-auto" />
-            <p className="text-xs text-muted-foreground">
-              Nenhum pipeline encontrado. Crie um pipeline primeiro na aba <strong>Pipelines</strong>.
-            </p>
+            <span className="text-xs text-muted-foreground">Carregando configurações de canais e pipeline...</span>
           </div>
         ) : (
           <div className="space-y-4 py-2">
-            {/* Pipeline Selector */}
+            {/* 1. WhatsApp Instance Selector */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                <GitBranch className="size-3.5 text-primary" />
-                <span>Funil do Pipeline de Destino</span>
+              <Label className="text-xs font-semibold text-foreground flex items-center justify-between">
+                <span className="flex items-center gap-1.5">
+                  <Smartphone className="size-3.5 text-emerald-500" />
+                  <span>Instância do WhatsApp Vinculada</span>
+                </span>
+                <span className="text-[10px] text-muted-foreground font-normal">
+                  {selectedChannelId === 'all' ? 'Dispara em qualquer número' : 'Exclusivo da instância'}
+                </span>
               </Label>
-              <Select value={selectedPipelineId} onValueChange={(v) => handlePipelineChange(v as string)}>
+              <Select value={selectedChannelId} onValueChange={(v) => setSelectedChannelId(v as string)}>
                 <SelectTrigger className="bg-muted/50 border-border text-foreground text-xs h-10">
-                  <SelectValue placeholder="Selecione o pipeline..." />
+                  <SelectValue placeholder="Selecione a instância do WhatsApp..." />
                 </SelectTrigger>
                 <SelectContent className="bg-popover border-border text-popover-foreground">
-                  {pipelines.map((p) => (
-                    <SelectItem key={p.id} value={p.id} className="text-xs">
-                      {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Stage Selector */}
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                <Layers className="size-3.5 text-primary" />
-                <span>Etapa Inicial do Negócio</span>
-              </Label>
-              <Select value={selectedStageId} onValueChange={(v) => setSelectedStageId(v as string)}>
-                <SelectTrigger className="bg-muted/50 border-border text-foreground text-xs h-10">
-                  <SelectValue placeholder="Selecione a etapa inicial..." />
-                </SelectTrigger>
-                <SelectContent className="bg-popover border-border text-popover-foreground">
-                  {stages.map((s) => (
-                    <SelectItem key={s.id} value={s.id} className="text-xs">
+                  <SelectItem value="all" className="text-xs font-medium">
+                    <div className="flex items-center gap-2">
+                      <span className="size-2 rounded-full bg-emerald-500" />
+                      <span>Todas as instâncias conectadas (Global)</span>
+                    </div>
+                  </SelectItem>
+                  {channels.map((ch) => (
+                    <SelectItem key={ch.id} value={ch.id} className="text-xs">
                       <div className="flex items-center gap-2">
                         <span
-                          className="size-2 rounded-full"
-                          style={{ backgroundColor: s.color || '#3b82f6' }}
+                          className={`size-2 rounded-full ${ch.connection_state === 'connected' ? 'bg-emerald-500' : 'bg-muted-foreground'
+                            }`}
                         />
-                        <span>{s.name}</span>
+                        <span className="font-semibold text-foreground">{ch.name}</span>
+                        {ch.phone_number_id && (
+                          <span className="text-[10px] text-muted-foreground">({ch.phone_number_id})</span>
+                        )}
+                        <span className="text-[9px] px-1 py-0.5 rounded bg-muted uppercase tracking-wider text-muted-foreground">
+                          {ch.provider}
+                        </span>
                       </div>
                     </SelectItem>
                   ))}
@@ -268,22 +307,101 @@ export function PipelineDestinationModal({
               </Select>
             </div>
 
-            {/* Info Card */}
-            <div className="p-3.5 rounded-xl border border-primary/20 bg-primary/5 text-xs text-muted-foreground space-y-1.5">
+            {/* 2. Pipeline Selector */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                <GitBranch className="size-3.5 text-primary" />
+                <span>Funil do Pipeline de Destino (CRM)</span>
+              </Label>
+              {pipelines.length === 0 ? (
+                <div className="p-2.5 rounded-lg border border-amber-500/20 bg-amber-500/10 text-xs text-amber-300">
+                  Nenhum pipeline encontrado. Crie um pipeline primeiro na aba <strong>Pipelines</strong>.
+                </div>
+              ) : (
+                <Select value={selectedPipelineId} onValueChange={(v) => handlePipelineChange(v as string)}>
+                  <SelectTrigger className="bg-muted/50 border-border text-foreground text-xs h-10">
+                    <SelectValue placeholder="Selecione o pipeline..." />
+                  </SelectTrigger>
+                  <SelectContent className="bg-popover border-border text-popover-foreground">
+                    {pipelines.map((p) => (
+                      <SelectItem key={p.id} value={p.id} className="text-xs font-medium">
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+
+            {/* 3. Stage Selector */}
+            {pipelines.length > 0 && stages.length > 0 && (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                  <Layers className="size-3.5 text-primary" />
+                  <span>Etapa Inicial do Negócio (Card)</span>
+                </Label>
+                <Select value={selectedStageId} onValueChange={(v) => setSelectedStageId(v as string)}>
+                  <SelectTrigger className="bg-muted/50 border-border text-foreground text-xs h-10">
+                    <SelectValue placeholder="Selecione a etapa inicial..." />
+                  </SelectTrigger>
+                  <SelectContent className="bg-popover border-border text-popover-foreground">
+                    {stages.map((s) => (
+                      <SelectItem key={s.id} value={s.id} className="text-xs">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="size-2 rounded-full"
+                            style={{ backgroundColor: s.color || '#3b82f6' }}
+                          />
+                          <span>{s.name}</span>
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {/* 4. Auto-create Deal Checkbox */}
+            <div className="flex items-start gap-3 p-3 rounded-xl border border-border bg-muted/40">
+              <input
+                id="autoCreateDeal"
+                type="checkbox"
+                checked={autoCreateDeal}
+                onChange={(e) => setAutoCreateDeal(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-primary rounded cursor-pointer"
+              />
+              <label htmlFor="autoCreateDeal" className="space-y-0.5 cursor-pointer">
+                <div className="text-xs font-semibold text-foreground">
+                  Criar Card (Negócio) no Pipeline Automaticamente
+                </div>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  Quando o cliente informar E-mail ou Nome, ou ao concluir o atendimento, seus dados serão salvos no CRM e o card será posicionado no pipeline.
+                </p>
+              </label>
+            </div>
+
+            {/* Info Summary */}
+            <div className="p-3 rounded-xl border border-primary/20 bg-primary/5 text-xs text-muted-foreground space-y-1">
               <div className="flex items-center gap-1.5 font-semibold text-primary">
                 <Sparkles className="size-3.5" />
-                <span>Automação Ativa de Leads</span>
+                <span>Resumo da Configuração</span>
               </div>
               <p className="text-[11px] leading-relaxed">
-                Cada contato que responder a este funil terá seus dados (Nome, WhatsApp, E-mail e respostas) salvos automaticamente no CRM, e um novo negócio será criado em:{' '}
+                WhatsApp:{' '}
                 <strong className="text-foreground">
-                  {selectedPipeline?.name || 'Pipeline Padrão'}
-                </strong>{' '}
-                →{' '}
-                <strong className="text-foreground">
-                  {selectedStage?.name || 'Etapa Inicial'}
+                  {selectedChannel ? `${selectedChannel.name} (${selectedChannel.provider.toUpperCase()})` : 'Todas as instâncias conectadas'}
                 </strong>
-                .
+                {selectedPipeline && (
+                  <>
+                    {' '}• Destino:{' '}
+                    <strong className="text-foreground">{selectedPipeline.name}</strong>
+                    {selectedStage && (
+                      <>
+                        {' '}→ <strong className="text-foreground">{selectedStage.name}</strong>
+                      </>
+                    )}
+                  </>
+                )}
               </p>
             </div>
           </div>
@@ -304,11 +422,11 @@ export function PipelineDestinationModal({
             type="button"
             size="sm"
             onClick={handleConfirm}
-            disabled={saving || loading || pipelines.length === 0}
+            disabled={saving || loading}
             className="text-xs bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5 shadow-xs"
           >
             {saving ? <Loader2 className="size-3.5 animate-spin" /> : <CheckCircle2 className="size-3.5" />}
-            <span>Salvar Destino</span>
+            <span>Salvar Configuração</span>
           </Button>
         </DialogFooter>
       </DialogContent>

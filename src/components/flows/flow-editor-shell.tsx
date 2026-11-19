@@ -112,10 +112,10 @@ function FlowEditorInner({ initialFlow }: { initialFlow: FlowRow }) {
             size="sm"
             onClick={() => setShowPipelineModal(true)}
             className="h-8 gap-1.5 text-xs border-blue-500/30 text-blue-400 hover:bg-blue-500/10 rounded-lg shadow-2xs"
-            title="Escolher qual funil do pipeline receberá os leads deste fluxo"
+            title="Conectar WhatsApp específico e definir funil de destino no CRM"
           >
             <GitFork className="h-3.5 w-3.5 rotate-90" />
-            <span>Funil do Pipeline</span>
+            <span>Conexão & CRM</span>
           </Button>
 
           <Button
@@ -189,20 +189,28 @@ function FlowEditorInner({ initialFlow }: { initialFlow: FlowRow }) {
         flow={flow}
       />
 
-      {/* Pipeline Destination Selector Modal */}
+      {/* Pipeline & WhatsApp Instance Destination Selector Modal */}
       <PipelineDestinationModal
         open={showPipelineModal}
         onOpenChange={setShowPipelineModal}
         flowId={flow.id}
         initialPipelineId={(state.trigger_config?.pipeline_id as string) || undefined}
         initialStageId={(state.trigger_config?.stage_id as string) || undefined}
-        onSave={(pipelineId, stageId) => {
+        initialChannelId={(state.trigger_config?.channel_id as string) || undefined}
+        initialAutoCreateDeal={
+          state.trigger_config?.auto_create_deal !== undefined
+            ? Boolean(state.trigger_config?.auto_create_deal)
+            : true
+        }
+        onSave={(settings) => {
           setState((prev) => ({
             ...prev,
             trigger_config: {
               ...prev.trigger_config,
-              pipeline_id: pipelineId,
-              stage_id: stageId,
+              pipeline_id: settings.pipelineId,
+              stage_id: settings.stageId,
+              channel_id: settings.channelId,
+              auto_create_deal: settings.autoCreateDeal,
             },
           }));
         }}

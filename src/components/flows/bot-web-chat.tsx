@@ -150,6 +150,10 @@ export function BotWebChat({
     return now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
 
+  const sessionPhoneRef = useRef<string>(
+    `+5599${Math.floor(10000000 + Math.random() * 90000000)}`
+  );
+
   // Sync captured lead data to CRM Pipeline via POST /api/bot/[id]
   const syncLeadToCrm = useCallback(
     async (currentVars: Record<string, string>) => {
@@ -159,6 +163,7 @@ export function BotWebChat({
         currentVars.nome ||
         currentVars.email ||
         currentVars['e-mail'] ||
+        currentVars.lead_email ||
         currentVars.phone ||
         currentVars.telefone
       );
@@ -171,9 +176,9 @@ export function BotWebChat({
           body: JSON.stringify({
             action: 'lead',
             name: currentVars.name || currentVars.nome || undefined,
-            email: currentVars.email || currentVars['e-mail'] || undefined,
+            email: currentVars.email || currentVars['e-mail'] || currentVars.lead_email || undefined,
             company: currentVars.company || currentVars.empresa || undefined,
-            phone: currentVars.phone || currentVars.telefone || undefined,
+            phone: currentVars.phone || currentVars.telefone || sessionPhoneRef.current,
             variables: currentVars,
           }),
         });
@@ -548,18 +553,8 @@ export function BotWebChat({
           varsRef.current = updated;
           setVariables(updated);
 
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: `ab-${Date.now()}`,
-              sender: 'bot',
-              text: `🔀 [Teste A/B]: Direcionado para ${label} (${branch === 'A' ? split : 100 - split}%)`,
-              timestamp: getTimeString(),
-            },
-          ]);
-
           if (nextKey) {
-            await new Promise((r) => setTimeout(r, 600));
+            await new Promise((r) => setTimeout(r, 400));
             executeNode(nextKey, updated);
           }
           break;

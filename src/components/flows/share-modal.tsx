@@ -324,6 +324,8 @@ export function ShareModal({ open, onOpenChange, flow }: ShareModalProps) {
         flowId={flow.id}
         initialPipelineId={(flow.trigger_config as any)?.pipeline_id}
         initialStageId={(flow.trigger_config as any)?.stage_id}
+        initialChannelId={(flow.trigger_config as any)?.channel_id}
+        initialAutoCreateDeal={(flow.trigger_config as any)?.auto_create_deal ?? true}
       />
     </Dialog>
   );

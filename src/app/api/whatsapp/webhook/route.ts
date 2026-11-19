@@ -935,6 +935,7 @@ async function processMessage(
     userId: configOwnerUserId,
     contactId: contactRecord.id,
     conversationId: conversation.id,
+    channelId: conversation.channel_id || null,
     message:
       interactiveReplyId
         ? {

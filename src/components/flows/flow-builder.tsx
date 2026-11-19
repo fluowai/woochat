@@ -283,12 +283,18 @@ function TriggerPanel({
           <Select
             value={state.trigger_type}
             onValueChange={(v) =>
-              setState((s) => ({
-                ...s,
-                trigger_type: v as BuilderState['trigger_type'],
-                trigger_config:
-                  v === 'keyword' ? { keywords: [] } : v === 'manual' ? {} : {},
-              }))
+              setState((s) => {
+                const prev = s.trigger_config || {};
+                const nextConfig = { ...prev };
+                if (v === 'keyword' && !Array.isArray(nextConfig.keywords)) {
+                  nextConfig.keywords = [];
+                }
+                return {
+                  ...s,
+                  trigger_type: v as BuilderState['trigger_type'],
+                  trigger_config: nextConfig,
+                };
+              })
             }
           >
             <SelectTrigger className="bg-muted">
@@ -329,6 +335,38 @@ function TriggerPanel({
           </div>
         )}
       </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2 pt-2 border-t border-border/40 text-xs text-muted-foreground">
+        <span className="font-medium text-foreground/80">Conexão & Destino:</span>
+        {state.trigger_config?.channel_id ? (
+          <Badge variant="outline" className="text-[11px] border-emerald-500/30 text-emerald-400 bg-emerald-500/5">
+            WhatsApp: Canal selecionado
+          </Badge>
+        ) : (
+          <Badge variant="outline" className="text-[11px] border-border text-muted-foreground">
+            WhatsApp: Todas as instâncias
+          </Badge>
+        )}
+        {state.trigger_config?.pipeline_id ? (
+          <Badge variant="outline" className="text-[11px] border-blue-500/30 text-blue-400 bg-blue-500/5">
+            Pipeline: Vinculado
+          </Badge>
+        ) : (
+          <Badge variant="outline" className="text-[11px] border-border text-muted-foreground">
+            Pipeline: Padrão
+          </Badge>
+        )}
+        {state.trigger_config?.auto_create_deal !== false ? (
+          <Badge variant="outline" className="text-[11px] border-amber-500/30 text-amber-400 bg-amber-500/5">
+            Card no CRM: Automático
+          </Badge>
+        ) : (
+          <Badge variant="outline" className="text-[11px] border-border text-muted-foreground">
+            Card no CRM: Desativado
+          </Badge>
+        )}
+      </div>
+
       {triggerIssues.length > 0 && (
         <div className="mt-3 flex flex-col gap-1">
           {triggerIssues.map((i, ix) => (

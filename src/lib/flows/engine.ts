@@ -423,6 +423,7 @@ async function findEntryFlow(
   accountId: string,
   message: ParsedInbound,
   isFirstInbound: boolean,
+  channelId?: string | null,
 ): Promise<FlowRow | null> {
   // A tap used to be rejected outright here, on the reasoning that
   // interactive replies are responses to existing prompts. That holds
@@ -447,6 +448,12 @@ async function findEntryFlow(
 
   const typed = flows as FlowRow[];
   for (const flow of typed) {
+    const triggerCfg = (flow.trigger_config as Record<string, any>) || {};
+    // Channel matching: if the flow specifies a WhatsApp channel/instance, enforce matching channel
+    if (triggerCfg.channel_id && channelId && triggerCfg.channel_id !== channelId) {
+      continue;
+    }
+
     if (flow.trigger_type === "keyword") {
       const cfg = flow.trigger_config as KeywordTriggerConfig;
       if (candidates.some((text) => matchesKeywordTrigger(text, cfg))) {
@@ -464,6 +471,147 @@ async function findEntryFlow(
     // 'manual' triggers do not auto-start from inbound messages.
   }
   return null;
+}
+
+/**
+ * Sync flow run variables and contact information into the linked CRM Pipeline.
+ * Creates or updates a Deal card in the specified pipeline and stage.
+ */
+async function syncFlowRunToPipelineDeal(
+  db: AdminClient,
+  run: FlowRunRow,
+  specificConfig?: {
+    pipeline_id?: string;
+    stage_id?: string;
+    deal_title?: string;
+    value?: number;
+  },
+): Promise<void> {
+  try {
+    if (!run.contact_id) return;
+
+    // 1. Fetch flow to inspect trigger_config (linked pipeline and stage)
+    const { data: flow } = await db
+      .from("flows")
+      .select("id, name, trigger_config")
+      .eq("id", run.flow_id)
+      .maybeSingle();
+
+    const triggerCfg = (flow?.trigger_config as Record<string, any>) || {};
+    let targetPipelineId = specificConfig?.pipeline_id || triggerCfg.pipeline_id;
+    let targetStageId = specificConfig?.stage_id || triggerCfg.stage_id;
+
+    // If no pipeline configured on flow or node, fallback to account's first/default pipeline
+    if (!targetPipelineId) {
+      const { data: firstPipe } = await db
+        .from("pipelines")
+        .select("id")
+        .eq("account_id", run.account_id)
+        .order("created_at", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      targetPipelineId = firstPipe?.id;
+    }
+
+    if (!targetPipelineId) return;
+
+    // 2. Fetch contact info
+    const { data: contact } = await db
+      .from("contacts")
+      .select("id, name, phone, email, company")
+      .eq("id", run.contact_id)
+      .maybeSingle();
+
+    // 3. Ensure captured email or name from vars are saved to contacts if not already
+    const emailVar = (run.vars?.email || run.vars?.["e-mail"] || run.vars?.lead_email) as string | undefined;
+    const nameVar = (run.vars?.name || run.vars?.nome || run.vars?.lead_name) as string | undefined;
+    const companyVar = (run.vars?.company || run.vars?.empresa) as string | undefined;
+
+    const contactUpdate: Record<string, string> = {};
+    if (emailVar && typeof emailVar === "string" && emailVar.includes("@") && (!contact?.email || contact.email !== emailVar)) {
+      contactUpdate.email = emailVar.trim();
+    }
+    if (nameVar && typeof nameVar === "string" && nameVar.trim().length >= 2 && (!contact?.name || contact.name === contact?.phone)) {
+      contactUpdate.name = nameVar.trim();
+    }
+    if (companyVar && typeof companyVar === "string" && companyVar.trim().length >= 2 && !contact?.company) {
+      contactUpdate.company = companyVar.trim();
+    }
+    if (Object.keys(contactUpdate).length > 0) {
+      await db.from("contacts").update(contactUpdate).eq("id", run.contact_id);
+    }
+
+    // 4. Check if an open deal already exists for this contact in this pipeline (deduplicate)
+    const { data: existingDeal } = await db
+      .from("deals")
+      .select("id")
+      .eq("account_id", run.account_id)
+      .eq("contact_id", run.contact_id)
+      .eq("pipeline_id", targetPipelineId)
+      .eq("status", "open")
+      .maybeSingle();
+
+    if (existingDeal) {
+      // Deal already exists for this contact in this pipeline — update notes with latest vars
+      const notesParts = Object.entries(run.vars || {})
+        .filter(([k]) => !k.startsWith("_"))
+        .map(([k, v]) => `${k}: ${v}`);
+      if (notesParts.length > 0) {
+        await db
+          .from("deals")
+          .update({
+            notes: `Variáveis do funil "${flow?.name || "WhatsApp"}":\n` + notesParts.join("\n"),
+          })
+          .eq("id", existingDeal.id);
+      }
+      return;
+    }
+
+    // 5. Resolve stage if needed
+    if (!targetStageId) {
+      const { data: firstStage } = await db
+        .from("pipeline_stages")
+        .select("id")
+        .eq("pipeline_id", targetPipelineId)
+        .order("position", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      targetStageId = firstStage?.id;
+    }
+
+    if (!targetStageId) return;
+
+    // 6. Title and notes
+    const contactName = nameVar?.trim() || contact?.name || contact?.phone || "Novo Lead";
+    const dealTitle = specificConfig?.deal_title
+      ? interpolateVars(specificConfig.deal_title, run.vars)
+      : `Lead: ${contactName}`;
+
+    const notesParts = Object.entries(run.vars || {})
+      .filter(([k]) => !k.startsWith("_"))
+      .map(([k, v]) => `${k}: ${v}`);
+
+    const notes = notesParts.length > 0
+      ? `Lead gerado pelo Funil "${flow?.name || "WhatsApp"}":\n` + notesParts.join("\n")
+      : `Lead gerado pelo funil ${flow?.name || "WhatsApp"}`;
+
+    // 7. Insert deal (create card in pipeline)
+    await db.from("deals").insert({
+      account_id: run.account_id,
+      user_id: run.user_id,
+      pipeline_id: targetPipelineId,
+      stage_id: targetStageId,
+      contact_id: run.contact_id,
+      title: dealTitle,
+      value: specificConfig?.value ?? 0,
+      currency: "BRL",
+      origin: `Funil: ${flow?.name || "WhatsApp"}`,
+      status: "open",
+      notes,
+    });
+  } catch (dealErr) {
+    console.error("[flows] syncFlowRunToPipelineDeal error:", dealErr);
+  }
 }
 
 // ============================================================
@@ -950,6 +1098,9 @@ async function advanceFromNodeKey(
             .eq("id", run.id);
         }
       }
+      if (node.node_type === "crm_lead") {
+        await syncFlowRunToPipelineDeal(db, run, node.config as any);
+      }
       currentKey = (node.config as { next_node_key?: string }).next_node_key || "";
       continue;
     }
@@ -1122,10 +1273,12 @@ async function advanceFromNodeKey(
       return { outcome: "advanced" };
     }
     if (node.node_type === "handoff") {
+      await syncFlowRunToPipelineDeal(db, run);
       await executeHandoff(db, run, node);
       return { outcome: "handed_off" };
     }
     if (node.node_type === "end") {
+      await syncFlowRunToPipelineDeal(db, run);
       await logEvent(db, run.id, "completed", node.node_key);
       await endRun(db, run.id, "completed", "end_node");
       return { outcome: "completed" };
@@ -1218,12 +1371,24 @@ export async function dispatchInboundToFlows(
       return handleReplyForActiveRun(db, activeRun, input.message, nodes);
     }
 
+    // Resolve channelId if omitted
+    let channelId = input.channelId;
+    if (!channelId && input.conversationId) {
+      const { data: conv } = await db
+        .from("conversations")
+        .select("channel_id")
+        .eq("id", input.conversationId)
+        .maybeSingle();
+      channelId = conv?.channel_id;
+    }
+
     // No active run → look for a flow whose entry trigger matches.
     const flow = await findEntryFlow(
       db,
       input.accountId,
       input.message,
       input.isFirstInboundMessage,
+      channelId,
     );
     if (!flow || !flow.entry_node_id) {
       return { consumed: false, outcome: "no_match" };
@@ -1319,6 +1484,44 @@ async function handleReplyForActiveRun(
         // re-SELECT the whole row.
         run.vars = newVars;
         run.reprompt_count = 0;
+
+        // Persist captured contact info (email, name, company) directly to contacts table
+        if (run.contact_id) {
+          const varLower = cfg.var_key.toLowerCase();
+          const isEmail =
+            currentNode.node_type === "collect_email" ||
+            varLower === "email" ||
+            varLower === "e-mail" ||
+            varLower === "lead_email";
+          const isName =
+            varLower === "name" ||
+            varLower === "nome" ||
+            varLower === "lead_name";
+          const isCompany =
+            varLower === "company" ||
+            varLower === "empresa";
+
+          const contactPatch: Record<string, string> = {};
+          if (isEmail && captured.includes("@") && captured.includes(".")) {
+            contactPatch.email = captured;
+          }
+          if (isName && captured.length >= 2) {
+            contactPatch.name = captured;
+          }
+          if (isCompany && captured.length >= 2) {
+            contactPatch.company = captured;
+          }
+          if (Object.keys(contactPatch).length > 0) {
+            await db
+              .from("contacts")
+              .update(contactPatch)
+              .eq("id", run.contact_id);
+          }
+          if (isEmail || isName) {
+            await syncFlowRunToPipelineDeal(db, run);
+          }
+        }
+
         await logEvent(db, run.id, "node_entered", currentNode.node_key, {
           captured_key: cfg.var_key,
           captured_length: captured.length,

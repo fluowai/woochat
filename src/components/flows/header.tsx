@@ -151,13 +151,13 @@ export function EditorHeader({ onOpenTestChat, onOpenShare, onOpenPipeline }: Ed
               variant="outline"
               size="sm"
               onClick={onOpenPipeline}
-              className="gap-1.5 border-blue-500/40 text-blue-400 hover:bg-blue-500/10 text-xs shadow-xs"
-              title="Configurar funil de vendas (pipeline) de destino dos leads capturados"
+              className="gap-1.5 border-primary/40 text-primary hover:bg-primary/10 text-xs shadow-xs"
+              title="Vincular instância WhatsApp e Pipeline do CRM (geração de cards)"
             >
               <GitBranch className="h-3.5 w-3.5" />
-              <span>Pipeline</span>
-              {Boolean(state.trigger_config?.pipeline_id) && (
-                <span className="size-1.5 rounded-full bg-blue-400"></span>
+              <span>Conexão & CRM</span>
+              {Boolean(state.trigger_config?.pipeline_id || state.trigger_config?.channel_id) && (
+                <span className="size-1.5 rounded-full bg-primary animate-pulse" />
               )}
             </Button>
           )}
