@@ -12,6 +12,15 @@
 | Resolução de Rotas e Grafos | `npx vitest run src/lib/flows/edges.test.ts src/lib/flows/validate.test.ts` | ✅ 60 testes aprovados (`ab_split`, `meta_flow`, reachability) |
 
 
+## Resolução de Paridade i18n & Gates de CI (2026-11-19)
+
+| Gate | Comando | Resultado |
+|---|---|---|
+| Paridade de Mensagens i18n | `npx vitest run src/i18n/messages.test.ts` | ✅ 10/10 testes aprovados (en, pt, es, ko sincronizados) |
+| Suíte Completa de Testes | `npm test` | ✅ 164 arquivos / 1648 testes aprovados (100% verde) |
+| Typecheck do Projeto | `npm run typecheck` | ✅ 0 erros (exit code 0) |
+| Linter ESLint (CI Gate) | `npm run lint` | ✅ 0 erros, 286 warnings (exit code 0) |
+
 ## Agentes de IA Autônomos 100% Funcionais — Ferramentas, Webhook WAHA & Debounce (2026-11-19)
 
 | Gate | Comando | Resultado |

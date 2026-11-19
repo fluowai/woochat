@@ -1366,7 +1366,9 @@
       },
       "categories": {
         "messaging": "Messaging",
+        "inputs": "Questions & Inputs",
         "logic": "Logic & data",
+        "integrations": "Integrations & Actions",
         "flow": "Flow control"
       },
       "nodes": {
@@ -1390,13 +1392,85 @@
           "label": "Send media",
           "blurb": "Sends an image, video, or document"
         },
+        "embed": {
+          "label": "Embed Web",
+          "blurb": "Embeds an iframe or interactive link"
+        },
         "collect_input": {
           "label": "Collect input",
           "blurb": "Asks a question, saves the reply"
         },
+        "collect_number": {
+          "label": "Number",
+          "blurb": "Collects and validates a numeric value"
+        },
+        "collect_email": {
+          "label": "Email",
+          "blurb": "Collects and validates an email format"
+        },
+        "collect_phone": {
+          "label": "Phone / WhatsApp",
+          "blurb": "Collects a phone number"
+        },
+        "collect_date": {
+          "label": "Date / Time",
+          "blurb": "Collects a date for scheduling"
+        },
+        "rating": {
+          "label": "Rating / NPS",
+          "blurb": "Collects star ratings or a 1-10 score"
+        },
+        "collect_file": {
+          "label": "File Upload",
+          "blurb": "Allows lead to upload a file or document"
+        },
+        "payment": {
+          "label": "Payment / Checkout",
+          "blurb": "Generates a payment link for direct conversion"
+        },
         "condition": {
           "label": "If / else",
           "blurb": "Branches on a rule"
+        },
+        "set_variable": {
+          "label": "Set Variable",
+          "blurb": "Saves a custom value to a variable"
+        },
+        "wait_delay": {
+          "label": "Wait Delay",
+          "blurb": "Pauses execution simulating typing status"
+        },
+        "redirect": {
+          "label": "Redirect URL",
+          "blurb": "Opens an external page for the user"
+        },
+        "code_script": {
+          "label": "Execute JS Code",
+          "blurb": "Runs custom JavaScript code"
+        },
+        "webhook": {
+          "label": "HTTP Webhook",
+          "blurb": "Sends or receives data via external webhook"
+        },
+        "http_fetch": {
+          "label": "HTTP Request",
+          "blurb": "Calls external REST APIs via HTTP"
+        },
+        "ai_chat": {
+          "label": "AI Assistant",
+          "blurb": "Generates intelligent responses via AI"
+        },
+        "crm_lead": {
+          "label": "Create CRM Lead",
+          "blurb": "Creates a deal and adds contact to the CRM pipeline"
+        },
+        "send_email": {
+          "label": "Send Email",
+          "blurb": "Sends an email notification"
+        },
+        "google_sheets": {
+          "label": "Google Sheets",
+          "blurb": "Appends or updates a row in Google Sheets"
         },
         "ab_split": {
           "label": "A/B Split",

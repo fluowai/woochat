@@ -1366,7 +1366,9 @@
       },
       "categories": {
         "messaging": "메시징",
+        "inputs": "질문 및 입력",
         "logic": "로직 & 데이터",
+        "integrations": "연동 및 액션",
         "flow": "플로우 제어"
       },
       "nodes": {
@@ -1390,13 +1392,93 @@
           "label": "미디어 보내기",
           "blurb": "이미지, 동영상, 문서를 보냅니다"
         },
+        "embed": {
+          "label": "웹 임베드",
+          "blurb": "iFrame 또는 대화형 링크를 삽입합니다"
+        },
         "collect_input": {
           "label": "입력 수집",
           "blurb": "질문을 하고 응답을 저장합니다"
         },
+        "collect_number": {
+          "label": "숫자",
+          "blurb": "숫자 값을 수집하고 유효성을 검사합니다"
+        },
+        "collect_email": {
+          "label": "이메일",
+          "blurb": "이메일 형식을 수집하고 검증합니다"
+        },
+        "collect_phone": {
+          "label": "전화번호 / WhatsApp",
+          "blurb": "전화번호를 수집합니다"
+        },
+        "collect_date": {
+          "label": "날짜 / 시간",
+          "blurb": "일정 예약을 위한 날짜를 수집합니다"
+        },
+        "rating": {
+          "label": "평가 / NPS",
+          "blurb": "별점 또는 1-10점 평가를 수집합니다"
+        },
+        "collect_file": {
+          "label": "파일 업로드",
+          "blurb": "파일 또는 증빙 서류를 업로드할 수 있습니다"
+        },
+        "payment": {
+          "label": "결제 / 결제 링크",
+          "blurb": "직접 전환을 위한 결제 링크를 생성합니다"
+        },
         "condition": {
           "label": "만약 / 아니면",
           "blurb": "규칙에 따라 분기합니다"
+        },
+        "set_variable": {
+          "label": "변수 설정",
+          "blurb": "사용자 지정 값을 변수에 저장합니다"
+        },
+        "wait_delay": {
+          "label": "지연 대기",
+          "blurb": "입력 중 상태를 시뮬레이션하며 실행을 일시 정지합니다"
+        },
+        "redirect": {
+          "label": "URL 리디렉션",
+          "blurb": "외부 페이지를 방문자에게 엽니다"
+        },
+        "code_script": {
+          "label": "JS 코드 실행",
+          "blurb": "사용자 정의 JavaScript 코드를 실행합니다"
+        },
+        "webhook": {
+          "label": "HTTP 웹훅",
+          "blurb": "외부 API로 데이터를 보내거나 조회합니다"
+        },
+        "http_fetch": {
+          "label": "HTTP 요청",
+          "blurb": "외부 REST API를 호출합니다"
+        },
+        "ai_chat": {
+          "label": "인공지능 어시스턴트",
+          "blurb": "AI를 통해 지능적인 답변을 생성합니다"
+        },
+        "crm_lead": {
+          "label": "CRM 리드 생성",
+          "blurb": "파이프라인에 딜을 생성하고 연락처를 등록합니다"
+        },
+        "send_email": {
+          "label": "이메일 보내기",
+          "blurb": "이메일 알림을 발송합니다"
+        },
+        "google_sheets": {
+          "label": "Google 스프레드시트",
+          "blurb": "Google 스프레드시트에 행을 추가하거나 업데이트합니다"
+        },
+        "ab_split": {
+          "label": "A/B 테스트",
+          "blurb": "트래픽을 여러 분기로 무작위 분할합니다"
+        },
+        "meta_flow": {
+          "label": "WhatsApp Flow",
+          "blurb": "기본 WhatsApp 양식 플로우를 실행합니다"
         },
         "set_tag": {
           "label": "연락처 태그 지정",

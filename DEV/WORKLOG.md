@@ -2,6 +2,22 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-19 — Paridade de Catálogos i18n & Aprovação Completa do CI (1648/1648 testes)
+
+- **Contexto**:
+  - Falha reportada pelo CI do GitHub Actions no workflow de PR/Push (#63) durante a execução de `npm test`.
+  - O teste estrito de paridade de internacionalização `src/i18n/messages.test.ts` verificou divergência entre `en.json` (fonte da verdade) e as traduções em `pt.json`, `es.json` e `ko.json` para as categorias e nós dos blocos de funis/Typebot (`inputs`, `integrations`, `collect_*`, `ai_chat`, `payment`, `rating`, `wait_delay`, etc.).
+- **O que mudou**:
+  - `messages/en.json`: Adicionadas chaves em inglês correspondentes a todas as categorias e nós de funis adicionados em `pt.json`.
+  - `messages/es.json`: Traduzidas e incluídas as categorias e nós em espanhol.
+  - `messages/ko.json`: Traduzidas e incluídas as categorias e nós em coreano.
+- **Validação**:
+  - `npx vitest run src/i18n/messages.test.ts`: 10/10 testes aprovados.
+  - `npm test`: 164 arquivos / 1648 testes aprovados (100% verde).
+  - `npm run typecheck`: 0 erros.
+  - `npm run lint`: 0 erros.
+
+
 ## 2026-11-19 — Funis 100% Typebot + Conexão Dual (WAHA e Meta Cloud API) + 6 Grandes Inovações (Import/Export .json, Inspetor ao Vivo, IA Prompt-to-Funnel, Heatmap Drop-off, Teste A/B e WhatsApp Flows)
 
 - **Contexto e Solicitação do Maestro**:

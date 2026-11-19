@@ -1366,7 +1366,9 @@
       },
       "categories": {
         "messaging": "Mensajería",
+        "inputs": "Preguntas y Captura",
         "logic": "Lógica y datos",
+        "integrations": "Integraciones y Acciones",
         "flow": "Control de flujo"
       },
       "nodes": {
@@ -1390,13 +1392,93 @@
           "label": "Enviar archivo",
           "blurb": "Envía una imagen, video o documento"
         },
+        "embed": {
+          "label": "Incrustar Web",
+          "blurb": "Incrusta un iframe o enlace interactivo"
+        },
         "collect_input": {
           "label": "Capturar respuesta",
           "blurb": "Hace una pregunta y guarda la respuesta"
         },
+        "collect_number": {
+          "label": "Número",
+          "blurb": "Captura y valida un valor numérico"
+        },
+        "collect_email": {
+          "label": "Correo electrónico",
+          "blurb": "Captura y valida formato de correo electrónico"
+        },
+        "collect_phone": {
+          "label": "Teléfono / WhatsApp",
+          "blurb": "Captura número de teléfono"
+        },
+        "collect_date": {
+          "label": "Fecha / Hora",
+          "blurb": "Captura fecha para agendamiento"
+        },
+        "rating": {
+          "label": "Calificación / NPS",
+          "blurb": "Captura calificación por estrellas o nota 1-10"
+        },
+        "collect_file": {
+          "label": "Subir archivo",
+          "blurb": "Permite que el contacto suba un archivo o documento"
+        },
+        "payment": {
+          "label": "Pago / Checkout",
+          "blurb": "Genera enlace de pago para conversión directa"
+        },
         "condition": {
           "label": "Si / si no",
           "blurb": "Ramifica según una regla"
+        },
+        "set_variable": {
+          "label": "Definir variable",
+          "blurb": "Guarda un valor personalizado en una variable"
+        },
+        "wait_delay": {
+          "label": "Pausa (Delay)",
+          "blurb": "Pausa la ejecución simulando estado escribiendo"
+        },
+        "redirect": {
+          "label": "Redirigir URL",
+          "blurb": "Abre página externa para el usuario"
+        },
+        "code_script": {
+          "label": "Ejecutar código JS",
+          "blurb": "Ejecuta script JavaScript personalizado"
+        },
+        "webhook": {
+          "label": "Webhook HTTP",
+          "blurb": "Envía o consulta API externa vía webhook"
+        },
+        "http_fetch": {
+          "label": "Petición HTTP",
+          "blurb": "Consulta o envía datos a APIs REST externas"
+        },
+        "ai_chat": {
+          "label": "Inteligencia Artificial",
+          "blurb": "Genera respuestas inteligentes vía IA"
+        },
+        "crm_lead": {
+          "label": "Crear lead en CRM",
+          "blurb": "Crea negocio y registra contacto en el pipeline"
+        },
+        "send_email": {
+          "label": "Enviar correo",
+          "blurb": "Envía notificación por correo electrónico"
+        },
+        "google_sheets": {
+          "label": "Google Sheets",
+          "blurb": "Guarda o actualiza fila en Google Sheets"
+        },
+        "ab_split": {
+          "label": "Prueba A/B",
+          "blurb": "Divide el tráfico aleatoriamente entre ramas"
+        },
+        "meta_flow": {
+          "label": "WhatsApp Flow",
+          "blurb": "Abre formulario nativo de WhatsApp"
         },
         "set_tag": {
           "label": "Etiquetar contacto",
