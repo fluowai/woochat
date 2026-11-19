@@ -133,27 +133,23 @@ export default function PlatformFreeLlmPage() {
   const handleTestMasterConnection = async () => {
     setTestingConnection(true);
     try {
-      const testUrl = `${baseUrl.trim().replace(/\/+$/, '')}/chat/completions`;
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (apiKey.trim()) {
-        headers['Authorization'] = `Bearer ${apiKey.trim()}`;
-      }
-      const res = await fetch(testUrl, {
+      const res = await fetch('/api/platform/freellm', {
         method: 'POST',
-        headers,
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: defaultModel || 'auto',
-          messages: [{ role: 'user', content: 'ping' }],
-          max_tokens: 5,
+          action: 'test',
+          baseUrl,
+          apiKey,
+          defaultModel,
         }),
-        signal: AbortSignal.timeout(7000),
       });
 
-      if (res.ok) {
-        toast.success('Conexão com o endpoint FreeLLM validada com sucesso!');
-      } else {
-        toast.error(`FreeLLM retornou HTTP ${res.status}: ${res.statusText}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
       }
+
+      toast.success('Conexão com o endpoint FreeLLM validada com sucesso pelo servidor!');
     } catch (err: unknown) {
       toast.error(`Erro ao conectar com ${baseUrl}: ${err instanceof Error ? err.message : 'Falha'}`);
     } finally {

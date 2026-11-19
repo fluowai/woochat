@@ -5,6 +5,7 @@ import {
   getPlatformFreeLlmConfig,
   savePlatformFreeLlmConfig,
   listAllAccountFreeLlmCredits,
+  getEffectiveFreeLlmMasterKey,
 } from '@/lib/ai/freellm-platform'
 
 /**
@@ -53,6 +54,44 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null)
     if (!body || typeof body !== 'object') {
       return NextResponse.json({ error: 'Corpo da requisição inválido.' }, { status: 400 })
+    }
+
+    if (body.action === 'test') {
+      const candidateBaseUrl = typeof body.baseUrl === 'string' && body.baseUrl.trim()
+        ? body.baseUrl.trim()
+        : 'https://free.wootech.com.br/v1'
+
+      let candidateKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : ''
+      if (!candidateKey) {
+        candidateKey = await getEffectiveFreeLlmMasterKey(supabase)
+      }
+
+      const testEndpoint = `${candidateBaseUrl.replace(/\/+$/, '')}/chat/completions`
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      if (candidateKey) {
+        headers['Authorization'] = `Bearer ${candidateKey}`
+      }
+
+      const res = await fetch(testEndpoint, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: typeof body.defaultModel === 'string' && body.defaultModel.trim() ? body.defaultModel.trim() : 'auto',
+          messages: [{ role: 'user', content: 'ping' }],
+          max_tokens: 5,
+        }),
+        signal: AbortSignal.timeout(10000),
+      })
+
+      if (!res.ok) {
+        const text = await res.text().catch(() => '')
+        return NextResponse.json(
+          { error: `FreeLLM retornou HTTP ${res.status}: ${text || res.statusText}` },
+          { status: 400 },
+        )
+      }
+
+      return NextResponse.json({ ok: true, success: true })
     }
 
     const { baseUrl, apiKey, defaultModel, isActive } = body

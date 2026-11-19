@@ -2,6 +2,22 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-19 — Correção de CORS no Teste do FreeLLM & Adição do Link no Menu Mega Admin
+
+- **Diagnóstico**:
+  - Ao clicar no botão de teste de conexão no painel do Mega Admin (`/platform/freellm`), o navegador disparava `fetch('https://free.wootech.com.br/v1/chat/completions')` diretamente do client (`https://woochat.wootech.com.br`). Como o servidor da API FreeLLM não expõe cabeçalhos de preflight OPTIONS CORS para navegadores de terceiros, o Chrome bloqueava a requisição (`Access to fetch at ... blocked by CORS policy`).
+  - O item de menu do FreeLLM não constava no menu lateral da barra do Mega Admin em `sidebar.tsx`.
+  - A chave de tradução `Settings.sections.integrations` estava ausente nos arquivos de mensagens.
+- **Implementações**:
+  - `src/app/api/platform/freellm/route.ts`: Adicionado suporte ao `action: 'test'` na rota POST, intermediando o teste de conexão pelo servidor backend Node.js (sem restrições de CORS de navegador) e retornando o status para o frontend.
+  - `src/app/(dashboard)/platform/freellm/page.tsx`: Atualizado `handleTestMasterConnection` para chamar a rota interna `/api/platform/freellm` em vez de chamar diretamente a URL externa do FreeLLM pelo navegador.
+  - `src/components/layout/sidebar.tsx`: Adicionado o link de navegação **FreeLLM & IA** (`/platform/freellm`) na barra lateral do Mega Admin.
+  - `messages/` (`pt.json`, `en.json`, `es.json`, `ko.json`): Adicionadas as chaves `Sidebar.platformFreeLlm` e `Settings.sections.integrations`.
+- **Validação**:
+  - `npm run typecheck` (`tsc --noEmit`): 0 erros.
+  - `npx vitest run src/i18n/messages.test.ts`: 10/10 testes aprovados.
+- **Arquivos**: `src/app/api/platform/freellm/route.ts`, `src/app/(dashboard)/platform/freellm/page.tsx`, `src/components/layout/sidebar.tsx`, `messages/pt.json`, `messages/en.json`, `messages/es.json`, `messages/ko.json`, `DEV/WORKLOG.md`.
+
 ## 2026-11-19 — Integração Completa do FreeLLM e Gestão de Créditos de Plataforma pelo Mega Admin
 
 - **Contexto e Requisitos**:

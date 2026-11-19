@@ -173,6 +173,7 @@ export function Sidebar({
       items.push({ href: "/platform/licenses", labelKey: "platformLicenses", icon: KeyRound });
       items.push({ href: "/platform/plans", labelKey: "platformPlans", icon: Layers });
       items.push({ href: "/platform/tenants", labelKey: "platformTenants", icon: Users });
+      items.push({ href: "/platform/freellm", labelKey: "platformFreeLlm", icon: Bot });
       items.push({ href: "/platform/audit", labelKey: "platformAudit", icon: Activity });
       return items;
     }
