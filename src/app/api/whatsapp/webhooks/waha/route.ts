@@ -7,6 +7,8 @@ import { toConnectionState } from '@/app/api/whatsapp/instances/route';
 import { wahaSessions } from '@/lib/whatsapp/providers/waha-provider';
 import { extensionForMime } from '@/lib/media/filename';
 import { ensureContactAvatar } from '@/lib/whatsapp/avatar';
+import { dispatchInboundToFlows } from '@/lib/flows/engine';
+import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply';
 
 function db() {
   return createClient(
@@ -613,6 +615,38 @@ export async function POST(request: NextRequest) {
           phone,
           replyContent: text || undefined,
         }).catch(() => null);
+
+        // Dispatch inbound message to Flows engine (official + non-official parity)
+        if (!isGroup) {
+          const flowRes = await dispatchInboundToFlows({
+            accountId: channel.account_id,
+            userId: ownerUserId,
+            contactId,
+            conversationId,
+            message: {
+              kind: 'text',
+              text: text || '',
+              meta_message_id: externalMessageId || '',
+            },
+            isFirstInboundMessage: (existingConv?.unread_count ?? 0) === 0,
+          }).catch((err) => {
+            console.error('[waha-webhook] dispatchInboundToFlows error:', err);
+            return { consumed: false };
+          });
+
+          // Trigger AI Auto-reply when message was not consumed by a deterministic flow
+          if (!flowRes?.consumed && text && text.trim().length > 0) {
+            void dispatchInboundToAiReply({
+              accountId: channel.account_id,
+              conversationId,
+              contactId,
+              configOwnerUserId: ownerUserId || channel.user_id || channel.account_id,
+              inboundMessageId: externalMessageId || undefined,
+            }).catch((aiErr) => {
+              console.error('[waha-webhook] dispatchInboundToAiReply error:', aiErr);
+            });
+          }
+        }
       }
     }
   }

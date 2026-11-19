@@ -1,5 +1,28 @@
 # DEV/VERIFY.md — verificação
 
+## Funis 100% Typebot + Conexão Dual (WAHA e Meta) + 6 Grandes Inovações (2026-11-19)
+
+| Gate | Comando | Resultado |
+|---|---|---|
+| Typecheck do Projeto | `npx tsc --noEmit` | ✅ 0 erros (exit code 0) |
+| Testes do Motor de Funis | `npx vitest run src/lib/flows` | ✅ 7 arquivos / 120 testes aprovados (100% verde) |
+| Testes de Componentes e Estado | `npx vitest run src/components/flows` | ✅ 2 arquivos / 14 testes aprovados (100% verde) |
+| Testes de Webhook & Conexão WhatsApp | `npx vitest run src/app/api/whatsapp` | ✅ 7 arquivos / 60 testes aprovados (100% verde) |
+| Importador/Exportador Nativo Typebot | `npx vitest run src/lib/flows/typebot-converter.test.ts` | ✅ 2 testes aprovados (paridade de conversão v2/v3/v6) |
+| Resolução de Rotas e Grafos | `npx vitest run src/lib/flows/edges.test.ts src/lib/flows/validate.test.ts` | ✅ 60 testes aprovados (`ab_split`, `meta_flow`, reachability) |
+
+
+## Agentes de IA Autônomos 100% Funcionais — Ferramentas, Webhook WAHA & Debounce (2026-11-19)
+
+| Gate | Comando | Resultado |
+|---|---|---|
+| Typecheck do Projeto | `npx tsc --noEmit` | ✅ 0 erros (exit code 0) |
+| Testes Unitários de IA & Tools | `npx vitest run src/lib/ai` | ✅ 14 arquivos / 92 testes aprovados (100% verde) |
+| Testes de Webhooks & WhatsApp | `npx vitest run src/app/api/whatsapp src/lib/whatsapp` | ✅ 36 arquivos / 464 testes aprovados (100% verde) |
+| Tool Execution Engine | `npx vitest run src/lib/ai/tools.test.ts` | ✅ 6 testes aprovados (`schedule_meeting`, `qualify_lead`, `update_crm_stage`, `transfer_to_human`, `search_knowledge_base`) |
+| Debounce Buffer & Contexto SDR | `npx vitest run src/lib/ai/auto-reply.test.ts` | ✅ 12 testes aprovados |
+
+
 ## Redesign do Popup de Cadências em 2 Colunas (2026-11-11)
 
 | Gate | Comando | Resultado |

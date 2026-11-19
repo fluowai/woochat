@@ -15,6 +15,13 @@ export interface ProviderArgs {
   timeoutMs: number
   /** Custom OpenAI-compatible base URL; omitted for native providers. */
   baseUrl?: string | null
+  /** Optional execution context for autonomous tools */
+  toolContext?: {
+    accountId: string
+    conversationId?: string
+    contactId?: string
+    userId?: string
+  }
 }
 
 /**

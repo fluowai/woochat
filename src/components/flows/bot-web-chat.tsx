@@ -32,7 +32,15 @@ import {
   Users,
   Radio,
   Disc,
+  Database,
+  Braces,
+  Copy,
+  Plus,
+  Layers,
+  Split,
+  X,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -55,6 +63,11 @@ export interface ChatMessage {
   };
   isHandoff?: boolean;
   isEnd?: boolean;
+  metaFlow?: {
+    flowId: string;
+    cta: string;
+    screenId?: string;
+  };
   timestamp: string;
 }
 
@@ -116,6 +129,9 @@ export function BotWebChat({
   // Variables captured from lead (e.g. name, email, company, phone)
   const [variables, setVariables] = useState<Record<string, string>>({});
   const varsRef = useRef<Record<string, string>>({});
+  const [showInspector, setShowInspector] = useState(false);
+  const [newVarKey, setNewVarKey] = useState('');
+  const [newVarVal, setNewVarVal] = useState('');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -502,6 +518,63 @@ export function BotWebChat({
             }
           }
           if (config.next_node_key) {
+            executeNode(config.next_node_key, currentVars);
+          }
+          break;
+        }
+
+        case 'ab_split': {
+          const split = typeof config.split_percentage === 'number' ? config.split_percentage : 50;
+          const roll = Math.random() * 100;
+          const branch = roll < split ? 'A' : 'B';
+          const nextKey = branch === 'A' ? config.branch_a_next_node_key : config.branch_b_next_node_key;
+          const label = branch === 'A' ? config.branch_a_label || 'Ramo A' : config.branch_b_label || 'Ramo B';
+
+          const updated = {
+            ...currentVars,
+            _teste_ab_ramo: `Ramo ${branch} (${label})`,
+          };
+          varsRef.current = updated;
+          setVariables(updated);
+
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `ab-${Date.now()}`,
+              sender: 'bot',
+              text: `🔀 [Teste A/B]: Direcionado para ${label} (${branch === 'A' ? split : 100 - split}%)`,
+              timestamp: getTimeString(),
+            },
+          ]);
+
+          if (nextKey) {
+            await new Promise((r) => setTimeout(r, 600));
+            executeNode(nextKey, updated);
+          }
+          break;
+        }
+
+        case 'meta_flow': {
+          const body = interpolateVariables(
+            config.body_text || 'Por favor, preencha o formulário interativo abaixo:',
+            currentVars,
+          );
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `flow-${Date.now()}`,
+              sender: 'bot',
+              text: body,
+              metaFlow: {
+                flowId: config.flow_id || 'meta_flow_id',
+                cta: config.flow_cta || 'Abrir Formulário',
+                screenId: config.screen_id,
+              },
+              timestamp: getTimeString(),
+            },
+          ]);
+          if (config.next_node_key) {
+            await new Promise((r) => setTimeout(r, 800));
             executeNode(config.next_node_key, currentVars);
           }
           break;
@@ -1052,6 +1125,27 @@ export function BotWebChat({
               </>
             )}
 
+            {/* Live Variable Inspector Button */}
+            <Button
+              type="button"
+              variant={showInspector ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setShowInspector((prev) => !prev)}
+              className={`text-xs gap-1.5 h-8 px-2.5 rounded-lg font-medium transition-all ${
+                showInspector
+                  ? 'bg-primary text-primary-foreground border-primary hover:bg-primary/90'
+                  : isWhatsApp
+                    ? isDark
+                      ? 'border-[#2a3942] text-[#8696a0] hover:text-[#e9edef] hover:bg-[#374248]'
+                      : 'border-[#d1d7db] text-[#667781] hover:text-[#111b21] hover:bg-[#e9edef]'
+                    : 'border-border text-muted-foreground hover:text-foreground'
+              }`}
+              title="Inspetor de Variáveis em Tempo Real"
+            >
+              <Database className="size-3.5 text-primary" />
+              <span>Variáveis ({Object.keys(variables).length})</span>
+            </Button>
+
             {/* Restart Conversation */}
             <Button
               type="button"
@@ -1082,6 +1176,120 @@ export function BotWebChat({
             )}
           </div>
         </header>
+
+        {/* Live Variable Inspector Panel */}
+        {showInspector && (
+          <div className="absolute top-14 right-0 bottom-0 w-full sm:w-80 border-l border-border bg-background/95 backdrop-blur-md shadow-2xl z-30 flex flex-col animate-in slide-in-from-right duration-200">
+            <div className="p-3.5 border-b border-border flex items-center justify-between bg-muted/30">
+              <div className="flex items-center gap-2">
+                <span className="flex size-6 items-center justify-center rounded-md bg-primary/10 text-primary">
+                  <Database className="size-3.5" />
+                </span>
+                <span className="text-xs font-bold text-foreground">Inspetor de Variáveis</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowInspector(false)}
+                className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            {/* Variable injection form */}
+            <div className="p-3 border-b border-border flex flex-col gap-2 bg-muted/10">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Injetar Variável</span>
+              <div className="grid grid-cols-2 gap-1.5">
+                <Input
+                  placeholder="Chave (ex: plano)"
+                  value={newVarKey}
+                  onChange={(e) => setNewVarKey(e.target.value)}
+                  className="h-7 text-xs"
+                />
+                <Input
+                  placeholder="Valor (ex: VIP)"
+                  value={newVarVal}
+                  onChange={(e) => setNewVarVal(e.target.value)}
+                  className="h-7 text-xs"
+                />
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                className="h-7 text-xs gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90"
+                onClick={() => {
+                  if (!newVarKey.trim()) return;
+                  const updated = { ...varsRef.current, [newVarKey.trim()]: newVarVal.trim() };
+                  varsRef.current = updated;
+                  setVariables(updated);
+                  setNewVarKey('');
+                  setNewVarVal('');
+                  toast.success(`Variável {{vars.${newVarKey.trim()}}} definida!`);
+                }}
+              >
+                <Plus className="size-3.5" />
+                <span>Adicionar / Atualizar</span>
+              </Button>
+            </div>
+
+            {/* Variables list */}
+            <div className="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
+              {Object.keys(variables).length === 0 ? (
+                <div className="text-center py-8 text-xs text-muted-foreground">
+                  <Braces className="size-8 mx-auto mb-2 text-muted-foreground/40" />
+                  <p>Nenhuma variável capturada ainda.</p>
+                  <p className="text-[10px] mt-1 text-muted-foreground/60">Interaja com o bot ou injete acima.</p>
+                </div>
+              ) : (
+                Object.entries(variables).map(([k, v]) => (
+                  <div
+                    key={k}
+                    className="flex flex-col p-2.5 rounded-lg border border-border/60 bg-muted/20 hover:border-primary/40 transition-colors"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-mono font-semibold text-primary">
+                        {"{{"}{k}{"}}"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(String(v));
+                          toast.success(`Valor copiado!`);
+                        }}
+                        className="p-1 rounded text-muted-foreground hover:text-foreground"
+                        title="Copiar valor"
+                      >
+                        <Copy className="size-3" />
+                      </button>
+                    </div>
+                    <span className="text-xs text-foreground font-medium break-all mt-1 bg-background/50 p-1.5 rounded border border-border/30">
+                      {String(v)}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Footer with Copy All JSON */}
+            {Object.keys(variables).length > 0 && (
+              <div className="p-2.5 border-t border-border bg-muted/20">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full text-xs gap-1.5 h-7"
+                  onClick={() => {
+                    navigator.clipboard.writeText(JSON.stringify(variables, null, 2));
+                    toast.success('JSON copiado para a área de transferência!');
+                  }}
+                >
+                  <Copy className="size-3.5" />
+                  <span>Copiar Todas as Variáveis (JSON)</span>
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* ======================================================== */}
         {/* MESSAGES CANVAS WITH WHATSAPP DOODLE PATTERN              */}
@@ -1244,6 +1452,22 @@ export function BotWebChat({
                         )}
                       </div>
                     </div>
+
+                    {/* WhatsApp Native Flow Action Card */}
+                    {isBot && msg.metaFlow && (
+                      <div className="mt-1.5 flex flex-col gap-1 w-full max-w-[88%] sm:max-w-[70%] md:max-w-[62%]">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            toast.success(`Simulação: Formulário "${msg.metaFlow?.cta}" preenchido com sucesso!`)
+                          }
+                          className="w-full py-2.5 px-4 rounded-lg text-xs font-semibold shadow-2xs transition-all active:scale-[0.99] text-center border bg-[#00a884] text-white border-[#00a884] hover:bg-[#00a884]/90 flex items-center justify-center gap-2"
+                        >
+                          <Layers className="size-3.5" />
+                          <span>{msg.metaFlow.cta}</span>
+                        </button>
+                      </div>
+                    )}
 
                     {/* WhatsApp Interactive Quick Reply Option Buttons */}
                     {isBot && msg.buttons && msg.buttons.length > 0 && (

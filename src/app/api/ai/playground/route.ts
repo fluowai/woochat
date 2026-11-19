@@ -17,12 +17,9 @@ const MAX_TURNS = 20
 /**
  * POST /api/ai/playground  (agent+)
  *
- * Test-chat with the account's agent WITHOUT touching WhatsApp. Runs the
- * exact same path the auto-reply bot uses — knowledge-base retrieval +
- * `auto_reply` system prompt + the configured provider — so what you see
- * here is what a real customer would get. Reads the config even when the
- * master switch is off (requireActive:false) so you can try it before
- * going live. Stateless: the client sends the running transcript each turn.
+ * Test-chat with the account's autonomous agent WITHOUT touching WhatsApp.
+ * Runs the exact same path the auto-reply bot uses — knowledge-base retrieval +
+ * SDR context + autonomous tool execution + the configured provider.
  */
 export async function POST(request: Request) {
   try {
@@ -75,6 +72,38 @@ export async function POST(request: Request) {
       )
     }
 
+    // Check if SDR agent is active for this tenant
+    let sdrContext:
+      | {
+          agentName?: string
+          companyPitch?: string
+          objections?: Array<{ objection: string; response: string }>
+          bookingUrl?: string
+          minBantScore?: number
+        }
+      | undefined
+
+    try {
+      const { data: sdrData } = await supabase
+        .from('sdr_configurations')
+        .select('*')
+        .eq('account_id', accountId)
+        .eq('is_active', true)
+        .maybeSingle()
+
+      if (sdrData) {
+        sdrContext = {
+          agentName: sdrData.agent_name,
+          companyPitch: sdrData.company_pitch,
+          objections: sdrData.objection_playbook || [],
+          bookingUrl: sdrData.handoff_rules?.booking_url,
+          minBantScore: sdrData.handoff_rules?.min_bant_score,
+        }
+      }
+    } catch {
+      // Best-effort SDR config
+    }
+
     const knowledge = await retrieveKnowledge(
       supabase,
       accountId,
@@ -85,10 +114,20 @@ export async function POST(request: Request) {
       userPrompt: config.systemPrompt,
       mode: 'auto_reply',
       knowledge,
+      sdrContext,
     })
 
-    const { text, handoff } = await generateReply({ config, systemPrompt, messages })
-    return NextResponse.json({ reply: text, handoff })
+    const { text, handoff, actions } = await generateReply({
+      config,
+      systemPrompt,
+      messages,
+      toolContext: {
+        accountId,
+        userId,
+      },
+    })
+
+    return NextResponse.json({ reply: text, handoff, actions })
   } catch (err) {
     if (err instanceof AiError) {
       return NextResponse.json(

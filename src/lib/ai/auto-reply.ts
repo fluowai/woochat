@@ -14,7 +14,7 @@ import {
 import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
 
-interface DispatchArgs {
+export interface DispatchArgs {
   /** Tenancy key — drives config, contact, and whatsapp_config lookups. */
   accountId: string
   conversationId: string
@@ -22,34 +22,59 @@ interface DispatchArgs {
   /** The account's WhatsApp config owner, used for the outbound send's
    *  audit columns (mirrors how the flow runner passes it through). */
   configOwnerUserId: string
-  /** Meta's wamid of the customer message we're replying to. When set,
-   *  a typing indicator (which also marks it read) is shown while the
-   *  reply is generated. Optional so older callers keep working. */
+  /** Meta's wamid or external message ID of the customer message we're replying to. */
   inboundMessageId?: string
 }
+
+const DEBOUNCE_MS =
+  process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST) ? 0 : 2500
+
+const pendingDebounce = new Map<
+  string,
+  {
+    timer: NodeJS.Timeout
+    args: DispatchArgs
+  }
+>()
 
 /**
  * AI auto-reply for a freshly-arrived inbound message.
  *
- * Invoked from the WhatsApp webhook's `after()` block, only when no
- * deterministic flow consumed the message (flows win). Mirrors the flow
- * runner's contract: it owns its try/catch and NEVER throws — a failing
- * or slow LLM call must not affect the webhook's 200 to Meta.
- *
- * Eligibility gates (any → silent no-op):
- *   - AI off / auto-reply disabled for the account
- *   - a human agent is assigned (they own the thread)
- *   - auto-reply was disabled for this conversation (prior handoff)
- *   - the per-conversation reply cap is reached
- *   - there's nothing to reply to
- *
- * The 24h WhatsApp session window is inherently open here — we're
- * reacting to a customer message that just landed — so no separate
- * window check is needed.
+ * Invoked from WhatsApp webhooks (both WAHA and Meta Cloud API).
+ * Debounces rapid consecutive messages within 2.5 seconds to build
+ * a coherent context before generating a natural, humanized reply.
+ * Never throws — failures are logged and gracefully handled.
  */
 export async function dispatchInboundToAiReply(
   args: DispatchArgs,
 ): Promise<void> {
+  const { conversationId } = args
+
+  if (DEBOUNCE_MS <= 0) {
+    await processInboundAiReply(args)
+    return
+  }
+
+  const existing = pendingDebounce.get(conversationId)
+  if (existing) {
+    clearTimeout(existing.timer)
+  }
+
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(async () => {
+      pendingDebounce.delete(conversationId)
+      try {
+        await processInboundAiReply(args)
+      } finally {
+        resolve()
+      }
+    }, DEBOUNCE_MS)
+
+    pendingDebounce.set(conversationId, { timer, args })
+  })
+}
+
+async function processInboundAiReply(args: DispatchArgs): Promise<void> {
   const {
     accountId,
     conversationId,
@@ -64,14 +89,7 @@ export async function dispatchInboundToAiReply(
     const config = await loadAiConfig(db, accountId)
     if (!config || !config.autoReplyEnabled) return
 
-    // Deterministic, user-configured responders win over the LLM — the
-    // caller already excludes messages a Flow consumed. Message-level
-    // automations (`new_message_received` / `keyword_match`) are
-    // dispatched independently for this same inbound and may send their
-    // own reply, so if the account has any active one we stand down to
-    // avoid double-texting the customer. (Relationship triggers like
-    // `first_inbound_message` don't count — they're not per-message
-    // auto-responders.)
+    // Deterministic, user-configured responders win over the LLM
     const { data: autoResponders } = await db
       .from('automations')
       .select('id')
@@ -87,20 +105,14 @@ export async function dispatchInboundToAiReply(
       .eq('id', conversationId)
       .maybeSingle()
     if (convErr || !conv) return
-    if (conv.assigned_agent_id) return // a human owns this thread
-    if (conv.ai_autoreply_disabled) return // handed off / turned off here
-    // Cheap early-out; the authoritative cap check is the atomic claim
-    // below (this read can race a concurrent inbound).
+    if (conv.assigned_agent_id) return // human owns this thread
+    if (conv.ai_autoreply_disabled) return // handed off / turned off
     if (conv.ai_reply_count >= config.autoReplyMaxPerConversation) return
 
     const messages = await buildConversationContext(db, conversationId)
     if (messages.length === 0) return
 
-    // Account-wide throttle on the shared BYO key. The per-conversation
-    // cap bounds one thread; this bounds a burst across many threads (a
-    // marketing blast landing 200 replies at once) so we never run the
-    // owner's key past the provider's rate limit. Over the limit → skip
-    // the auto-reply; the inbound still sits in the inbox for a human.
+    // Throttle against rate limits
     const acctLimit = checkRateLimit(
       `ai-autoreply:${accountId}`,
       RATE_LIMITS.aiAutoReplyAccount,
@@ -112,23 +124,49 @@ export async function dispatchInboundToAiReply(
       return
     }
 
-    // Every gate has passed — we're committed to attempting a reply, so
-    // show the customer "typing…" (and mark their message read) while the
-    // retrieval + LLM round trips run. Meta clears the indicator after
-    // 25 s or when our reply lands, whichever is first, so there's
-    // nothing to undo on the handoff / no-text path. Strictly
-    // best-effort: a failed indicator must never cost us the reply.
     if (inboundMessageId) {
       await showTypingIndicator(db, accountId, inboundMessageId)
     }
 
-    // Ground the reply in the account's knowledge base (best-effort).
+    // Ground the reply in the account's knowledge base (RAG)
     const knowledge = await retrieveKnowledge(
       db,
       accountId,
       config,
       latestUserMessage(messages),
     )
+
+    // Check if SDR agent is active for this tenant
+    let sdrContext:
+      | {
+          agentName?: string
+          companyPitch?: string
+          objections?: Array<{ objection: string; response: string }>
+          bookingUrl?: string
+          minBantScore?: number
+        }
+      | undefined
+
+    try {
+      const { data: sdrData } = await db
+        .from('sdr_configurations')
+        .select('*')
+        .eq('account_id', accountId)
+        .eq('is_active', true)
+        .maybeSingle()
+
+      if (sdrData) {
+        sdrContext = {
+          agentName: sdrData.agent_name,
+          companyPitch: sdrData.company_pitch,
+          objections: sdrData.objection_playbook || [],
+          bookingUrl: sdrData.handoff_rules?.booking_url,
+          minBantScore: sdrData.handoff_rules?.min_bant_score,
+        }
+      }
+    } catch {
+      // Best-effort SDR config lookup
+    }
 
     // Check if this contact replied to a recent campaign with a dedicated replyAgent
     let campaignPromptOverride: string | null = null
@@ -143,7 +181,18 @@ export async function dispatchInboundToAiReply(
         .maybeSingle()
 
       const bc = (recentBroadcast as unknown as {
-        broadcasts?: { name?: string; audience_filter?: { replyAgent?: { name?: string; prompt?: string; tone?: string; handoffRule?: string; bookingUrl?: string } } }
+        broadcasts?: {
+          name?: string
+          audience_filter?: {
+            replyAgent?: {
+              name?: string
+              prompt?: string
+              tone?: string
+              handoffRule?: string
+              bookingUrl?: string
+            }
+          }
+        }
       })?.broadcasts
       const agent = bc?.audience_filter?.replyAgent
       if (agent?.prompt) {
@@ -165,19 +214,21 @@ export async function dispatchInboundToAiReply(
       userPrompt: campaignPromptOverride || config.systemPrompt,
       mode: 'auto_reply',
       knowledge,
+      sdrContext,
     })
 
     const { text, handoff, usage } = await generateReply({
       config,
       systemPrompt,
       messages,
+      toolContext: {
+        accountId,
+        conversationId,
+        contactId,
+        userId: configOwnerUserId,
+      },
     })
 
-    // Record token spend on the account's BYO key. Fire-and-forget so it
-    // never adds latency to the customer-facing send: `logAiUsage`
-    // swallows its own errors, so the floating promise can't reject.
-    // Logged regardless of handoff — the provider call happened either
-    // way.
     void logAiUsage(db, {
       accountId,
       conversationId,
@@ -188,13 +239,6 @@ export async function dispatchInboundToAiReply(
     })
 
     if (handoff || !text) {
-      // The model can't (or shouldn't) answer — stop auto-replying on
-      // this thread and hand it to a human. We (a) pause the bot here
-      // (sticky until re-enabled), (b) route the conversation to the
-      // configured handoff agent — null leaves it in the shared queue —
-      // and (c) leave a short internal note so whoever picks it up has
-      // context. Assigning fires the `on_conversation_assigned` trigger,
-      // which notifies the agent.
       const summary = buildHandoffSummary({
         messages,
         replyCount: conv.ai_reply_count ?? 0,
@@ -203,8 +247,6 @@ export async function dispatchInboundToAiReply(
         ai_autoreply_disabled: true,
         ai_handoff_summary: summary,
       }
-      // Only set the assignee when a target is configured AND the thread
-      // isn't already owned — never stomp an existing human assignment.
       if (config.handoffAgentId && !conv.assigned_agent_id) {
         update.assigned_agent_id = config.handoffAgentId
       }
@@ -212,11 +254,6 @@ export async function dispatchInboundToAiReply(
       return
     }
 
-    // Atomically claim a reply slot: the cap check + increment happen in
-    // one UPDATE, so concurrent inbounds can never overshoot the cap. If
-    // another inbound just took the last slot, `claimed` is false and we
-    // skip the send. (We consume a slot slightly before the send lands —
-    // fail-safe: under-reply rather than over-reply.)
     const { data: claimed, error: claimErr } = await db.rpc(
       'claim_ai_reply_slot',
       {
@@ -225,14 +262,10 @@ export async function dispatchInboundToAiReply(
       },
     )
     if (claimErr) {
-      // A real error here (vs. losing the cap race) is almost always a
-      // deploy issue — e.g. `claim_ai_reply_slot` not EXECUTE-able by the
-      // service role, or the migration not applied. Log it loudly: a
-      // silent return makes "auto-reply never fires" undiagnosable.
       console.error('[ai auto-reply] claim_ai_reply_slot failed:', claimErr)
       return
     }
-    if (claimed !== true) return // lost the per-conversation cap race
+    if (claimed !== true) return
 
     await engineSendText({
       accountId,
@@ -249,8 +282,7 @@ export async function dispatchInboundToAiReply(
 
 /**
  * Best-effort "typing…" for the inbound we're about to answer. Swallows
- * every failure (no WhatsApp config, bad token, Meta 4xx) with a warning
- * — the indicator is cosmetic, the reply is not.
+ * failures (no WhatsApp config, bad token, Meta 4xx) — cosmetic indicator.
  */
 async function showTypingIndicator(
   db: ReturnType<typeof supabaseAdmin>,

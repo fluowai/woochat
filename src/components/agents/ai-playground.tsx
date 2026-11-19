@@ -3,15 +3,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Bot, RotateCcw, Send, Loader2, UserCircle2, ArrowRight } from 'lucide-react';
+import { Bot, RotateCcw, Send, Loader2, UserCircle2, ArrowRight, Zap, CheckCircle2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+
+interface ActionExecution {
+  tool: string;
+  success: boolean;
+  data?: any;
+  error?: string;
+}
 
 interface Turn {
   role: 'user' | 'assistant';
   content: string;
   /** assistant-only: the agent signalled a human handoff on this turn. */
   handoff?: boolean;
+  actions?: ActionExecution[];
 }
 
 export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
@@ -37,7 +45,6 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
       const res = await fetch('/api/ai/playground', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        // Send only role+content — the server ignores anything else.
         body: JSON.stringify({
           messages: next.map((t) => ({ role: t.role, content: t.content })),
         }),
@@ -49,7 +56,6 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
         } else {
           toast.error(data.error ?? t('noReply'));
         }
-        // Roll the unsent user turn back so the transcript stays clean.
         setTurns(turns);
         setInput(text);
         return;
@@ -63,6 +69,7 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
               ? data.reply
               : '',
           handoff: Boolean(data.handoff),
+          actions: Array.isArray(data.actions) ? data.actions : undefined,
         },
       ]);
     } catch {
@@ -145,6 +152,22 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
               )}
             >
               {turn.content && <p className="whitespace-pre-wrap">{turn.content}</p>}
+
+              {turn.role === 'assistant' && turn.actions && turn.actions.length > 0 && (
+                <div className="mt-2 flex flex-col gap-1 border-t border-border/50 pt-1.5 text-xs">
+                  {turn.actions.map((act, idx) => (
+                    <div
+                      key={idx}
+                      className="inline-flex items-center gap-1.5 rounded-md bg-primary/10 px-2 py-1 font-mono text-[11px] text-primary"
+                    >
+                      <Zap className="h-3 w-3 shrink-0" />
+                      <span>Ação executada: <strong>{act.tool}</strong></span>
+                      {act.success && <CheckCircle2 className="h-3 w-3 text-emerald-500 ml-auto" />}
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {turn.role === 'assistant' && turn.handoff && (
                 <p
                   className={cn(

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Bot, Sparkles, Settings2, BarChart3, ShieldCheck } from 'lucide-react';
+import { Bot, Sparkles, Settings2, BarChart3, ShieldCheck, CheckCircle2, AlertCircle } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { AiPlayground } from '@/components/agents/ai-playground';
 import { AiUsageCard } from '@/components/agents/ai-usage';
@@ -19,6 +19,13 @@ export default function AgentsPage() {
   const canViewUsage = accountRole ? canEditSettings(accountRole) : false;
   const [tab, setTab] = useState<Tab>('playground');
   const [decided, setDecided] = useState(false);
+  const [configInfo, setConfigInfo] = useState<{
+    configured: boolean;
+    isActive?: boolean;
+    autoReplyEnabled?: boolean;
+    model?: string;
+    provider?: string;
+  } | null>(null);
 
   // Land first-time users on Setup, returning users on the Playground.
   useEffect(() => {
@@ -27,7 +34,16 @@ export default function AgentsPage() {
       try {
         const res = await fetch('/api/ai/config');
         const data = await res.json().catch(() => ({}));
-        if (!cancelled) setTab(data?.configured ? 'playground' : 'setup');
+        if (!cancelled) {
+          setConfigInfo({
+            configured: Boolean(data?.configured),
+            isActive: Boolean(data?.is_active),
+            autoReplyEnabled: Boolean(data?.auto_reply_enabled),
+            model: data?.model,
+            provider: data?.provider,
+          });
+          setTab(data?.configured ? 'playground' : 'setup');
+        }
       } catch {
         if (!cancelled) setTab('setup');
       } finally {
@@ -41,15 +57,40 @@ export default function AgentsPage() {
 
   return (
     <div>
-      <div className="flex items-center gap-2">
-        <Bot className="h-6 w-6 text-primary" />
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          {t('title')}
-        </h1>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <Bot className="h-6 w-6 text-primary" />
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">
+              {t('title')}
+            </h1>
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {t('description')}
+          </p>
+        </div>
+
+        {configInfo && (
+          <div className="flex items-center gap-2">
+            {configInfo.configured && configInfo.isActive && configInfo.autoReplyEnabled ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Agente Autônomo Ativo no WhatsApp (WAHA & Meta)
+              </span>
+            ) : configInfo.configured ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-600 dark:text-amber-400">
+                <AlertCircle className="h-3.5 w-3.5" />
+                Agente em modo Rascunho / Playground
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">
+                <Bot className="h-3.5 w-3.5" />
+                Agente Não Configurado
+              </span>
+            )}
+          </div>
+        )}
       </div>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {t('description')}
-      </p>
 
       {decided && (
         <Tabs

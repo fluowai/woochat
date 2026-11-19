@@ -1472,6 +1472,14 @@
           "label": "Google Planilhas",
           "blurb": "Salva ou atualiza linha no Google Sheets"
         },
+        "ab_split": {
+          "label": "Teste A/B",
+          "blurb": "Divide o tráfego em ramificações aleatórias"
+        },
+        "meta_flow": {
+          "label": "WhatsApp Flow",
+          "blurb": "Abre formulário nativo do WhatsApp"
+        },
         "set_tag": {
           "label": "Marcar contato",
           "blurb": "Adiciona ou remove uma tag do contato"

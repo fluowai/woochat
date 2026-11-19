@@ -1398,6 +1398,14 @@
           "label": "If / else",
           "blurb": "Branches on a rule"
         },
+        "ab_split": {
+          "label": "A/B Split",
+          "blurb": "Splits traffic randomly between branches"
+        },
+        "meta_flow": {
+          "label": "WhatsApp Flow",
+          "blurb": "Launches a native WhatsApp form flow"
+        },
         "set_tag": {
           "label": "Tag contact",
           "blurb": "Adds or removes a contact tag"

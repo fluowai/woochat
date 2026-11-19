@@ -54,6 +54,7 @@ export interface AiUsage {
 export interface ProviderResult {
   text: string
   usage: AiUsage | null
+  actions?: Array<{ tool: string; success: boolean; data?: unknown; error?: string }>
 }
 
 /** Outcome of a generation call. */

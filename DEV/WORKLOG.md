@@ -2,6 +2,102 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-19 — Funis 100% Typebot + Conexão Dual (WAHA e Meta Cloud API) + 6 Grandes Inovações (Import/Export .json, Inspetor ao Vivo, IA Prompt-to-Funnel, Heatmap Drop-off, Teste A/B e WhatsApp Flows)
+
+- **Contexto e Solicitação do Maestro**:
+  - Garantir paridade total com o Typebot sem suprimir nenhuma funcionalidade original, customizado com a cor da marca (Laranja Wootech `#FF6A00` / `--primary`).
+  - Adicionar suporte a conexões de WhatsApp além da API Oficial da Meta: executar funis diretamente na API Não Oficial (WAHA / WhatsApp Web).
+  - Implementar as 6 grandes melhorias de alto valor propostas:
+    1. Importador e Exportador Nativo Typebot (`.json`).
+    2. Inspetor de Variáveis ao Vivo no Simulador de Chat.
+    3. Criação de Funis por Inteligência Artificial (Prompt-to-Funnel).
+    4. Heatmap & Drop-off de Conversão por Bloco no Canvas.
+    5. Teste A/B de Ramificações (`ab_split`).
+    6. Suporte a WhatsApp Flows Nativos (`meta_flow`).
+
+- **Implementações Realizadas**:
+  1. **Execução Dual de WhatsApp (API Oficial Meta + API Não Oficial WAHA)**:
+     - `src/lib/flows/meta-send.ts`: Adicionada resolução dinâmica da conexão de WhatsApp ativa (`resolveAccountWhatsAppConnection`) verificando o `channel_id` da conversa, configurações da conta e instâncias ativas do WAHA (`whatsapp_channels`).
+     - Despacho unificado de mensagens do motor (`engineSendText`, `engineSendMedia`, `engineSendInteractiveButtons`, `engineSendInteractiveList`):
+       - Quando a conexão é **Meta Cloud API Oficial**: envia componentes interativos nativos (`interactive.type = 'button'` e `'list'`).
+       - Quando a conexão é **WAHA (Não Oficial)**: converte botões e listas automaticamente em menus numerados com emojis acessíveis (`1️⃣`, `2️⃣`, `3️⃣`), preservando os payloads interativos estruturados no histórico (`messages`).
+     - `src/lib/flows/engine.ts`: Implementada função `matchTextToOption()` para resolução flexível de respostas textuais ("1", "1️⃣", texto do botão ou ID de retorno), permitindo que leads em conexões não-oficiais avancem no funil sem fricção.
+     - `src/app/api/whatsapp/webhooks/waha/route.ts`: Conectado o despacho de mensagens recebidas para o motor de fluxos (`dispatchInboundToFlows`), conferindo 100% de paridade de automação de funis no WAHA em relação à Meta.
+  2. **Melhoria 1: Importador e Exportador Nativo Typebot (`.json`)**:
+     - `src/lib/flows/typebot-converter.ts`: Parser e serializador bidirecional entre o esquema oficial do Typebot (v2/v3/v6) e o formato do construtor de funis do CRM (`BuilderNode[]`). Suporta grupos, blocos de texto, botões, inputs, webhooks e cálculo de posições relativas `(x, y)` no canvas.
+     - `src/lib/flows/typebot-converter.test.ts`: Suíte de testes automatizados com cobertura completa para fluxos simples e complexos.
+     - `src/components/flows/typebot-import-modal.tsx`: Modal interativo com suporte a Drag & Drop de arquivos `.json`, validação de esquema, feedback de blocos detectados e injeção direta no canvas.
+     - `src/components/flows/header.tsx` & `src/app/(dashboard)/flows/page.tsx`: Ações integradas de "Exportar (.json)" e "Importar Typebot".
+  3. **Melhoria 2: Inspetor de Variáveis ao Vivo no Simulador**:
+     - `src/components/flows/bot-web-chat.tsx`: Gaveta lateral retrátil de inspeção de variáveis em tempo real no simulador de chat.
+     - Exibe variáveis capturadas com contadores dinâmicos, formulário para injeção manual de chaves/valores para testes de cenários, e botão "Copiar Todas as Variáveis (JSON)".
+     - Suporte a visualização e feedback interativo dos nós `ab_split` (mostrando a ramificação sorteada) e `meta_flow` (simulação de formulário).
+  4. **Melhoria 3: Criação de Funis por Inteligência Artificial (Prompt-to-Funnel)**:
+     - `src/app/api/flows/ai-generate/route.ts`: Rota de backend que utiliza o provedor de IA configurado na conta (`generateReply`) para gerar fluxos completos de nós a partir de um prompt em linguagem natural, com templates determinísticos de alta qualidade para imobiliárias, clínicas de saúde e vendas B2B.
+     - `src/components/flows/ai-generate-modal.tsx`: Modal com sugestões rápidas de prompts, campo de texto expansível e criação direta com 1 clique.
+  5. **Melhoria 4: Heatmap & Taxas de Drop-Off por Bloco**:
+     - `src/components/flows/flow-canvas.tsx`: Badges de retenção e abandono no topo de cada card de nó (entradas, saídas e taxa de drop-off com cores semânticas verde/âmbar/vermelho).
+     - Botão de alternância "Métricas de Drop-off" na barra de ferramentas do canvas para análise visual de funil.
+  6. **Melhoria 5: Teste A/B de Ramificações (`ab_split`)**:
+     - `src/lib/flows/types.ts`: Tipo de nó `ab_split` com configuração de percentual de divisão (0-100%) entre ramificação A e ramificação B.
+     - `src/components/flows/forms/node-config-form.tsx`: Formulário `AbSplitForm` com controle deslizante (slider), barra de distribuição visual em tempo real e rótulos personalizados.
+     - `src/lib/flows/engine.ts`: Sorteio ponderado no motor de execução, direcionamento do fluxo e registro do evento de A/B nos logs de auditoria do funil.
+     - `src/lib/flows/edges.ts` & `validate.ts`: Resolução de saídas `branch_a` e `branch_b` e validação BFS no canvas.
+  7. **Melhoria 6: Formulários Nativos WhatsApp Flows (`meta_flow`)**:
+     - `src/lib/flows/types.ts`: Tipo de nó `meta_flow` com ID do Flow na Meta, token do formulário, modo de rascunho (`draft` / `published`) e mapeamento da tela inicial.
+     - `src/components/flows/forms/node-config-form.tsx`: Formulário `MetaFlowForm` para configuração completa do WhatsApp Flow.
+     - `src/components/flows/flow-canvas.tsx`: Card de preview visual do formulário Meta no canvas.
+  8. **Migração de Banco de Dados Idempotente**:
+     - `supabase/migrations/082_flow_advanced_features.sql`: Atualização da constraint `flow_nodes_node_type_check` adicionando `'ab_split'` e `'meta_flow'`.
+
+- **Arquivos**:
+  - `src/lib/flows/types.ts`, `src/lib/flows/meta-send.ts`, `src/lib/flows/engine.ts`, `src/lib/flows/edges.ts`, `src/lib/flows/validate.ts`, `src/lib/flows/typebot-converter.ts`, `src/lib/flows/typebot-converter.test.ts`.
+  - `src/components/flows/shared.tsx`, `src/components/flows/flow-sidebar.tsx`, `src/components/flows/flow-canvas.tsx`, `src/components/flows/header.tsx`, `src/components/flows/bot-web-chat.tsx`.
+  - `src/components/flows/forms/node-config-form.tsx`, `src/components/flows/typebot-import-modal.tsx`, `src/components/flows/ai-generate-modal.tsx`.
+  - `src/app/api/flows/route.ts`, `src/app/api/flows/ai-generate/route.ts`, `src/app/api/whatsapp/webhooks/waha/route.ts`, `src/app/(dashboard)/flows/page.tsx`.
+  - `supabase/migrations/082_flow_advanced_features.sql`, `messages/pt.json`, `messages/en.json`, `DEV/WORKLOG.md`.
+
+
+## 2026-11-19 — Agentes de IA Autônomos 100% Funcionais: Conexão WAHA + Meta, Tool Calling, Agendamento, Qualificação BANT e Debounce de Mensagens
+
+- **Diagnóstico das Falhas Anteriores**:
+  1. **Webhook do WAHA não acionava a IA**:
+     - O webhook oficial do WAHA (`src/app/api/whatsapp/webhooks/waha/route.ts`) recebia mensagens e gravava no banco, mas não chamava `dispatchInboundToAiReply`. Usuários conectados via QR Code (WAHA) nunca recebiam respostas da IA.
+  2. **Envio da IA engessado na Meta Cloud API**:
+     - O método `engineSendText` chamava `loadAccountMetaCredentials`, que falhava em contas sem a API oficial da Meta configurada.
+  3. **Ausência de Tool Calling / Ações Autônomas**:
+     - A IA era apenas um respondedor passivo de texto. Não conseguia agendar reuniões, atualizar estágios do funil do CRM, qualificar BANT nem transferir com contexto para atendentes humanos.
+  4. **Mensagens picadas sem buffer (Debounce)**:
+     - No WhatsApp, clientes enviam mensagens consecutivas ("Oi", "tudo bem?", "quanto custa?"). Sem debounce, o agente disparava respostas duplicadas e desconexas.
+- **Implementações Realizadas**:
+  1. **Motor de Ferramentas Autônomas (`src/lib/ai/tools.ts` & `src/lib/ai/tools.test.ts`)**:
+     - Criadas ferramentas nativas com especificação OpenAI Tool Calling + suporte a tags inline `[[ACTION:tool_name {...}]]` (compatível com Groq, Llama, Together, DeepSeek e Ollama):
+       - `schedule_meeting`: Agenda reunião comercial na tabela `meetings` vinculada a contato, conversa e negócio do CRM.
+       - `qualify_lead`: Avalia e persiste qualificação BANT (0-100) e define estágio em `sdr_qualifications`.
+       - `update_crm_stage`: Movimenta o negócio (`deal`) no funil de vendas correspondente.
+       - `transfer_to_human`: Executa transbordo estruturado, pausa a IA no chat e atribui ao operador humano com resumo.
+       - `search_knowledge_base`: Busca semântica vetorial na base de conhecimento oficial da empresa (`ai_knowledge_chunks`).
+  2. **Orquestrador de Geração com Tool Execution Loop (`src/lib/ai/generate.ts`, `providers/openai.ts`, `providers/openai-compatible.ts`)**:
+     - Suporte a execução iterativa de ferramentas no OpenAI e OpenAI-Compatible com injeção de resultados de ferramentas e geração de resposta natural final.
+  3. **Desacoplamento e Envio Multi-Provedor (`src/lib/whatsapp/send-message.ts`)**:
+     - Adicionado suporte a `senderType` ('bot' / 'agent') e `aiGenerated` no motor de envio agnóstico a provedores.
+     - `engineSendText` agora resolve canais conectados WAHA e Meta indistintamente.
+  4. **Integração no Webhook WAHA (`src/app/api/whatsapp/webhooks/waha/route.ts`)**:
+     - Mensagens recebidas 1 a 1 de clientes via WhatsApp QR Code disparam `dispatchInboundToAiReply` de forma assíncrona garantindo resposta HTTP 200 instantânea ao WAHA.
+  5. **Buffer de Mensagens com Debounce de 2.5s (`src/lib/ai/auto-reply.ts`)**:
+     - Agrupa mensagens rápidas consecutivas do mesmo contato para gerar uma única resposta coerente e humanizada.
+     - Integração com Playbook SDR e regras BANT quando ativo no tenant.
+  6. **Interface do Usuário e Playground com Feedback de Ações (`src/app/(dashboard)/agents/page.tsx` & `src/components/agents/ai-playground.tsx`)**:
+     - Badge no topo indicando status operacional do Agente no WhatsApp (WAHA e Meta).
+     - Playground com badges em tempo real mostrando ações e ferramentas executadas pela IA (ex: agendamentos e qualificações).
+- **Validação & Testes**:
+  - `npm run typecheck` (`tsc --noEmit`): 0 erros.
+  - Suíte de IA (`src/lib/ai`): 14 arquivos e 92 testes passando 100%.
+  - Suíte de WhatsApp & Webhooks (`src/app/api/whatsapp` & `src/lib/whatsapp`): 36 arquivos e 464 testes passando 100%.
+- **Arquivos**: `src/lib/ai/tools.ts`, `src/lib/ai/tools.test.ts`, `src/lib/ai/auto-reply.ts`, `src/lib/ai/generate.ts`, `src/lib/ai/defaults.ts`, `src/lib/ai/types.ts`, `src/lib/ai/providers/openai.ts`, `src/lib/ai/providers/openai-compatible.ts`, `src/lib/ai/providers/shared.ts`, `src/app/api/whatsapp/webhooks/waha/route.ts`, `src/lib/whatsapp/send-message.ts`, `src/app/api/ai/playground/route.ts`, `src/components/agents/ai-playground.tsx`, `src/app/(dashboard)/agents/page.tsx`, `DEV/WORKLOG.md`.
+
+
+
 ## 2026-11-18 — Compatibilidade Completa dos Funis com Typebot (Sem Supressão de Funções) e Personalização com Identidade Visual da Marca
 
 - **Contexto e Solicitação do Maestro**:

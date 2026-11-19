@@ -17,7 +17,11 @@ import {
   UserPlus,
   FileText,
   Share2,
+  Sparkles,
+  UploadCloud,
 } from "lucide-react";
+import { AiGenerateModal } from "@/components/flows/ai-generate-modal";
+import { TypebotImportModal } from "@/components/flows/typebot-import-modal";
 
 import { useTranslations } from "next-intl";
 import { useCan } from "@/hooks/use-can";
@@ -94,6 +98,36 @@ export default function FlowsPage() {
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
+  const [openAiModal, setOpenAiModal] = useState(false);
+  const [openImportModal, setOpenImportModal] = useState(false);
+
+  async function handleImportOrGenerate(data: {
+    name: string;
+    trigger_config?: any;
+    nodes: any[];
+  }) {
+    setCreating(true);
+    try {
+      const res = await fetch("/api/flows", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: data.name || "Novo Funil",
+          trigger_type: "keyword",
+          trigger_config: data.trigger_config || { keywords: ["oi", "ola"] },
+          nodes: data.nodes,
+          entry_node_id: data.nodes?.[0]?.node_key || null,
+        }),
+      });
+      if (!res.ok) throw new Error(`Falha ao criar funil: ${res.status}`);
+      const json = await res.json();
+      router.push(`/flows/${json.flow.id}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao criar funil");
+    } finally {
+      setCreating(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -215,14 +249,34 @@ export default function FlowsPage() {
             {t("description")}
           </p>
         </div>
-        <GatedButton
-          canAct={canCreate}
-          gateReason={tGate("reasons.createFlows")}
-          onClick={() => setCreateOpen(true)}
-        >
-          <Plus className="h-4 w-4" />
-          {t("newFlow")}
-        </GatedButton>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setOpenAiModal(true)}
+            className="gap-2 border-primary/30 text-primary hover:bg-primary/10"
+          >
+            <Sparkles className="h-4 w-4" />
+            <span>Gerar com IA</span>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setOpenImportModal(true)}
+            className="gap-2 border-border hover:bg-muted"
+          >
+            <UploadCloud className="h-4 w-4" />
+            <span>Importar Typebot</span>
+          </Button>
+          <GatedButton
+            canAct={canCreate}
+            gateReason={tGate("reasons.createFlows")}
+            onClick={() => setCreateOpen(true)}
+          >
+            <Plus className="h-4 w-4" />
+            {t("newFlow")}
+          </GatedButton>
+        </div>
       </header>
 
       {flows.length === 0 ? (
@@ -321,6 +375,18 @@ export default function FlowsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AiGenerateModal
+        open={openAiModal}
+        onOpenChange={setOpenAiModal}
+        onFlowGenerated={handleImportOrGenerate}
+      />
+
+      <TypebotImportModal
+        open={openImportModal}
+        onOpenChange={setOpenImportModal}
+        onFlowImported={handleImportOrGenerate}
+      />
     </div>
   );
 }

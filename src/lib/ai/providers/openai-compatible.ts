@@ -7,6 +7,7 @@ import {
   toNetworkError,
   type ProviderArgs,
 } from './shared'
+import { AGENT_TOOLS, executeAgentTool, type ToolExecutionResult } from '../tools'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
 import { getT } from '@/lib/i18n/translate'
 
@@ -81,7 +82,16 @@ export function normalizeOpenAiCompatibleBaseUrl(baseUrl: string): string {
 }
 
 interface OpenAiCompatibleResponse {
-  choices?: { message?: { content?: string } }[]
+  choices?: {
+    message?: {
+      content?: string | null
+      tool_calls?: Array<{
+        id: string
+        type: 'function'
+        function: { name: string; arguments: string }
+      }>
+    }
+  }[]
   usage?: {
     prompt_tokens?: number
     completion_tokens?: number
@@ -92,8 +102,9 @@ interface OpenAiCompatibleResponse {
 export async function generateOpenAiCompatible(
   args: ProviderArgs,
 ): Promise<ProviderResult> {
-  const { apiKey, model, systemPrompt, messages, timeoutMs, baseUrl } = args
+  const { apiKey, model, systemPrompt, messages, timeoutMs, baseUrl, toolContext } = args
   const endpoint = normalizeOpenAiCompatibleBaseUrl(baseUrl ?? '')
+  const actions: ToolExecutionResult[] = []
 
   let deliverable = false
   try {
@@ -111,30 +122,121 @@ export async function generateOpenAiCompatible(
     })
   }
 
-  let res: Response
-  try {
-    res = await fetch(endpoint, {
-      method: 'POST',
-      redirect: 'manual',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
+  const formattedMessages: unknown[] = [
+    { role: 'system', content: systemPrompt },
+    ...mergeConsecutive(messages),
+  ]
+
+  const enableTools = Boolean(toolContext && toolContext.accountId)
+
+  const makeRequest = async (currentMessages: unknown[]): Promise<OpenAiCompatibleResponse> => {
+    let res: Response
+    try {
+      const body: Record<string, unknown> = {
         model,
-        messages: [{ role: 'system', content: systemPrompt }, ...mergeConsecutive(messages)],
+        messages: currentMessages,
         max_tokens: MAX_OUTPUT_TOKENS,
-      }),
-      signal: AbortSignal.timeout(timeoutMs),
-    })
-  } catch (err) {
-    throw toNetworkError(err)
+      }
+      if (enableTools) {
+        body.tools = AGENT_TOOLS
+        body.tool_choice = 'auto'
+      }
+
+      res = await fetch(endpoint, {
+        method: 'POST',
+        redirect: 'manual',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+    } catch (err) {
+      throw toNetworkError(err)
+    }
+
+    if (!res.ok) throw await providerHttpError('OpenAI-compatible provider', res)
+    return (await res.json().catch(() => null)) as OpenAiCompatibleResponse
   }
 
-  if (!res.ok) throw await providerHttpError('OpenAI-compatible provider', res)
+  let data = await makeRequest(formattedMessages)
+  let choice = data?.choices?.[0]?.message
+  let text = choice?.content || ''
 
-  const data = (await res.json().catch(() => null)) as OpenAiCompatibleResponse | null
-  const text = data?.choices?.[0]?.message?.content
+  // Process Tool Calls if returned
+  if (choice?.tool_calls && choice.tool_calls.length > 0 && toolContext) {
+    const assistantMsg = {
+      role: 'assistant',
+      content: choice.content || null,
+      tool_calls: choice.tool_calls,
+    }
+    const toolResultMsgs: unknown[] = []
+
+    for (const toolCall of choice.tool_calls) {
+      let toolArgs: Record<string, unknown> = {}
+      try {
+        toolArgs = JSON.parse(toolCall.function.arguments || '{}')
+      } catch {
+        toolArgs = {}
+      }
+
+      const execResult = await executeAgentTool(
+        toolCall.function.name,
+        toolArgs,
+        toolContext,
+      )
+      actions.push(execResult)
+
+      toolResultMsgs.push({
+        role: 'tool',
+        tool_call_id: toolCall.id,
+        content: JSON.stringify(execResult.data || { success: execResult.success, error: execResult.error }),
+      })
+    }
+
+    const followUpMessages = [
+      ...formattedMessages,
+      assistantMsg,
+      ...toolResultMsgs,
+    ]
+    const followUpData = await makeRequest(followUpMessages).catch(() => null)
+    if (followUpData?.choices?.[0]?.message?.content) {
+      text = followUpData.choices[0].message.content
+      if (followUpData.usage) {
+        data.usage = followUpData.usage
+      }
+    }
+  }
+
+  // Also support inline action tag parsing: [[ACTION:tool_name {...}]]
+  const actionRegex = /\[\[ACTION:([a-zA-Z0-9_]+)\s*(\{[\s\S]*?\})\]\]/g
+  let match: RegExpExecArray | null
+  while ((match = actionRegex.exec(text)) !== null) {
+    if (toolContext) {
+      const toolName = match[1]
+      try {
+        const parsedArgs = JSON.parse(match[2])
+        const execResult = await executeAgentTool(toolName, parsedArgs, toolContext)
+        actions.push(execResult)
+      } catch (e) {
+        console.warn('[OpenAICompatible] Failed to parse inline action:', e)
+      }
+    }
+  }
+  text = text.replace(actionRegex, '').trim()
+
+  if (!text && actions.length > 0) {
+    const firstAction = actions[0]
+    if (firstAction.tool === 'schedule_meeting') {
+      text = 'Sua reunião foi agendada com sucesso no calendário! Nosso especialista entrará em contato.'
+    } else if (firstAction.tool === 'transfer_to_human') {
+      text = 'Estou transferindo seu atendimento para um de nossos especialistas. Um momento por favor.'
+    } else {
+      text = 'Entendido! Atualizei suas informações no sistema. Como posso te ajudar mais?'
+    }
+  }
+
   if (!text || typeof text !== 'string' || !text.trim()) {
     throw new AiError(t('ai.emptyResponse', { provider: 'OpenAI-compatible provider' }), {
       code: 'empty_response',
@@ -148,5 +250,6 @@ export async function generateOpenAiCompatible(
       completion: data?.usage?.completion_tokens,
       total: data?.usage?.total_tokens,
     }),
+    actions: actions.length > 0 ? actions : undefined,
   }
 }

@@ -138,7 +138,7 @@ export function ContactSidebar({ contact, conversation, onClose }: ContactSideba
       if (!error && data && data.tags) {
         setTags((prev) => [
           ...prev,
-          { ...((data.tags as unknown) as Tag), contact_tag_id: data.id },
+          { ...(data.tags as unknown as Tag), contact_tag_id: data.id },
         ]);
       }
     },
@@ -376,6 +376,7 @@ export function ContactSidebar({ contact, conversation, onClose }: ContactSideba
               {unassignedTags.length > 0 && (
                 <DropdownMenu>
                   <DropdownMenuTrigger
+                    type="button"
                     aria-label="Adicionar tag"
                     title="Adicionar tag ao contato"
                     className="ml-1 flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer"

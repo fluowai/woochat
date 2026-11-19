@@ -22,11 +22,13 @@
  * /flows/[id]/runs) — those don't belong in the hook.
  */
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
   ArrowLeft,
   CircleDot,
+  Download,
   GitBranch,
   History,
   Loader2,
@@ -34,9 +36,12 @@ import {
   PlayCircle,
   Save,
   Share2,
+  Sparkles,
   Trash2,
+  UploadCloud,
   Workflow,
 } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -44,6 +49,10 @@ import {
   useFlowEditor,
   type BuilderState,
 } from "./flow-editor-state";
+import { exportToTypebot } from "@/lib/flows/typebot-converter";
+import { slugify, type BuilderNode } from "./shared";
+import { AiGenerateModal } from "./ai-generate-modal";
+import { TypebotImportModal } from "./typebot-import-modal";
 
 interface EditorHeaderProps {
   onOpenTestChat?: () => void;
@@ -66,6 +75,37 @@ export function EditorHeader({ onOpenTestChat, onOpenShare, onOpenPipeline }: Ed
     setStatus,
     deleteFlow,
   } = useFlowEditor();
+
+  const [openAiModal, setOpenAiModal] = useState(false);
+  const [openImportModal, setOpenImportModal] = useState(false);
+
+  const handleApplyFlow = (imported: {
+    name: string;
+    trigger_config?: any;
+    nodes: BuilderNode[];
+  }) => {
+    setState((prev) => ({
+      ...prev,
+      name: imported.name || prev.name,
+      trigger_config: imported.trigger_config || prev.trigger_config,
+      nodes: imported.nodes,
+      entry_node_id: imported.nodes[0]?.node_key || prev.entry_node_id,
+    }));
+  };
+
+  const handleExportTypebot = () => {
+    const schema = exportToTypebot(flow, state.nodes);
+    const blob = new Blob([JSON.stringify(schema, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${slugify(state.name || "funil", "funil")}-typebot.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Arquivo Typebot (.json) baixado com sucesso!");
+  };
 
   return (
     <div className="flex flex-col gap-1.5 px-6 pt-5">
@@ -150,6 +190,45 @@ export function EditorHeader({ onOpenTestChat, onOpenShare, onOpenPipeline }: Ed
             </Button>
           )}
 
+          {/* AI Generator Button */}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setOpenAiModal(true)}
+            className="gap-1.5 border-primary/40 text-primary hover:bg-primary/10 text-xs shadow-xs"
+            title="Gerar arquitetura completa do funil com IA"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-primary" />
+            <span>Gerar com IA</span>
+          </Button>
+
+          {/* Typebot Import Button */}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setOpenImportModal(true)}
+            className="gap-1.5 border-border/60 hover:bg-muted text-xs shadow-xs"
+            title="Importar funil nativo do Typebot (.json)"
+          >
+            <UploadCloud className="h-3.5 w-3.5" />
+            <span>Importar Typebot</span>
+          </Button>
+
+          {/* Typebot Export Button */}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleExportTypebot}
+            className="gap-1.5 border-border/60 hover:bg-muted text-xs shadow-xs"
+            title="Exportar funil no formato Typebot (.json)"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Exportar</span>
+          </Button>
+
           <Button
             variant="ghost"
             size="sm"
@@ -222,6 +301,20 @@ export function EditorHeader({ onOpenTestChat, onOpenShare, onOpenPipeline }: Ed
         placeholder={t("descriptionPlaceholder")}
         aria-label={t("descriptionLabel")}
         className="w-full max-w-[78ch] rounded-md border border-transparent bg-transparent px-2 py-1 text-[13px] text-muted-foreground outline-none transition-colors placeholder:text-muted-foreground/60 hover:bg-muted/50 focus:border-primary focus:bg-transparent focus:text-foreground"
+      />
+
+      {/* AI Funnel Generator Modal */}
+      <AiGenerateModal
+        open={openAiModal}
+        onOpenChange={setOpenAiModal}
+        onFlowGenerated={handleApplyFlow}
+      />
+
+      {/* Typebot Import Modal */}
+      <TypebotImportModal
+        open={openImportModal}
+        onOpenChange={setOpenImportModal}
+        onFlowImported={handleApplyFlow}
       />
     </div>
   );

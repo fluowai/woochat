@@ -361,6 +361,27 @@ export function NodeConfigForm({
           t={t}
         />
       );
+
+    case "ab_split":
+      return (
+        <AbSplitForm
+          cfg={cfg as any}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+        />
+      );
+
+    case "meta_flow":
+      return (
+        <MetaFlowForm
+          cfg={cfg as any}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
   }
 }
 
@@ -1844,6 +1865,151 @@ function GoogleSheetsForm({
           </SelectContent>
         </Select>
       </div>
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("advancesTo")}
+      />
+    </>
+  );
+}
+
+function AbSplitForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+}: {
+  cfg: {
+    split_percentage?: number;
+    branch_a_label?: string;
+    branch_a_next_node_key?: string;
+    branch_b_label?: string;
+    branch_b_next_node_key?: string;
+  };
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+}) {
+  const split = typeof cfg.split_percentage === "number" ? cfg.split_percentage : 50;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div>
+        <div className="flex items-center justify-between text-xs mb-1.5">
+          <span className="font-medium text-foreground">Distribuição de Tráfego</span>
+          <span className="font-mono text-primary font-bold">{split}% A / {100 - split}% B</span>
+        </div>
+        <div className="flex items-center gap-3">
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={split}
+            onChange={(e) => onUpdateConfig({ split_percentage: Number(e.target.value) })}
+            className="w-full accent-primary h-2 bg-muted rounded-lg cursor-pointer"
+          />
+        </div>
+        <div className="w-full h-2.5 rounded-full bg-muted overflow-hidden flex mt-2 border border-border/50">
+          <div
+            className="bg-primary transition-all duration-150"
+            style={{ width: `${split}%` }}
+          />
+          <div
+            className="bg-muted-foreground/30 transition-all duration-150"
+            style={{ width: `${100 - split}%` }}
+          />
+        </div>
+      </div>
+
+      {/* Branch A */}
+      <div className="p-3 rounded-xl border border-primary/30 bg-primary/5 flex flex-col gap-2">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold text-primary">Ramificação A ({split}%)</span>
+        </div>
+        <TextRow
+          label="Identificador / Rótulo da Variante A"
+          value={cfg.branch_a_label ?? "Variante A (Oferta Direta)"}
+          onChange={(v) => onUpdateConfig({ branch_a_label: v })}
+        />
+        <NextNodeRow
+          value={cfg.branch_a_next_node_key ?? ""}
+          allNodes={allNodes}
+          currentKey={currentKey}
+          onChange={(v) => onUpdateConfig({ branch_a_next_node_key: v })}
+          label="Avançar para o bloco"
+        />
+      </div>
+
+      {/* Branch B */}
+      <div className="p-3 rounded-xl border border-border/60 bg-muted/20 flex flex-col gap-2">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold text-foreground">Ramificação B ({100 - split}%)</span>
+        </div>
+        <TextRow
+          label="Identificador / Rótulo da Variante B"
+          value={cfg.branch_b_label ?? "Variante B (Storytelling)"}
+          onChange={(v) => onUpdateConfig({ branch_b_label: v })}
+        />
+        <NextNodeRow
+          value={cfg.branch_b_next_node_key ?? ""}
+          allNodes={allNodes}
+          currentKey={currentKey}
+          onChange={(v) => onUpdateConfig({ branch_b_next_node_key: v })}
+          label="Avançar para o bloco"
+        />
+      </div>
+    </div>
+  );
+}
+
+function MetaFlowForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  cfg: {
+    flow_id?: string;
+    flow_cta?: string;
+    body_text?: string;
+    screen_id?: string;
+    next_node_key?: string;
+  };
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  return (
+    <>
+      <TextRow
+        label="Texto da Mensagem (acima do formulário)"
+        value={cfg.body_text ?? "Por favor, preencha o formulário abaixo para prosseguirmos:"}
+        onChange={(v) => onUpdateConfig({ body_text: v })}
+        rows={3}
+      />
+      <TextRow
+        label="Texto do Botão CTA (ex: Abrir Formulário)"
+        value={cfg.flow_cta ?? "Preencher Formulário"}
+        onChange={(v) => onUpdateConfig({ flow_cta: v })}
+      />
+      <TextRow
+        label="ID do WhatsApp Flow (Meta Business Manager)"
+        value={cfg.flow_id ?? ""}
+        onChange={(v) => onUpdateConfig({ flow_id: v })}
+        placeholder="ex: 123456789012345"
+      />
+      <TextRow
+        label="ID da Tela Inicial (Screen ID - opcional)"
+        value={cfg.screen_id ?? ""}
+        onChange={(v) => onUpdateConfig({ screen_id: v })}
+        placeholder="ex: SCREEN_QUESTIONARIO"
+      />
       <NextNodeRow
         value={cfg.next_node_key ?? ""}
         allNodes={allNodes}

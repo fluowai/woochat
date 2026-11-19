@@ -93,6 +93,14 @@ export async function POST(request: Request) {
          * provided.
          */
         template_slug?: string
+        entry_node_id?: string | null
+        nodes?: Array<{
+          node_key: string
+          node_type: string
+          config: Record<string, unknown>
+          position_x?: number
+          position_y?: number
+        }>
       }
     | null
   if (!body) {
@@ -169,6 +177,7 @@ export async function POST(request: Request) {
       status: 'draft',
       trigger_type,
       trigger_config: body.trigger_config ?? {},
+      entry_node_id: body.entry_node_id || (body.nodes && body.nodes[0]?.node_key) || null,
     })
     .select()
     .single()
@@ -178,5 +187,22 @@ export async function POST(request: Request) {
       { status: 500 },
     )
   }
+
+  if (body.nodes && body.nodes.length > 0) {
+    const { error: nodesErr } = await admin.from('flow_nodes').insert(
+      body.nodes.map((n) => ({
+        flow_id: data.id,
+        node_key: n.node_key,
+        node_type: n.node_type,
+        config: n.config,
+        position_x: n.position_x ?? 0,
+        position_y: n.position_y ?? 0,
+      })),
+    )
+    if (nodesErr) {
+      console.warn('[flows] insert initial nodes failed:', nodesErr.message)
+    }
+  }
+
   return NextResponse.json({ flow: data }, { status: 201 })
 }

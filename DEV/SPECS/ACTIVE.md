@@ -20,6 +20,8 @@ Primeiro segmento vertical: **imobiliárias** (8 etapas de funil comercial).
 4. **Revenda**: Migração 049 (`resellers`, `reseller_members`, `accounts.reseller_id`), isolamento estrito via RLS, backend de revenda (`src/lib/resellers/resellers.ts`), Super Admin Portal (`src/app/(dashboard)/reseller/page.tsx`). ✅
 5. **White label & Licenciamento**: Migração 050 (`licenses`, `brand_settings`), validador criptográfico de licenças offline com tolerância/grace period (`src/lib/licensing/validator.ts`), resolução dinâmica de marca (`src/lib/branding/resolver.ts`), Dockerfile e compose parametrizados com `NEXT_PUBLIC_BRAND_*`, template de stack Portainer (`docs/deployment-portainer.md`). ✅
 6. **Integrações e Operação**: Guias de integração com n8n (`docs/integrations/n8n.md`) e Typebot (`docs/integrations/typebot.md`), healthcheck de produção (`/api/health`), padronização de pacotes para `woodesk-comercial`. ✅
+7. **Agentes de IA Autônomos**: Engine nativo de tool calling em TypeScript (`src/lib/ai/tools.ts`), suporte multi-provedor de envio WhatsApp (WAHA QR Code + Meta Cloud API) em `src/lib/whatsapp/send-message.ts`, gancho inbound em tempo real no webhook do WAHA (`src/app/api/whatsapp/webhooks/waha/route.ts`), debounce buffer de 2.5s contra mensagens picadas (`src/lib/ai/auto-reply.ts`), injeção dinâmica de playbook SDR (BANT) e feedback visual de ações no Playground (`src/components/agents/ai-playground.tsx`). ✅
+8. **Funis 100% Typebot + Conexão Dual (WAHA & Meta) + 6 Inovações**: Motor agnóstico a conexão (`meta-send.ts` + `wahaProvider`), webhook inbound WAHA integrado a fluxos (`waha/route.ts`), compatibilidade total de importação/exportação Typebot `.json` (`typebot-converter.ts`), inspetor de variáveis em tempo real no simulador (`bot-web-chat.tsx`), criação por IA Prompt-to-Funnel (`ai-generate/route.ts`), heatmap de drop-off por nó (`flow-canvas.tsx`), teste A/B (`ab_split`) e formulários Meta Flows (`meta_flow`). ✅
 
 ## Critérios de aceite (globais)
 
@@ -28,3 +30,5 @@ Primeiro segmento vertical: **imobiliárias** (8 etapas de funil comercial).
 - Ações administrativas bloqueadas sem permissão adequada. ✅
 - Automações não duplicam envios; falha de IA ou licensing não interrompe atendimento humano. ✅
 - Dockerfile, compose e Portainer documentados. ✅
+- Agentes de IA respondem nativamente no WhatsApp tanto via WAHA quanto Meta, executando ações autônomas (agendar reunião, qualificar BANT, mover lead no funil, transferir para atendente) sem bibliotecas externas pesadas. ✅
+- Funis executam com idêntica paridade tanto na API Oficial da Meta quanto na Não Oficial (WAHA), com fallback numérico amigável e resolução automática de opções. ✅
