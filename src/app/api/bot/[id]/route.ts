@@ -127,8 +127,8 @@ export async function POST(
         const endpointType = requestedModel === 'freellm:responses'
           ? 'responses'
           : requestedModel === 'freellm:messages'
-          ? 'messages'
-          : (aiConfig.freellmEndpointType || 'chat_completions');
+            ? 'messages'
+            : (aiConfig.freellmEndpointType || 'chat_completions');
 
         const effectiveModel = isFreeLlm ? 'auto' : (requestedModel || aiConfig.model || 'gpt-4o');
 

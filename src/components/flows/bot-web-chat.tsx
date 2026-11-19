@@ -318,11 +318,11 @@ export function BotWebChat({
                   title: interpolateVariables(s.title || '', currentVars),
                   rows: Array.isArray(s.rows)
                     ? s.rows.map((r: any) => ({
-                        id: r.reply_id || r.title,
-                        title: interpolateVariables(r.title || 'Item', currentVars),
-                        description: interpolateVariables(r.description || '', currentVars),
-                        nextNodeKey: r.next_node_key || '',
-                      }))
+                      id: r.reply_id || r.title,
+                      title: interpolateVariables(r.title || 'Item', currentVars),
+                      description: interpolateVariables(r.description || '', currentVars),
+                      nextNodeKey: r.next_node_key || '',
+                    }))
                     : [],
                 })),
               },
@@ -466,12 +466,12 @@ export function BotWebChat({
               text: `${renderedText}\n\n💳 Valor: R$ ${amount.toFixed(2)}`,
               buttons: config.payment_link_url
                 ? [
-                    {
-                      id: 'pay-btn',
-                      title: '🔗 Efetuar Pagamento / Abrir Link',
-                      nextNodeKey: config.next_node_key || '',
-                    },
-                  ]
+                  {
+                    id: 'pay-btn',
+                    title: '🔗 Efetuar Pagamento / Abrir Link',
+                    nextNodeKey: config.next_node_key || '',
+                  },
+                ]
                 : undefined,
               timestamp: getTimeString(),
             },
@@ -960,36 +960,32 @@ export function BotWebChat({
 
   return (
     <div
-      className={`flex h-full w-full select-text transition-colors duration-150 overflow-hidden ${
-        isWhatsApp
+      className={`flex h-full w-full select-text transition-colors duration-150 overflow-hidden ${isWhatsApp
           ? isDark
             ? 'bg-[#111b21] text-[#e9edef]'
             : 'bg-[#f0f2f5] text-[#111b21]'
           : 'bg-background text-foreground'
-      } ${isEmbedded ? 'rounded-2xl shadow-2xl' : ''}`}
+        } ${isEmbedded ? 'rounded-2xl shadow-2xl' : ''}`}
     >
       {/* ======================================================== */}
       {/* WHATSAPP WEB DESKTOP SIDEBAR (Simulação WhatsApp Web)    */}
       {/* ======================================================== */}
       {isWhatsApp && fullScreen && showSidebar && (
         <aside
-          className={`hidden md:flex flex-col w-80 lg:w-96 shrink-0 border-r select-none transition-all duration-200 z-10 ${
-            isDark
+          className={`hidden md:flex flex-col w-80 lg:w-96 shrink-0 border-r select-none transition-all duration-200 z-10 ${isDark
               ? 'bg-[#111b21] border-[#222d34] text-[#e9edef]'
               : 'bg-[#ffffff] border-[#e9edef] text-[#111b21]'
-          }`}
+            }`}
         >
           {/* Sidebar Top Header */}
           <div
-            className={`px-4 py-3 flex items-center justify-between border-b ${
-              isDark ? 'bg-[#202c33] border-[#222d34]' : 'bg-[#f0f2f5] border-[#d1d7db]'
-            }`}
+            className={`px-4 py-3 flex items-center justify-between border-b ${isDark ? 'bg-[#202c33] border-[#222d34]' : 'bg-[#f0f2f5] border-[#d1d7db]'
+              }`}
           >
             <div className="flex items-center gap-3">
               <div
-                className={`size-10 rounded-full flex items-center justify-center font-bold overflow-hidden shadow-xs ${
-                  isDark ? 'bg-[#00a884]/25 text-[#00a884]' : 'bg-[#00a884]/20 text-[#00a884]'
-                }`}
+                className={`size-10 rounded-full flex items-center justify-center font-bold overflow-hidden shadow-xs ${isDark ? 'bg-[#00a884]/25 text-[#00a884]' : 'bg-[#00a884]/20 text-[#00a884]'
+                  }`}
                 title="Meu Perfil WhatsApp Web"
               >
                 <User className="size-5" />
@@ -1040,9 +1036,8 @@ export function BotWebChat({
           {/* Search Box */}
           <div className="p-2 border-b border-inherit">
             <div
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs ${
-                isDark ? 'bg-[#202c33] text-[#e9edef]' : 'bg-[#f0f2f5] text-[#111b21]'
-              }`}
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs ${isDark ? 'bg-[#202c33] text-[#e9edef]' : 'bg-[#f0f2f5] text-[#111b21]'
+                }`}
             >
               <Search className="size-3.5 text-[#8696a0] shrink-0" />
               <input
@@ -1059,9 +1054,8 @@ export function BotWebChat({
           <div className="flex-1 overflow-y-auto custom-scrollbar divide-y divide-inherit">
             {/* Active Bot Conversation (Highlighted) */}
             <div
-              className={`px-3 py-3 flex items-center gap-3 cursor-pointer transition-colors relative ${
-                isDark ? 'bg-[#2a3942]' : 'bg-[#f0f2f5]'
-              }`}
+              className={`px-3 py-3 flex items-center gap-3 cursor-pointer transition-colors relative ${isDark ? 'bg-[#2a3942]' : 'bg-[#f0f2f5]'
+                }`}
             >
               <div className="relative shrink-0">
                 <div className="size-12 rounded-full bg-[#00a884]/20 text-[#00a884] ring-2 ring-[#00a884]/50 flex items-center justify-center font-bold">
@@ -1086,9 +1080,8 @@ export function BotWebChat({
 
             {/* Simulated Inactive Chats for Authenticity */}
             <div
-              className={`px-3 py-3 flex items-center gap-3 cursor-pointer opacity-70 hover:opacity-100 transition-colors ${
-                isDark ? 'hover:bg-[#202c33]' : 'hover:bg-[#f5f6f6]'
-              }`}
+              className={`px-3 py-3 flex items-center gap-3 cursor-pointer opacity-70 hover:opacity-100 transition-colors ${isDark ? 'hover:bg-[#202c33]' : 'hover:bg-[#f5f6f6]'
+                }`}
             >
               <div className="size-12 rounded-full bg-blue-500/15 text-blue-400 flex items-center justify-center font-semibold text-xs shrink-0">
                 WC
@@ -1105,9 +1098,8 @@ export function BotWebChat({
             </div>
 
             <div
-              className={`px-3 py-3 flex items-center gap-3 cursor-pointer opacity-70 hover:opacity-100 transition-colors ${
-                isDark ? 'hover:bg-[#202c33]' : 'hover:bg-[#f5f6f6]'
-              }`}
+              className={`px-3 py-3 flex items-center gap-3 cursor-pointer opacity-70 hover:opacity-100 transition-colors ${isDark ? 'hover:bg-[#202c33]' : 'hover:bg-[#f5f6f6]'
+                }`}
             >
               <div className="size-12 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center font-semibold text-xs shrink-0">
                 SUP
@@ -1126,9 +1118,8 @@ export function BotWebChat({
 
           {/* Sidebar Footer */}
           <div
-            className={`p-2.5 text-center text-[10px] border-t flex items-center justify-between ${
-              isDark ? 'bg-[#202c33] border-[#222d34] text-[#8696a0]' : 'bg-[#f0f2f5] border-[#d1d7db] text-[#667781]'
-            }`}
+            className={`p-2.5 text-center text-[10px] border-t flex items-center justify-between ${isDark ? 'bg-[#202c33] border-[#222d34] text-[#8696a0]' : 'bg-[#f0f2f5] border-[#d1d7db] text-[#667781]'
+              }`}
           >
             <span className="flex items-center gap-1">
               <ShieldCheck className="size-3 text-emerald-500" />
@@ -1147,13 +1138,12 @@ export function BotWebChat({
         {/* TOP CHAT HEADER                                           */}
         {/* ======================================================== */}
         <header
-          className={`px-4 py-2.5 flex items-center justify-between shrink-0 border-b select-none z-10 transition-colors ${
-            isWhatsApp
+          className={`px-4 py-2.5 flex items-center justify-between shrink-0 border-b select-none z-10 transition-colors ${isWhatsApp
               ? isDark
                 ? 'bg-[#202c33] border-[#222d34] text-[#e9edef]'
                 : 'bg-[#f0f2f5] border-[#d1d7db] text-[#111b21]'
               : 'bg-card/95 backdrop-blur-md border-border'
-          }`}
+            }`}
         >
           <div className="flex items-center gap-3 min-w-0">
             {/* Sidebar reveal toggle (when collapsed on desktop) */}
@@ -1170,11 +1160,10 @@ export function BotWebChat({
 
             <div className="relative shrink-0 cursor-pointer">
               <div
-                className={`size-10 rounded-full flex items-center justify-center font-bold overflow-hidden shadow-xs ${
-                  isWhatsApp
+                className={`size-10 rounded-full flex items-center justify-center font-bold overflow-hidden shadow-xs ${isWhatsApp
                     ? 'bg-[#00a884]/20 text-[#00a884] ring-1 ring-[#00a884]/40'
                     : 'bg-primary/10 text-primary border border-primary/20'
-                }`}
+                  }`}
               >
                 <Bot className="size-5" />
               </div>
@@ -1249,15 +1238,14 @@ export function BotWebChat({
               variant={showInspector ? 'default' : 'outline'}
               size="sm"
               onClick={() => setShowInspector((prev) => !prev)}
-              className={`text-xs gap-1.5 h-8 px-2.5 rounded-lg font-medium transition-all ${
-                showInspector
+              className={`text-xs gap-1.5 h-8 px-2.5 rounded-lg font-medium transition-all ${showInspector
                   ? 'bg-primary text-primary-foreground border-primary hover:bg-primary/90'
                   : isWhatsApp
                     ? isDark
                       ? 'border-[#2a3942] text-[#8696a0] hover:text-[#e9edef] hover:bg-[#374248]'
                       : 'border-[#d1d7db] text-[#667781] hover:text-[#111b21] hover:bg-[#e9edef]'
                     : 'border-border text-muted-foreground hover:text-foreground'
-              }`}
+                }`}
               title="Inspetor de Variáveis em Tempo Real"
             >
               <Database className="size-3.5 text-primary" />
@@ -1270,13 +1258,12 @@ export function BotWebChat({
               variant="ghost"
               size="sm"
               onClick={restartChat}
-              className={`text-xs gap-1.5 h-8 px-2.5 rounded-lg ${
-                isWhatsApp
+              className={`text-xs gap-1.5 h-8 px-2.5 rounded-lg ${isWhatsApp
                   ? isDark
                     ? 'text-[#8696a0] hover:text-[#e9edef] hover:bg-[#374248]'
                     : 'text-[#667781] hover:text-[#111b21] hover:bg-[#e9edef]'
                   : 'text-muted-foreground hover:text-foreground'
-              }`}
+                }`}
               title="Reiniciar atendimento"
             >
               <RotateCcw className="size-3.5" />
@@ -1413,29 +1400,27 @@ export function BotWebChat({
         {/* MESSAGES CANVAS WITH WHATSAPP DOODLE PATTERN              */}
         {/* ======================================================== */}
         <div
-          className={`flex-1 overflow-y-auto p-3 sm:p-5 md:p-6 space-y-3 custom-scrollbar relative ${
-            isWhatsApp
+          className={`flex-1 overflow-y-auto p-3 sm:p-5 md:p-6 space-y-3 custom-scrollbar relative ${isWhatsApp
               ? isDark
                 ? 'bg-[#0b141a]'
                 : 'bg-[#efeae2]'
               : 'bg-radial from-muted/20 via-background to-background'
-          }`}
+            }`}
           style={
             isWhatsApp
               ? {
-                  backgroundImage: `url(/inbox-doodle.svg)`,
-                  backgroundRepeat: 'repeat',
-                  backgroundSize: '360px',
-                }
+                backgroundImage: `url(/inbox-doodle.svg)`,
+                backgroundRepeat: 'repeat',
+                backgroundSize: '360px',
+              }
               : undefined
           }
         >
           {/* Subtle Dark/Light Overlay for perfect WhatsApp contrast */}
           {isWhatsApp && (
             <div
-              className={`absolute inset-0 pointer-events-none ${
-                isDark ? 'bg-[#0b141a]/90' : 'bg-[#efeae2]/85'
-              }`}
+              className={`absolute inset-0 pointer-events-none ${isDark ? 'bg-[#0b141a]/90' : 'bg-[#efeae2]/85'
+                }`}
             />
           )}
 
@@ -1443,11 +1428,10 @@ export function BotWebChat({
           {isWhatsApp && (
             <div className="relative z-10 flex justify-center my-1">
               <div
-                className={`max-w-md px-3 py-1.5 rounded-lg text-center text-[11px] leading-tight shadow-2xs border ${
-                  isDark
+                className={`max-w-md px-3 py-1.5 rounded-lg text-center text-[11px] leading-tight shadow-2xs border ${isDark
                     ? 'bg-[#182229] border-[#222d34] text-[#ffd279]/90'
                     : 'bg-[#ffeecd] border-[#ffdf9e] text-[#54656f]'
-                }`}
+                  }`}
               >
                 <span>🔒 As mensagens são protegidas nesta simulação oficial de atendimento WhatsApp Web.</span>
               </div>
@@ -1458,11 +1442,10 @@ export function BotWebChat({
           {isWhatsApp && (
             <div className="relative z-10 flex justify-center my-2">
               <span
-                className={`px-3 py-1 rounded-lg text-[11px] font-medium shadow-2xs border ${
-                  isDark
+                className={`px-3 py-1 rounded-lg text-[11px] font-medium shadow-2xs border ${isDark
                     ? 'bg-[#182229] border-[#222d34] text-[#8696a0]'
                     : 'bg-white/90 border-[#d1d7db] text-[#54656f]'
-                }`}
+                  }`}
               >
                 HOJE
               </span>
@@ -1482,15 +1465,14 @@ export function BotWebChat({
                     className={`flex flex-col ${isBot ? 'items-start' : 'items-end'} animate-in fade-in-50 slide-in-from-bottom-2 duration-150`}
                   >
                     <div
-                      className={`max-w-[88%] sm:max-w-[70%] md:max-w-[62%] rounded-lg px-3.5 py-2 text-[13.5px] leading-relaxed shadow-[0_1px_0.5px_rgba(11,20,26,0.18)] relative ${
-                        isBot
+                      className={`max-w-[88%] sm:max-w-[70%] md:max-w-[62%] rounded-lg px-3.5 py-2 text-[13.5px] leading-relaxed shadow-[0_1px_0.5px_rgba(11,20,26,0.18)] relative ${isBot
                           ? isDark
                             ? 'bg-[#202c33] text-[#e9edef] rounded-tl-none'
                             : 'bg-[#ffffff] text-[#111b21] rounded-tl-none border border-[#e9edef]/60'
                           : isDark
-                          ? 'bg-[#005c4b] text-[#e9edef] rounded-tr-none'
-                          : 'bg-[#d9fdd3] text-[#111b21] rounded-tr-none'
-                      }`}
+                            ? 'bg-[#005c4b] text-[#e9edef] rounded-tr-none'
+                            : 'bg-[#d9fdd3] text-[#111b21] rounded-tr-none'
+                        }`}
                     >
                       {/* Geometric SVG Bubble Tail on the first bubble of each message */}
                       {isBot ? (
@@ -1498,9 +1480,8 @@ export function BotWebChat({
                           viewBox="0 0 8 13"
                           height="13"
                           width="8"
-                          className={`absolute top-0 -left-2 ${
-                            isDark ? 'fill-[#202c33]' : 'fill-[#ffffff]'
-                          }`}
+                          className={`absolute top-0 -left-2 ${isDark ? 'fill-[#202c33]' : 'fill-[#ffffff]'
+                            }`}
                         >
                           <path d="M1.533 3.568L8 12.193V0H2.812C1.042 0 .474 2.156 1.533 3.568z" />
                         </svg>
@@ -1509,9 +1490,8 @@ export function BotWebChat({
                           viewBox="0 0 8 13"
                           height="13"
                           width="8"
-                          className={`absolute top-0 -right-2 ${
-                            isDark ? 'fill-[#005c4b]' : 'fill-[#d9fdd3]'
-                          }`}
+                          className={`absolute top-0 -right-2 ${isDark ? 'fill-[#005c4b]' : 'fill-[#d9fdd3]'
+                            }`}
                         >
                           <path d="M6.467 3.568L0 12.193V0h5.188c1.77 0 2.338 2.156 1.279 3.568z" />
                         </svg>
@@ -1539,9 +1519,8 @@ export function BotWebChat({
                       {/* Status Badges for Handoff / End */}
                       {msg.isHandoff && (
                         <div
-                          className={`mt-2 pt-1.5 border-t flex items-center gap-1.5 text-xs font-medium ${
-                            isDark ? 'border-[#2a3942] text-amber-400' : 'border-[#e9edef] text-amber-600'
-                          }`}
+                          className={`mt-2 pt-1.5 border-t flex items-center gap-1.5 text-xs font-medium ${isDark ? 'border-[#2a3942] text-amber-400' : 'border-[#e9edef] text-amber-600'
+                            }`}
                         >
                           <Headphones className="size-3.5" />
                           <span>Equipe notificada no WhatsApp</span>
@@ -1549,9 +1528,8 @@ export function BotWebChat({
                       )}
                       {msg.isEnd && (
                         <div
-                          className={`mt-2 pt-1.5 border-t flex items-center gap-1.5 text-xs font-medium ${
-                            isDark ? 'border-[#2a3942] text-emerald-400' : 'border-[#e9edef] text-emerald-600'
-                          }`}
+                          className={`mt-2 pt-1.5 border-t flex items-center gap-1.5 text-xs font-medium ${isDark ? 'border-[#2a3942] text-emerald-400' : 'border-[#e9edef] text-emerald-600'
+                            }`}
                         >
                           <CheckCircle2 className="size-3.5" />
                           <span>Atendimento concluído</span>
@@ -1560,9 +1538,8 @@ export function BotWebChat({
 
                       {/* WhatsApp Timestamp & Blue Double Checkmarks */}
                       <div
-                        className={`text-[10.5px] mt-1 float-right flex items-center gap-1 select-none ml-3 ${
-                          isDark ? 'text-[#8696a0]' : 'text-[#667781]'
-                        }`}
+                        className={`text-[10.5px] mt-1 float-right flex items-center gap-1 select-none ml-3 ${isDark ? 'text-[#8696a0]' : 'text-[#667781]'
+                          }`}
                       >
                         <span>{msg.timestamp}</span>
                         {!isBot && (
@@ -1595,11 +1572,10 @@ export function BotWebChat({
                             key={btn.id}
                             type="button"
                             onClick={() => handleButtonClick(btn)}
-                            className={`w-full py-2.5 px-4 rounded-lg text-xs font-semibold shadow-2xs transition-all active:scale-[0.99] text-center border ${
-                              isDark
+                            className={`w-full py-2.5 px-4 rounded-lg text-xs font-semibold shadow-2xs transition-all active:scale-[0.99] text-center border ${isDark
                                 ? 'bg-[#202c33] hover:bg-[#00a884] text-[#00a884] hover:text-white border-[#2a3942] hover:border-[#00a884]'
                                 : 'bg-[#ffffff] hover:bg-[#00a884] text-[#00a884] hover:text-white border-[#d1d7db] hover:border-[#00a884]'
-                            }`}
+                              }`}
                           >
                             {btn.title}
                           </button>
@@ -1621,18 +1597,16 @@ export function BotWebChat({
                                 nextNodeKey: row.nextNodeKey,
                               })
                             }
-                            className={`p-3 rounded-lg text-xs transition-all text-left shadow-2xs flex flex-col border ${
-                              isDark
+                            className={`p-3 rounded-lg text-xs transition-all text-left shadow-2xs flex flex-col border ${isDark
                                 ? 'bg-[#202c33] hover:bg-[#00a884] text-[#e9edef] hover:text-white border-[#2a3942]'
                                 : 'bg-[#ffffff] hover:bg-[#00a884] text-[#111b21] hover:text-white border-[#d1d7db]'
-                            }`}
+                              }`}
                           >
                             <span className="font-semibold">{row.title}</span>
                             {row.description && (
                               <span
-                                className={`text-[10.5px] line-clamp-1 mt-0.5 ${
-                                  isDark ? 'text-[#8696a0]' : 'text-[#667781]'
-                                }`}
+                                className={`text-[10.5px] line-clamp-1 mt-0.5 ${isDark ? 'text-[#8696a0]' : 'text-[#667781]'
+                                  }`}
                               >
                                 {row.description}
                               </span>
@@ -1652,11 +1626,10 @@ export function BotWebChat({
                   className={`flex flex-col ${isBot ? 'items-start' : 'items-end'} animate-in fade-in-50 slide-in-from-bottom-2 duration-200`}
                 >
                   <div
-                    className={`max-w-[85%] sm:max-w-[65%] rounded-2xl px-4 py-3 text-xs leading-relaxed shadow-xs ${
-                      isBot
+                    className={`max-w-[85%] sm:max-w-[65%] rounded-2xl px-4 py-3 text-xs leading-relaxed shadow-xs ${isBot
                         ? 'bg-card border border-border/80 text-foreground rounded-tl-xs'
                         : 'bg-primary text-primary-foreground rounded-tr-xs shadow-md shadow-primary/10'
-                    }`}
+                      }`}
                   >
                     {msg.mediaUrl && (
                       <div className="mb-2.5 rounded-xl overflow-hidden border border-border/50 max-h-60 bg-black/10">
@@ -1676,9 +1649,8 @@ export function BotWebChat({
                     )}
 
                     <div
-                      className={`text-[9px] mt-1.5 flex justify-end ${
-                        isBot ? 'text-muted-foreground/60' : 'text-primary-foreground/70'
-                      }`}
+                      className={`text-[9px] mt-1.5 flex justify-end ${isBot ? 'text-muted-foreground/60' : 'text-primary-foreground/70'
+                        }`}
                     >
                       {msg.timestamp}
                     </div>
@@ -1705,13 +1677,12 @@ export function BotWebChat({
             {/* Typing Indicator */}
             {isTyping && (
               <div
-                className={`flex items-center gap-1.5 p-3 rounded-lg w-fit text-xs shadow-2xs animate-in fade-in ${
-                  isWhatsApp
+                className={`flex items-center gap-1.5 p-3 rounded-lg w-fit text-xs shadow-2xs animate-in fade-in ${isWhatsApp
                     ? isDark
                       ? 'bg-[#202c33] text-[#8696a0] border border-[#2a3942]'
                       : 'bg-[#ffffff] text-[#667781] border border-[#d1d7db]'
                     : 'bg-card border border-border/80 text-muted-foreground rounded-2xl'
-                }`}
+                  }`}
               >
                 <span className="size-2 rounded-full bg-[#00a884] animate-bounce [animation-delay:-0.3s]"></span>
                 <span className="size-2 rounded-full bg-[#00a884] animate-bounce [animation-delay:-0.15s]"></span>
@@ -1730,13 +1701,12 @@ export function BotWebChat({
         {/* BOTTOM MESSAGE COMPOSER                                   */}
         {/* ======================================================== */}
         <div
-          className={`px-3 py-2.5 sm:px-4 sm:py-3 border-t shrink-0 z-10 transition-colors ${
-            isWhatsApp
+          className={`px-3 py-2.5 sm:px-4 sm:py-3 border-t shrink-0 z-10 transition-colors ${isWhatsApp
               ? isDark
                 ? 'bg-[#202c33] border-[#222d34]'
                 : 'bg-[#f0f2f5] border-[#d1d7db]'
               : 'bg-card/90 backdrop-blur-md border-border'
-          }`}
+            }`}
         >
           <form onSubmit={handleSendText} className="flex items-center gap-2">
             {isWhatsApp && (
@@ -1769,13 +1739,12 @@ export function BotWebChat({
               }
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              className={`flex-1 text-sm h-11 transition-all ${
-                isWhatsApp
+              className={`flex-1 text-sm h-11 transition-all ${isWhatsApp
                   ? isDark
                     ? 'bg-[#2a3942] border-none text-[#e9edef] placeholder-[#8696a0] rounded-lg focus-visible:ring-1 focus-visible:ring-[#00a884]'
                     : 'bg-[#ffffff] border-none text-[#111b21] placeholder-[#667781] rounded-lg shadow-2xs focus-visible:ring-1 focus-visible:ring-[#00a884]'
                   : 'bg-muted/40 border-border text-foreground rounded-xl'
-              }`}
+                }`}
             />
 
             {/* If inputText is empty, show Mic icon like WhatsApp Web; otherwise show green send button */}
@@ -1794,11 +1763,10 @@ export function BotWebChat({
               <Button
                 type="submit"
                 disabled={isTyping || !inputText.trim()}
-                className={`h-11 w-11 p-0 rounded-full shrink-0 transition-all ${
-                  isWhatsApp
+                className={`h-11 w-11 p-0 rounded-full shrink-0 transition-all ${isWhatsApp
                     ? 'bg-[#00a884] hover:bg-[#008f72] text-white shadow-xs'
                     : 'bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm rounded-xl'
-                }`}
+                  }`}
               >
                 <Send className="size-4" />
               </Button>
@@ -1808,13 +1776,12 @@ export function BotWebChat({
           {/* 100% White-Label Footer */}
           <div className="mt-1.5 text-center select-none">
             <span
-              className={`text-[10px] flex items-center justify-center gap-1 ${
-                isWhatsApp
+              className={`text-[10px] flex items-center justify-center gap-1 ${isWhatsApp
                   ? isDark
                     ? 'text-[#8696a0]'
                     : 'text-[#667781]'
                   : 'text-muted-foreground/60'
-              }`}
+                }`}
             >
               <span>Atendimento via</span>
               <span className="font-semibold text-emerald-500">WooChat</span>

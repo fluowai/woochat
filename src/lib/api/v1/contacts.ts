@@ -126,7 +126,16 @@ export async function findOrCreateContact(
   }
 
   const existing = await findExistingContact(db, accountId, sanitized);
-  if (existing) return { id: existing.id, created: false };
+  if (existing) {
+    const patch: Record<string, string> = {};
+    if (input.email?.trim()) patch.email = input.email.trim();
+    if (input.name?.trim()) patch.name = input.name.trim();
+    if (input.company?.trim()) patch.company = input.company.trim();
+    if (Object.keys(patch).length > 0) {
+      await db.from('contacts').update(patch).eq('id', existing.id);
+    }
+    return { id: existing.id, created: false };
+  }
 
   const { data: created, error } = await db
     .from('contacts')
@@ -146,7 +155,16 @@ export async function findOrCreateContact(
     // rejected the duplicate. Re-resolve to the winner.
     if (isUniqueViolation(error)) {
       const raced = await findExistingContact(db, accountId, sanitized);
-      if (raced) return { id: raced.id, created: false };
+      if (raced) {
+        const patch: Record<string, string> = {};
+        if (input.email?.trim()) patch.email = input.email.trim();
+        if (input.name?.trim()) patch.name = input.name.trim();
+        if (input.company?.trim()) patch.company = input.company.trim();
+        if (Object.keys(patch).length > 0) {
+          await db.from('contacts').update(patch).eq('id', raced.id);
+        }
+        return { id: raced.id, created: false };
+      }
     }
     console.error('[api/v1/contacts] create error:', error);
     throw new ContactError('Failed to create contact', 500);
