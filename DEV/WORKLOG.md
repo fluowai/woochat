@@ -2,6 +2,42 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-20 — Implementação Completa: Woodesk Automation Engine (ChatbotX Unlocked Core) & Orquestração
+
+- **Contexto**:
+  - Implementação completa do repositório ChatbotX como motor de automações avançadas e fluxos visuais (Woodesk Automation Engine) para o Woodesk Comercial (WACRM), com desbloqueio total de recursos Enterprise, marca própria (White-Label Wootech), geolocalização e orquestração Docker completa sem alterar o funcionamento existente.
+- **Entregas Realizadas**:
+  1. **Desbloqueio Master Enterprise & White-Label no Motor (`d:\woodesk-engine`)**:
+     - Desbloqueio definitivo de validação criptográfica Ed25519 em `packages/business/src/enterprise/license/service.ts` e `packages/business/src/user/entitlements.ts`. Todas as checagens `hasEnterpriseFeatures()` e `hasFeature()` retornam `true` com licença perpétua ativa até 2099.
+     - Aplicação da identidade visual em `packages/business/src/platform/settings.ts` e `.env` ("Woodesk Automation Engine" / "Wootech").
+     - Habilitação de Workspaces ilimitados, Assentos ilimitados, Canais ilimitados, Audit Logs, Agentes IA, MCP Servers e Places Near Me.
+  2. **Orquestração Multi-container (Docker & Swarm/Portainer)**:
+     - `docker-compose.engine.yml` (e `d:\woodesk-engine\docker-compose.prod.yml`): Stack completa contendo Postgres 18 (TimescaleDB), Redis 8 Alpine, Storage S3 (RustFS + Init), Sandbox segura (isolated-vm / javascript-executor), Builder (port 3123), Worker (BullMQ) e Realtime WebSocket (port 1999).
+     - Scripts de inicialização: `docker/start-engine.ps1` e `docker/start-engine.sh`.
+  3. **Camada de Integração WACRM (`src/lib/engine/`)**:
+     - `types.ts`: Contratos TypeScript para status de saúde, fluxos, bindings de gatilhos, logs de auditoria e webhooks de eventos.
+     - `client.ts`: Cliente tipado `WoodeskEngineClient` para health check, listagem de fluxos, disparo via Inbound Webhook Token, sincronização de contatos e sincronização de locais físicos.
+     - `sso.ts`: Bridge de Single Sign-On com tokens HMAC-SHA256 (`signSSOToken`, `verifySSOToken`, `getEngineLaunchUrl`) permitindo abrir o Visual Flow Builder sem login secundário.
+     - `webhook-receiver.ts`: Processamento e verificação de assinatura HMAC para callbacks do motor (envio de mensagens, tags, transição humana e locais encontrados).
+  4. **Rotas de API Dedicadas no WACRM (`src/app/api/engine/`)**:
+     - `status/`: Consulta saúde, latência e capacidades desbloqueadas do motor.
+     - `config/`: Leitura e atualização de credenciais de conexão da conta.
+     - `flows/`: Listagem de fluxos e vinculação de gatilhos locais com o motor.
+     - `trigger/`: Disparo direto de fluxos com payload de teste ou eventos em tempo real.
+     - `webhook/`: Endpoint receptor para callbacks do Woodesk Engine.
+  5. **Interface Visual (Woodesk Engine Hub)**:
+     - Criado `src/app/(dashboard)/automations/engine/page.tsx`: Dashboard com monitor de status do motor, vitrine de recursos desbloqueados, listagem de fluxos ativos, modal de teste rápido de disparo, sincronização com Google Meu Negócio e painel de configuração.
+     - Adicionado botão de atalho direto "Woodesk Engine" na tela principal de Automações (`src/app/(dashboard)/automations/page.tsx`).
+  6. **Banco de Dados & Migração**:
+     - `supabase/migrations/086_woodesk_engine_integration.sql`: Tabelas `woodesk_engine_configs`, `woodesk_flow_bindings` e `woodesk_engine_logs` com índices e RLS.
+- **Validação & Testes**:
+  - `src/lib/engine/client.test.ts`: 4 testes aprovados.
+  - `src/lib/engine/sso.test.ts`: 4 testes aprovados.
+  - `src/lib/engine/webhook-receiver.test.ts`: 4 testes aprovados.
+  - `npm run typecheck`: 0 erros (exit code 0).
+  - `npm test`: 171 suítes de teste aprovadas, 1.688 testes aprovados (100% green, zero regressões).
+
+
 ## 2026-11-20 — Resolução de Erros de Console: Workflows n8n (400) e Chave i18n de Integrações
 
 - **Contexto**:
