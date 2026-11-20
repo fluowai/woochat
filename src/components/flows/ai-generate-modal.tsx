@@ -1,7 +1,17 @@
 'use client';
 
 import { useState } from 'react';
-import { Sparkles, Loader2, Wand2, Lightbulb } from 'lucide-react';
+import {
+  Sparkles,
+  Loader2,
+  Wand2,
+  Lightbulb,
+  Download,
+  CheckCircle2,
+  ArrowLeft,
+  Workflow,
+  FileCode,
+} from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -12,6 +22,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import type { BuilderNode } from './shared';
 
@@ -25,11 +36,18 @@ interface AiGenerateModalProps {
   }) => void;
 }
 
+interface GeneratedResult {
+  name: string;
+  trigger_config?: any;
+  nodes: BuilderNode[];
+  typebot_json?: any;
+}
+
 const EXAMPLE_PROMPTS = [
+  'Crie um funil no Typebot para vender e entregar consultas de tarô por IA: abertura com planos (3 ou 5 cartas), checkout Pix, sorteio sem repetição de 78 cartas, interpretação com IA e entrega de imagem do tabuleiro.',
   'Funil de vendas para Imobiliária: pergunta se quer comprar ou alugar, faixa de valor, nome e telefone para corretor.',
   'Atendimento e agendamento para Clínica Médica: triagem de sintomas, horários preferidos e convênio.',
   'Qualificação B2B: tamanho da empresa, faturamento atual, principal desafio e agendamento de demonstração.',
-  'Pesquisa de satisfação e NPS pós-venda com cupom de desconto para próxima compra.',
 ];
 
 export function AiGenerateModal({
@@ -39,6 +57,7 @@ export function AiGenerateModal({
 }: AiGenerateModalProps) {
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
+  const [generatedResult, setGeneratedResult] = useState<GeneratedResult | null>(null);
 
   const handleGenerate = async () => {
     if (!prompt.trim()) {
@@ -59,15 +78,13 @@ export function AiGenerateModal({
         throw new Error(err.error || 'Falha ao gerar funil com IA');
       }
 
-      const data = await res.json();
+      const data = (await res.json()) as GeneratedResult;
       if (!data.nodes || !Array.isArray(data.nodes) || data.nodes.length === 0) {
         throw new Error('A IA não retornou blocos válidos para o funil.');
       }
 
-      onFlowGenerated(data);
-      toast.success('Funil gerado com sucesso!');
-      onOpenChange(false);
-      setPrompt('');
+      setGeneratedResult(data);
+      toast.success('Funil arquitetado com sucesso!');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Erro ao gerar funil');
     } finally {
@@ -75,82 +92,225 @@ export function AiGenerateModal({
     }
   };
 
+  const handleDownloadTypebot = () => {
+    if (!generatedResult?.typebot_json) {
+      toast.error('Nenhum arquivo Typebot disponível para download.');
+      return;
+    }
+    const blob = new Blob([JSON.stringify(generatedResult.typebot_json, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const cleanName = (generatedResult.name || 'funil')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+    a.download = `${cleanName}-typebot.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success('Arquivo Typebot (.json) baixado com sucesso!');
+  };
+
+  const handleApply = () => {
+    if (!generatedResult) return;
+    onFlowGenerated({
+      name: generatedResult.name,
+      trigger_config: generatedResult.trigger_config,
+      nodes: generatedResult.nodes,
+    });
+    toast.success('Funil aplicado com sucesso no construtor!');
+    onOpenChange(false);
+    setGeneratedResult(null);
+    setPrompt('');
+  };
+
+  const handleClose = (newOpen: boolean) => {
+    if (!loading) {
+      onOpenChange(newOpen);
+      if (!newOpen) {
+        setGeneratedResult(null);
+      }
+    }
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[580px] border-primary/20 bg-background/95 backdrop-blur-md">
-        <DialogHeader>
-          <div className="flex items-center gap-2 text-primary">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10">
-              <Sparkles className="h-5 w-5 text-primary" />
-            </span>
-            <DialogTitle className="text-xl font-bold">
-              Criar Funil com Inteligência Artificial
-            </DialogTitle>
-          </div>
-          <DialogDescription className="text-muted-foreground pt-1">
-            Descreva seu objetivo em linguagem natural. A IA criará todos os blocos,
-            perguntas, botões interativos e ramificações prontas para uso.
-          </DialogDescription>
-        </DialogHeader>
+    <Dialog open={open} onOpenChange={handleClose}>
+      <DialogContent className="sm:max-w-[620px] border-primary/20 bg-background/95 backdrop-blur-md">
+        {generatedResult ? (
+          // ---- Tela de Confirmação & Exportação Typebot ----
+          <div className="flex flex-col gap-4 py-2">
+            <DialogHeader>
+              <div className="flex items-center gap-2 text-emerald-400">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10">
+                  <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+                </span>
+                <DialogTitle className="text-xl font-bold text-foreground">
+                  Funil Gerado com Sucesso!
+                </DialogTitle>
+              </div>
+              <DialogDescription className="text-muted-foreground pt-1">
+                A IA estruturou todos os blocos, botões, variáveis e integrações.
+                Você pode baixar o arquivo do Typebot ou aplicá-lo diretamente no WACRM.
+              </DialogDescription>
+            </DialogHeader>
 
-        <div className="flex flex-col gap-4 py-3">
-          <Textarea
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            placeholder="Ex: Crie um funil de qualificação de leads para curso online de inglês. Pergunte o nível atual, tempo disponível e envie o link de matrícula com bônus..."
-            className="min-h-[130px] resize-none border-muted-foreground/20 focus-visible:border-primary focus-visible:ring-primary/20 text-sm leading-relaxed"
-            disabled={loading}
-          />
+            <div className="rounded-xl border border-border/60 bg-muted/30 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Workflow className="h-4 w-4 text-primary" />
+                  <span className="font-semibold text-foreground text-sm">
+                    {generatedResult.name}
+                  </span>
+                </div>
+                <Badge variant="outline" className="border-primary/40 text-primary bg-primary/5 text-xs">
+                  {generatedResult.nodes.length} blocos
+                </Badge>
+              </div>
 
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-              <Lightbulb className="h-3.5 w-3.5 text-amber-400" />
-              <span>Exemplos prontos para testar:</span>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              {EXAMPLE_PROMPTS.map((item, idx) => (
-                <button
-                  key={idx}
+              {generatedResult.trigger_config?.keywords && (
+                <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-1.5">
+                  <span className="font-medium text-foreground/80">Palavras-chave:</span>
+                  {(generatedResult.trigger_config.keywords as string[]).map((kw, i) => (
+                    <span key={i} className="rounded bg-muted px-1.5 py-0.5 text-foreground/70 font-mono text-[11px]">
+                      {kw}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <div className="rounded-lg bg-background/70 border border-border/40 p-2.5 text-xs text-muted-foreground flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <FileCode className="h-4 w-4 text-blue-400" />
+                  <span>Compatível com Typebot oficial v2/v3 e WACRM</span>
+                </div>
+                <Button
                   type="button"
-                  disabled={loading}
-                  onClick={() => setPrompt(item)}
-                  className="rounded-lg border border-border/40 bg-muted/30 px-3 py-1.5 text-left text-xs text-muted-foreground transition hover:border-primary/40 hover:bg-primary/5 hover:text-foreground"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleDownloadTypebot}
+                  className="h-7 gap-1.5 text-xs border-blue-500/30 text-blue-400 hover:bg-blue-500/10"
                 >
-                  {item}
-                </button>
-              ))}
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Baixar .json</span>
+                </Button>
+              </div>
             </div>
-          </div>
-        </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={loading}
-          >
-            Cancelar
-          </Button>
-          <Button
-            type="button"
-            onClick={handleGenerate}
-            disabled={loading || !prompt.trim()}
-            className="gap-2 bg-primary text-primary-foreground hover:bg-primary/90 font-medium"
-          >
-            {loading ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Gerando arquitetura do funil...</span>
-              </>
-            ) : (
-              <>
-                <Wand2 className="h-4 w-4" />
-                <span>Gerar Funil</span>
-              </>
-            )}
-          </Button>
-        </DialogFooter>
+            <DialogFooter className="flex flex-col-reverse sm:flex-row sm:justify-between gap-2 pt-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setGeneratedResult(null)}
+                className="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Editar Prompt</span>
+              </Button>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleDownloadTypebot}
+                  className="gap-1.5 border-border text-foreground hover:bg-muted"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>Baixar Typebot</span>
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleApply}
+                  className="gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 font-medium"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  <span>Aplicar no Construtor</span>
+                </Button>
+              </div>
+            </DialogFooter>
+          </div>
+        ) : (
+          // ---- Tela de Entrada de Prompt ----
+          <>
+            <DialogHeader>
+              <div className="flex items-center gap-2 text-primary">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10">
+                  <Sparkles className="h-5 w-5 text-primary" />
+                </span>
+                <DialogTitle className="text-xl font-bold">
+                  Criar Funil com Inteligência Artificial
+                </DialogTitle>
+              </div>
+              <DialogDescription className="text-muted-foreground pt-1">
+                Descreva seu objetivo em linguagem natural. A IA criará todos os blocos,
+                perguntas, botões interativos e ramificações prontas para uso.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="flex flex-col gap-4 py-3">
+              <Textarea
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                placeholder="Ex: Crie um funil no Typebot para vender e entregar consultas de tarô por IA com abertura, temas, pagamento Pix, sorteio sem repetição e interpretação de cartas..."
+                className="min-h-[140px] resize-none border-muted-foreground/20 focus-visible:border-primary focus-visible:ring-primary/20 text-sm leading-relaxed"
+                disabled={loading}
+              />
+
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                  <Lightbulb className="h-3.5 w-3.5 text-amber-400" />
+                  <span>Exemplos prontos para testar:</span>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  {EXAMPLE_PROMPTS.map((item, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => setPrompt(item)}
+                      className="rounded-lg border border-border/40 bg-muted/30 px-3 py-1.5 text-left text-xs text-muted-foreground transition hover:border-primary/40 hover:bg-primary/5 hover:text-foreground line-clamp-2"
+                    >
+                      {item}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => handleClose(false)}
+                disabled={loading}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                onClick={handleGenerate}
+                disabled={loading || !prompt.trim()}
+                className="gap-2 bg-primary text-primary-foreground hover:bg-primary/90 font-medium"
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Gerando arquitetura do funil...</span>
+                  </>
+                ) : (
+                  <>
+                    <Wand2 className="h-4 w-4" />
+                    <span>Gerar Funil</span>
+                  </>
+                )}
+              </Button>
+            </DialogFooter>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

@@ -2,6 +2,33 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-20 — Correção de Alucinação na Geração de Funis com IA (Tarô vs Clínica Médica) & Exportação Typebot Nativa
+
+- **Diagnóstico da Alucinação**:
+  - Ao solicitar à IA a criação de um funil de consulta de tarô (`Crie um funil no Typebot para vender e entregar consultas de tarô por IA...`), o sistema gerava um funil de "Clínica Médica Integrada 🩺" com agendamento de consultas médicas e convênios.
+  - Causa raiz 1: Heurística ingênua de palavras-chave em `src/app/api/flows/ai-generate/route.ts`: a variável `isHealth` verificava `p.includes('consulta')`. Como o usuário pedia "consultas de tarô", o classificador marcava o funil compulsoriamente como saúde.
+  - Causa raiz 2: O método de chamada da IA (`loadAiConfig`) utilizava `{ requireActive: true }` por padrão, caindo no fallback caso o interruptor de auto-resposta do WhatsApp estivesse inativo.
+  - Causa raiz 3: A extração de JSON da resposta da IA fazia apenas um `.replace(/^```json/i, '')` rígido, quebrava se o modelo retornasse explicações introdutórias ou markdown com quebras de linha e disparava a exceção silenciosa para o fallback médico.
+- **Implementações & Melhorias**:
+  - `src/app/api/flows/ai-generate/route.ts`:
+    - Removido `consulta` da classificação de saúde; `isHealth` agora restringe-se estritamente a termos médicos/hospitalares reais.
+    - Implementado classificador prioritário `isTarotOrEsoteric` para Tarô, Oráculo, Astrologia e Baralho.
+    - Construído o gerador determinístico completo `buildTarotFlow` implementando todas as 6 fases solicitadas:
+      1. Abertura: Boas-vindas, aviso legal de entretenimento/reflexão por IA e botões de navegação.
+      2. Consulta: Escolha de temas, pergunta opcional (com opção de pular), planos de 3 cartas (R$ 19,90) e 5 cartas (R$ 39,90) com resumo do pedido.
+      3. Pagamento: Checkout Pix com botão "Verificar Pagamento", polling de status e mensagem de pendência.
+      4. Sorteio: Webhook para sorteio sem repetição de 78 cartas persistido por pedido.
+      5. Bloco de IA: Nó `ai_chat` com o prompt exato para interpretação das posições e síntese acolhedora.
+      6. Imagem e Entrega: Nó `send_media` com PNG do tabuleiro, leitura completa, link seguro permanente e nova consulta.
+    - `extractJsonFromText`: extrator robusto de JSON com regex para blocos markdown e chaves balanceadas.
+    - Integração de `exportToTypebot`: a rota agora gera e anexa automaticamente o objeto `typebot_json` completo compatível com o Typebot v2/v3 oficial.
+  - `src/components/flows/ai-generate-modal.tsx`:
+    - Adicionada tela de confirmação e pré-visualização após a geração com contador de blocos e resumo.
+    - Adicionado botão **"Baixar Arquivo Typebot (.json)"** com download direto para a máquina do usuário.
+    - Adicionado exemplo pronto de funil de Tarô com IA nos exemplos rápidos.
+  - Testes: `src/app/api/flows/ai-generate/route.test.ts` (100% aprovado).
+
+
 ## 2026-11-20 — Implementação Completa: Woodesk Automation Engine (ChatbotX Unlocked Core) & Orquestração
 
 - **Contexto**:
