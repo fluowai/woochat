@@ -2028,16 +2028,52 @@ function MetaFlowForm({
     body_text?: string;
     screen_id?: string;
     next_node_key?: string;
+    title?: string;
+    description?: string;
+    submit_label?: string;
+    success_message?: string;
+    fields?: Array<{
+      id: string;
+      label: string;
+      type: string;
+      required?: boolean;
+      placeholder?: string;
+      map_to_contact_field?: string;
+    }>;
   };
   allNodes: BuilderNode[];
   currentKey: string;
   onUpdateConfig: (patch: Record<string, unknown>) => void;
   t: ReturnType<typeof useTranslations>;
 }) {
+  const fields = cfg.fields || [];
+
+  const addField = () => {
+    const nextIdx = fields.length + 1;
+    const newField = {
+      id: `campo_${nextIdx}`,
+      label: `Pergunta ${nextIdx}`,
+      type: "text",
+      required: true,
+      placeholder: "",
+    };
+    onUpdateConfig({ fields: [...fields, newField] });
+  };
+
+  const updateField = (index: number, patch: Partial<(typeof fields)[number]>) => {
+    const next = [...fields];
+    next[index] = { ...next[index], ...patch };
+    onUpdateConfig({ fields: next });
+  };
+
+  const removeField = (index: number) => {
+    onUpdateConfig({ fields: fields.filter((_, i) => i !== index) });
+  };
+
   return (
     <>
       <TextRow
-        label="Texto da Mensagem (acima do formulário)"
+        label="Texto da Mensagem no WhatsApp (com link do formulário)"
         value={cfg.body_text ?? "Por favor, preencha o formulário abaixo para prosseguirmos:"}
         onChange={(v) => onUpdateConfig({ body_text: v })}
         rows={3}
@@ -2047,18 +2083,159 @@ function MetaFlowForm({
         value={cfg.flow_cta ?? "Preencher Formulário"}
         onChange={(v) => onUpdateConfig({ flow_cta: v })}
       />
-      <TextRow
-        label="ID do WhatsApp Flow (Meta Business Manager)"
-        value={cfg.flow_id ?? ""}
-        onChange={(v) => onUpdateConfig({ flow_id: v })}
-        placeholder="ex: 123456789012345"
-      />
-      <TextRow
-        label="ID da Tela Inicial (Screen ID - opcional)"
-        value={cfg.screen_id ?? ""}
-        onChange={(v) => onUpdateConfig({ screen_id: v })}
-        placeholder="ex: SCREEN_QUESTIONARIO"
-      />
+
+      <div className="pt-2 pb-1 border-t border-slate-100 dark:border-zinc-800">
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+              Campos do Formulário Webview (WAHA & Meta)
+            </h4>
+            <p className="text-[11px] text-slate-500">
+              Campos interativos exibidos na tela do celular do cliente.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={addField}
+            className="h-7 text-xs gap-1 border-primary/40 text-primary hover:bg-primary/5"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Adicionar Campo
+          </Button>
+        </div>
+
+        {fields.length === 0 ? (
+          <div className="p-4 rounded-xl border border-dashed border-slate-200 dark:border-zinc-800 text-center space-y-1">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Nenhum campo personalizado adicionado.
+            </p>
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              onClick={addField}
+              className="text-xs text-primary"
+            >
+              + Adicionar primeiro campo
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {fields.map((f, idx) => (
+              <div
+                key={f.id || idx}
+                className="p-3 rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-900/40 space-y-2.5 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex-1">
+                    <label className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      Rótulo da Pergunta
+                    </label>
+                    <Input
+                      value={f.label}
+                      onChange={(e) => updateField(idx, { label: e.target.value })}
+                      className="h-8 text-xs mt-1"
+                      placeholder="ex: Qual é o seu nome completo?"
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => removeField(idx)}
+                    className="h-8 w-8 p-0 text-slate-400 hover:text-red-500 mt-5 shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      Tipo de Campo
+                    </label>
+                    <Select
+                      value={f.type || "text"}
+                      onValueChange={(v) => updateField(idx, { type: v || "text" })}
+                    >
+                      <SelectTrigger className="h-8 text-xs mt-1">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="text">Texto Curto</SelectItem>
+                        <SelectItem value="email">E-mail</SelectItem>
+                        <SelectItem value="phone">Celular (WhatsApp)</SelectItem>
+                        <SelectItem value="cpf_cnpj">CPF / CNPJ</SelectItem>
+                        <SelectItem value="number">Número</SelectItem>
+                        <SelectItem value="date">Data (Agendamento)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      Mapear para Contato
+                    </label>
+                    <Select
+                      value={f.map_to_contact_field || "none"}
+                      onValueChange={(v) =>
+                        updateField(idx, {
+                          map_to_contact_field: !v || v === "none" ? undefined : v,
+                        })
+                      }
+                    >
+                      <SelectTrigger className="h-8 text-xs mt-1">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">Variável Apenas</SelectItem>
+                        <SelectItem value="name">Nome do Contato</SelectItem>
+                        <SelectItem value="email">E-mail do Contato</SelectItem>
+                        <SelectItem value="phone">Telefone do Contato</SelectItem>
+                        <SelectItem value="company">Empresa do Contato</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 pt-1">
+                  <input
+                    type="checkbox"
+                    id={`req_${idx}`}
+                    checked={f.required ?? true}
+                    onChange={(e) => updateField(idx, { required: e.target.checked })}
+                    className="rounded border-slate-300 text-primary focus:ring-primary h-3.5 w-3.5"
+                  />
+                  <label htmlFor={`req_${idx}`} className="text-[11px] text-slate-600 dark:text-slate-400 cursor-pointer">
+                    Campo de preenchimento obrigatório
+                  </label>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 space-y-3">
+        <TextRow
+          label="Título da Página do Formulário"
+          value={cfg.title ?? "Formulário de Atendimento"}
+          onChange={(v) => onUpdateConfig({ title: v })}
+        />
+        <TextRow
+          label="Texto do Botão de Envio"
+          value={cfg.submit_label ?? "Enviar Informações"}
+          onChange={(v) => onUpdateConfig({ submit_label: v })}
+        />
+        <TextRow
+          label="Mensagem no WhatsApp após envio (opcional)"
+          value={cfg.success_message ?? "Obrigado! Seus dados foram recebidos com sucesso."}
+          onChange={(v) => onUpdateConfig({ success_message: v })}
+        />
+      </div>
+
       <NextNodeRow
         value={cfg.next_node_key ?? ""}
         allNodes={allNodes}

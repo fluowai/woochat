@@ -622,7 +622,8 @@ export function summarizeNode(
     }
     case 'meta_flow': {
       const cta = typeof cfg.flow_cta === 'string' ? cfg.flow_cta : 'Abrir Formulário';
-      return `WhatsApp Flow: ${truncate(cta, 35)}`;
+      const title = typeof cfg.title === 'string' ? cfg.title : '';
+      return title ? `Flow: ${truncate(title, 35)}` : `WhatsApp Flow: ${truncate(cta, 35)}`;
     }
     case 'collect_number':
     case 'collect_email':

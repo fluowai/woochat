@@ -49,6 +49,28 @@ Formato: `[data] o quê · por quê · arquivos`.
   - Testes: `src/app/api/flows/ai-generate/route.test.ts` validou o fluxo com `validateFlowForActivation`, alcançando **0 erros de validação**.
 
 
+## 2026-11-20 — Implementação Completa: Micro-Flows Webview para WAHA (Formulários Dinâmicos)
+
+- **Contexto & Demanda**:
+  - Execução integral das 5 etapas do plano para viabilizar formulários interativos e dinâmicos no provedor WAHA através de Micro-Flows Webview mobile-first.
+- **Entregáveis & Modificações**:
+  - `supabase/migrations/087_flow_form_sessions.sql`: tabela `flow_form_sessions` com expiração de 24h, token criptográfico seguro `sec_...`, isolamento RLS e empacotamento em `supabase/000_FULL_DATABASE_SETUP.sql`.
+  - `src/lib/flows/types.ts`: tipos `FormFieldType`, `FormFieldDefinition` e extensão de `MetaFlowNodeConfig` com suporte a campos de formulário, títulos, submit labels e mensagens de sucesso.
+  - `src/lib/flows/form-sessions.ts` & `form-sessions.test.ts`: gerador de tokens criptográficos, criação de sessões, resolução de branding e submissão com 7 testes aprovados.
+  - `src/lib/flows/engine.ts`:
+    - Inclusão de `meta_flow` no `isSuspending` como nó que aguarda submissão de formulário.
+    - Geração dinâmica de link webview `${SITE_URL}/f/${token}` com envio de texto via `engineSendText` compatível com WAHA.
+    - Suspensão segura da execução (`flow_runs.current_node_key = node_key`) e reprompt educado com link do formulário se o lead responder texto antes de submeter.
+    - Implementação da função `resumeFlowRunAfterFormSubmit`: injeção de respostas em `vars`, atualização atômica de `contacts` e deals, log em `flow_run_events` e avanço automático para o próximo nó do funil.
+  - `src/app/api/flows/public/form/[token]/route.ts` & `route.test.ts`: endpoints públicos GET (schema e branding higienizados) e POST (submissão e acionamento da retomada do fluxo) com 5 testes aprovados.
+  - `src/app/f/[token]/page.tsx` & `form-client.tsx`: interface pública responsiva com cards elegantes, máscaras dinâmicas de CPF/CNPJ e Telefone, botões estilizados na cor primária da empresa e tela de sucesso com retorno para o WhatsApp.
+  - `src/components/flows/forms/node-config-form.tsx` & `shared.tsx`: construtor visual de campos de formulário no nó `meta_flow` do Flow Builder, permitindo adicionar/remover perguntas, escolher tipos e mapear para contato.
+- **Validação de Qualidade**:
+  - `npm run typecheck`: 0 erros (exit code 0).
+  - `npm run lint`: 0 erros (exit code 0).
+  - `npx vitest run src/lib/flows`: 8 arquivos / 127 testes aprovados (100% verde).
+  - `npx vitest run src/app/api/flows/public/form`: 1 arquivo / 5 testes aprovados (100% verde).
+
 ## 2026-11-20 — Planejamento de Implementação: Micro-Flows Webview para WAHA
 
 - **Contexto & Demanda**:

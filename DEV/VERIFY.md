@@ -1,5 +1,16 @@
 # DEV/VERIFY.md — verificação
 
+## Micro-Flows Webview para WAHA (Formulários Dinâmicos via Link Inteligente) (2026-11-20)
+
+| Gate | Comando | Resultado |
+|---|---|---|
+| TypeScript Typecheck | `npm run typecheck` (`tsc --noEmit`) | ✅ 0 erros (exit code 0) |
+| ESLint Check | `npm run lint` (`eslint`) | ✅ 0 erros (356 warnings não-bloqueantes; exit code 0) |
+| Testes Unitários de Sessão (`form-sessions.ts`) | `npx vitest run src/lib/flows/form-sessions.test.ts` | ✅ 7/7 testes aprovados (tokens sec_, expiração, validação obrigatória e branding) |
+| Testes de Rotas Públicas (`route.ts`) | `npx vitest run src/app/api/flows/public/form` | ✅ 5/5 testes aprovados (GET 200/404/410, POST submit e resume do flow) |
+| Suíte Completa do Motor de Fluxos | `npx vitest run src/lib/flows` | ✅ 8 arquivos / 127 testes aprovados (100% verde) |
+| Migrações Supabase DDL | Migração `087_flow_form_sessions.sql` | ✅ Tabela `flow_form_sessions`, índices de token e RLS multi-tenant empacotados no bundle `000_FULL_DATABASE_SETUP.sql` |
+
 ## Correção de Falhas no CI e Migrations do GitHub Actions (2026-11-20)
 
 | Gate | Comando | Resultado |

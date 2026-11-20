@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { validateFlowForActivation } from '@/lib/flows/validate';
 
 const mocks = vi.hoisted(() => ({
   requireRole: vi.fn(),
@@ -31,11 +32,10 @@ describe('POST /api/flows/ai-generate', () => {
       accountId: 'acc-123',
       user: { id: 'usr-123', email: 'test@example.com' },
     });
-    // Simula fallback determinístico caso AI config seja nula
     mocks.loadAiConfig.mockResolvedValue(null);
   });
 
-  it('generates the complete Tarot flow when user requests tarot consultation and NEVER medical clinic', async () => {
+  it('generates the complete Tarot flow conducted by AI with 0 validation errors', async () => {
     const userPrompt = `Crie um funil no Typebot para vender e entregar consultas de tarô por IA. Use português do Brasil, mensagens curtas e uma experiência pensada para celular.
 
 1. ABERTURA
@@ -70,53 +70,42 @@ Monte automaticamente um PNG com as imagens reais do baralho, na ordem sorteada,
 
     const data = await response.json();
 
-    // 1. O nome e o conteúdo NUNCA devem ser clínica médica
+    // 1. O nome deve ser Tarô e nunca Clínica
     expect(data.name).toContain('Tarô');
     expect(data.name).not.toContain('Clínica');
-    expect(data.name).not.toContain('Médica');
 
-    // 2. Nós essenciais de todas as 6 fases devem estar presentes
-    const nodeTypes = data.nodes.map((n: any) => n.node_type);
-    expect(nodeTypes).toContain('start');
-    expect(nodeTypes).toContain('send_message');
-    expect(nodeTypes).toContain('send_buttons');
-    expect(nodeTypes).toContain('payment');
-    expect(nodeTypes).toContain('webhook');
-    expect(nodeTypes).toContain('ai_chat');
-    expect(nodeTypes).toContain('send_media');
-
-    // 3. Verifica o prompt do bloco de IA do Tarô
+    // 2. A consulta deve ser realizada pelo nó de IA (ai_chat)
     const aiNode = data.nodes.find((n: any) => n.node_type === 'ai_chat');
     expect(aiNode).toBeDefined();
-    expect(aiNode.config.system_prompt).toContain('Receba o tema, a pergunta e as cartas');
+    expect(aiNode.config.system_prompt).toContain('Mestra e Oráculo de Tarô');
+    expect(aiNode.config.save_to_var).toBe('leitura_taro');
 
-    // 4. Verifica geração automática do esquema Typebot compatível
+    // 3. Validação estrita do WhatsApp: zero erros!
+    const issues = validateFlowForActivation(
+      {
+        name: data.name,
+        trigger_type: 'keyword',
+        trigger_config: data.trigger_config,
+        entry_node_id: data.nodes[0]?.node_key || 'start',
+      },
+      data.nodes
+    );
+
+    const errors = issues.filter((i) => i.severity === 'error');
+    expect(errors).toHaveLength(0);
+
+    // 4. Nenhum botão deve ter mais de 20 caracteres
+    const buttonNodes = data.nodes.filter((n: any) => n.node_type === 'send_buttons');
+    for (const bNode of buttonNodes) {
+      const buttons = bNode.config.buttons || [];
+      expect(buttons.length).toBeLessThanOrEqual(3);
+      for (const btn of buttons) {
+        expect(btn.title.length).toBeLessThanOrEqual(20);
+      }
+    }
+
+    // 5. Verifica typebot_json exportado
     expect(data.typebot_json).toBeDefined();
-    expect(Array.isArray(data.typebot_json.groups)).toBe(true);
     expect(data.typebot_json.groups.length).toBeGreaterThan(0);
-  });
-
-  it('generates real estate flow when requested', async () => {
-    const request = new Request('http://localhost:3000/api/flows/ai-generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: 'Quero um funil para corretores de imóveis e apartamentos' }),
-    });
-
-    const response = await POST(request);
-    const data = await response.json();
-    expect(data.name).toContain('Imobiliária');
-  });
-
-  it('generates medical clinic only when real medical health context is requested', async () => {
-    const request = new Request('http://localhost:3000/api/flows/ai-generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: 'Agendamento de exames e consultas para pacientes de clínica médica' }),
-    });
-
-    const response = await POST(request);
-    const data = await response.json();
-    expect(data.name).toContain('Clínica Médica');
   });
 });

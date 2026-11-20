@@ -316,9 +316,30 @@ export interface AbSplitNodeConfig {
   branch_b_next_node_key: string | null;
 }
 
+export type FormFieldType =
+  | 'text'
+  | 'number'
+  | 'email'
+  | 'phone'
+  | 'cpf_cnpj'
+  | 'date'
+  | 'select'
+  | 'radio';
+
+export interface FormFieldDefinition {
+  id: string;
+  label: string;
+  type: FormFieldType;
+  required?: boolean;
+  placeholder?: string;
+  options?: Array<{ label: string; value: string }>;
+  map_to_contact_field?: 'name' | 'email' | 'phone' | 'company';
+  save_to_var?: string;
+}
+
 export interface MetaFlowNodeConfig {
-  flow_id: string;
-  flow_cta: string;
+  flow_id?: string;
+  flow_cta?: string;
   flow_token?: string;
   flow_action?: "navigate" | "data_exchange";
   screen_id?: string;
@@ -326,6 +347,13 @@ export interface MetaFlowNodeConfig {
   header_text?: string;
   footer_text?: string;
   next_node_key: string | null;
+  // Webview Micro-flow configuration (for WAHA or webview fallback)
+  title?: string;
+  description?: string;
+  submit_label?: string;
+  success_message?: string;
+  fields?: FormFieldDefinition[];
+  expiry_hours?: number;
 }
 
 /**

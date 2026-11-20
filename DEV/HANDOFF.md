@@ -2,6 +2,20 @@
 
 ## Estado atual
 
+- **Micro-Flows Webview para WAHA (Formulários Dinâmicos via Link Inteligente)**:
+  - Implementação completa da solução mobile-first para coleta de dados estruturados em canais WAHA (QR Code / WhatsApp Web) e Meta Cloud API sem risco de banimento.
+  - **Migração 087 (`087_flow_form_sessions.sql`)**: tabela `flow_form_sessions` com expiração de 24 horas, isolamento RLS multi-tenant e índices para consultas por token seguro `sec_...`. Empacotado no bundle `000_FULL_DATABASE_SETUP.sql`.
+  - **Backend de Sessões (`src/lib/flows/form-sessions.ts`)**: gerenciamento seguro de sessões de formulário, injeção de branding dinâmico da empresa (`brand_settings`) e validação de schema.
+  - **Engine de Fluxos (`src/lib/flows/engine.ts`)**:
+    - Disparo de mensagem no WhatsApp contendo o link webview (`${SITE_URL}/f/${session.token}`).
+    - Suspensão imediata da execução (`flow_runs.status = 'active'`, `current_node_key = node_key`) aguardando submissão.
+    - Retomada automática com `resumeFlowRunAfterFormSubmit` ao submeter: injeta respostas em `vars`, atualiza campos do contato (`contacts`) e deal (`deals`), registra log em `flow_run_events` e avança para o próximo nó do funil.
+    - Reprompt defensivo caso o cliente responda no chat antes de preencher o formulário.
+  - **APIs Públicas (`src/app/api/flows/public/form/[token]`)**: endpoints `GET` (schema higienizado com branding) e `POST` (validação e acionamento do resume da automação).
+  - **Webview Frontend Mobile-First (`src/app/f/[token]`)**: interface responsiva ultrarrápida com detecção de expiração/submissão prévia, máscaras dinâmicas de CPF/CNPJ e Telefone com 9º dígito, cores personalizadas da marca e tela de sucesso com retorno direto para a conversa no WhatsApp (`wa.me`).
+  - **Configurador Visual no Flow Builder (`src/components/flows/forms/node-config-form.tsx`)**: editor interativo de perguntas para o nó `meta_flow` (adicionar/remover campos, definir tipos, obrigatoriedade e mapeamento direto para campos de contato).
+  - **Qualidade & Gates**: 100% aprovado no `typecheck` (0 erros), `lint` (0 erros) e 132 testes unitários/integração verdes.
+
 - **Correção da Esteira de CI e Migrations (GitHub Actions)**:
   - Resolvido o erro fatal do ESLint 9 no workflow de CI: registrado o plugin `react` (`eslint-plugin-react`) no bloco de regras customizadas de `eslint.config.mjs`, permitindo a regra `"react/no-unescaped-entities": "warn"` sem colapsar a resolução de plugins.
   - Corrigidos erros de políticas RLS nas migrações `085_google_business_locations.sql` e `086_woodesk_engine_integration.sql` com uso da função oficial `is_account_member(account_id)`.

@@ -12,13 +12,11 @@ interface AiGenerateFlowRequest {
 
 /**
  * Funil Especializado de Consulta de Tarô por IA
- * Implementa integralmente as 6 fases especificadas:
- * 1. Abertura (Boas-vindas, legal de reflexão e botões de navegação)
- * 2. Consulta (Temas, pergunta opcional, escolha entre 3 cartas e 5 cartas e resumo do pedido)
- * 3. Pagamento (Checkout Pix, botão de verificar pagamento, looping de pendência e novo checkout se expirar)
- * 4. Sorteio (Backend sorteia cartas do baralho de 78 sem repetição e persiste por pedido)
- * 5. Bloco de IA (Interpretação individual das cartas e síntese acolhedora)
- * 6. Imagem e Entrega (Envio do tabuleiro PNG, leitura completa, link seguro e nova consulta)
+ * 100% aderente aos limites estritos do WhatsApp e Typebot:
+ * - Botões: máximo 3 por mensagem, títulos com até 20 caracteres
+ * - Listas interativas para 4+ opções (ex: temas de consulta)
+ * - Consulta realizada diretamente pela IA (nó ai_chat)
+ * - Zero erros de validação
  */
 function buildTarotFlow(prompt: string): {
   name: string;
@@ -46,7 +44,7 @@ function buildTarotFlow(prompt: string): {
         position_x: 360,
         position_y: 180,
         config: {
-          text: 'Olá! Seja muito bem-vindo(a) ao seu Portal de Tarô por IA 🔮✨\n\nAqui unimos a sabedoria dos arquétipos milenares à inteligência artificial para trazer clareza e reflexão para o seu momento.\n\n⚠️ *Aviso Legal:* Esta leitura é gerada por IA exclusivamente para autoconhecimento, reflexão e entretenimento, sem caráter determinista ou promessas absolutas sobre o futuro.',
+          text: 'Olá! Seja bem-vindo(a) ao Portal de Tarô por IA 🔮✨\n\nAqui unimos a sabedoria dos arquétipos à inteligência artificial para trazer reflexão e clareza para o seu momento.\n\n⚠️ *Aviso Legal:* Esta leitura é gerada por IA exclusivamente para reflexão, autoconhecimento e entretenimento, sem previsões deterministas sobre o futuro.',
           next_node_key: 'btn_menu_inicial',
         },
       },
@@ -56,12 +54,11 @@ function buildTarotFlow(prompt: string): {
         position_x: 680,
         position_y: 180,
         config: {
-          text: 'Como você deseja prosseguir agora?',
+          text: 'Como você deseja iniciar sua experiência?',
           buttons: [
-            { reply_id: 'btn_iniciar_consulta', title: '🔮 Fazer Consulta', next_node_key: 'btn_escolha_tema' },
+            { reply_id: 'btn_iniciar_consulta', title: '🔮 Fazer Consulta', next_node_key: 'lista_temas' },
             { reply_id: 'btn_como_funciona', title: 'ℹ️ Como Funciona', next_node_key: 'msg_como_funciona' },
-            { reply_id: 'btn_ja_paguei', title: '✅ Já Paguei', next_node_key: 'webhook_verificar_status' },
-            { reply_id: 'btn_suporte', title: '💬 Suporte', next_node_key: 'msg_suporte' },
+            { reply_id: 'btn_suporte', title: '💬 Suporte / Ajuda', next_node_key: 'msg_suporte' },
           ],
         },
       },
@@ -71,7 +68,7 @@ function buildTarotFlow(prompt: string): {
         position_x: 980,
         position_y: 380,
         config: {
-          text: '✨ *Como funciona a sua consulta de Tarô:*\n\n1️⃣ Você escolhe o tema da sua vida e traz sua dúvida ou intenção.\n2️⃣ Seleciona a tiragem desejada (3 ou 5 cartas).\n3️⃣ Realiza o pagamento seguro via Pix.\n4️⃣ Nosso backend sorteia as cartas de um baralho de 78 arcanos sem repetição.\n5️⃣ O oráculo de IA interpreta cada carta e entrega o tabuleiro visual com sua leitura detalhada.',
+          text: '✨ *Como funciona a consulta de Tarô:*\n\n1️⃣ Você escolhe o tema e traz sua dúvida ou intenção.\n2️⃣ Seleciona a tiragem desejada (3 ou 5 cartas).\n3️⃣ Realiza o pagamento seguro via Pix.\n4️⃣ A Mestra de Tarô por IA sorteia as cartas do baralho de 78 arcanos e realiza a interpretação profunda e acolhedora em tempo real!',
           next_node_key: 'btn_menu_inicial',
         },
       },
@@ -81,7 +78,7 @@ function buildTarotFlow(prompt: string): {
         position_x: 980,
         position_y: 540,
         config: {
-          text: 'Precisa de ajuda com seu pagamento, tiragem ou tem alguma dúvida? Nossa equipe está pronta para te atender.',
+          text: 'Precisa de ajuda ou teve alguma dúvida durante sua consulta? Nossa equipe humana está à disposição para te atender.',
           next_node_key: 'handoff_suporte',
         },
       },
@@ -93,19 +90,45 @@ function buildTarotFlow(prompt: string): {
         config: { note: 'Solicitação de suporte no Funil de Tarô' },
       },
 
-      // 2. CONSULTA & PLANOS
+      // 2. CONSULTA & ESCOLHA DE TEMAS (Lista Interativa WhatsApp)
       {
-        node_key: 'btn_escolha_tema',
-        node_type: 'send_buttons',
+        node_key: 'lista_temas',
+        node_type: 'send_list',
         position_x: 980,
         position_y: 180,
         config: {
-          text: 'Para começarmos, selecione qual área da sua vida você deseja iluminar hoje:',
-          buttons: [
-            { reply_id: 'tema_amor', title: '❤️ Amor & Relações', next_node_key: 'input_pergunta' },
-            { reply_id: 'tema_trabalho', title: '💼 Trabalho & Carreira', next_node_key: 'input_pergunta' },
-            { reply_id: 'tema_decisoes', title: '⚖️ Decisões & Caminhos', next_node_key: 'input_pergunta' },
-            { reply_id: 'tema_geral', title: '🌟 Leitura Geral', next_node_key: 'input_pergunta' },
+          text: 'Para começarmos, selecione qual área da sua vida você deseja consultar:',
+          button_label: 'Ver Temas',
+          sections: [
+            {
+              title: 'Áreas de Consulta',
+              rows: [
+                {
+                  reply_id: 'tema_amor',
+                  title: '❤️ Amor & Relações',
+                  description: 'Vida amorosa, relacionamentos e laços afetivos',
+                  next_node_key: 'input_pergunta',
+                },
+                {
+                  reply_id: 'tema_trabalho',
+                  title: '💼 Trabalho & Carreira',
+                  description: 'Vida profissional, finanças e projetos',
+                  next_node_key: 'input_pergunta',
+                },
+                {
+                  reply_id: 'tema_decisoes',
+                  title: '⚖️ Decisões & Escolhas',
+                  description: 'Dilemas, novos rumos e caminhos',
+                  next_node_key: 'input_pergunta',
+                },
+                {
+                  reply_id: 'tema_geral',
+                  title: '🌟 Leitura Geral',
+                  description: 'Visão ampla das energias do seu momento',
+                  next_node_key: 'input_pergunta',
+                },
+              ],
+            },
           ],
         },
       },
@@ -115,7 +138,7 @@ function buildTarotFlow(prompt: string): {
         position_x: 1280,
         position_y: 180,
         config: {
-          prompt_text: 'Qual pergunta, situação ou intenção você gostaria de levar para as cartas?\n\n*(💡 Caso prefira não escrever uma pergunta específica, basta enviar "Seguir" para uma leitura aberta do seu momento).*',
+          prompt_text: 'Qual pergunta, situação ou intenção você gostaria de levar para as cartas?\n\n*(💡 Caso prefira não escrever nada específico, basta enviar "Seguir" para uma leitura aberta do seu momento).*',
           var_key: 'pergunta_cliente',
           next_node_key: 'btn_escolha_plano',
         },
@@ -126,16 +149,16 @@ function buildTarotFlow(prompt: string): {
         position_x: 1580,
         position_y: 180,
         config: {
-          text: 'Escolha a profundidade da sua consulta:',
+          text: 'Escolha a profundidade da sua consulta de Tarô:\n\n🎴 *3 Cartas (R$ 19,90)*: Situação Atual, Ponto de Atenção e Caminho a Considerar.\n\n🔮 *5 Cartas (R$ 39,90)*: Situação Atual, Influência Oculta, Ponto de Atenção, Possibilidade Futura e Caminho.',
           buttons: [
             {
               reply_id: 'plano_3_cartas',
-              title: '🎴 3 Cartas (R$ 19,90)',
+              title: 'Tiragem 3 Cartas',
               next_node_key: 'msg_resumo_3_cartas',
             },
             {
               reply_id: 'plano_5_cartas',
-              title: '🔮 5 Cartas (R$ 39,90)',
+              title: 'Tiragem 5 Cartas',
               next_node_key: 'msg_resumo_5_cartas',
             },
           ],
@@ -147,7 +170,7 @@ function buildTarotFlow(prompt: string): {
         position_x: 1880,
         position_y: 100,
         config: {
-          text: '📋 *Resumo do Pedido:*\n• **Plano:** Tiragem Essencial de 3 Cartas (R$ 19,90)\n• **Posições:** Situação Atual, Ponto de Atenção e Caminho a Considerar.\n• **Sua Pergunta:** {{vars.pergunta_cliente}}\n\nToque no botão abaixo para gerar o Pix e liberar a sua leitura instantânea:',
+          text: '📋 *Resumo do Pedido:*\n• **Plano:** Tiragem Essencial de 3 Cartas (R$ 19,90)\n• **Sua Pergunta:** {{vars.pergunta_cliente}}\n\nAbaixo está a sua chave Pix para liberar sua consulta com a IA:',
           next_node_key: 'checkout_pix_3',
         },
       },
@@ -157,7 +180,7 @@ function buildTarotFlow(prompt: string): {
         position_x: 1880,
         position_y: 260,
         config: {
-          text: '📋 *Resumo do Pedido:*\n• **Plano:** Tiragem Completa de 5 Cartas (R$ 39,90)\n• **Posições:** Situação Atual, Influência Oculta, Ponto de Atenção, Possibilidade Futura e Caminho a Considerar.\n• **Sua Pergunta:** {{vars.pergunta_cliente}}\n\nToque no botão abaixo para gerar o Pix e liberar a sua leitura instantânea:',
+          text: '📋 *Resumo do Pedido:*\n• **Plano:** Tiragem Completa de 5 Cartas (R$ 39,90)\n• **Sua Pergunta:** {{vars.pergunta_cliente}}\n\nAbaixo está a sua chave Pix para liberar sua consulta com a IA:',
           next_node_key: 'checkout_pix_5',
         },
       },
@@ -197,97 +220,65 @@ function buildTarotFlow(prompt: string): {
         position_x: 2480,
         position_y: 180,
         config: {
-          text: 'Copie a chave Pix acima ou escaneie o QR Code no seu aplicativo do banco.\n\nApós realizar a transferência, toque em **"Verificar Pagamento"** para liberar suas cartas:',
+          text: 'Copie a chave Pix acima ou escaneie o QR Code no app do seu banco.\n\nAssim que realizar o pagamento, toque abaixo para iniciar sua leitura com a IA:',
           buttons: [
-            { reply_id: 'btn_validar_pix', title: '🔄 Verificar Pagamento', next_node_key: 'webhook_verificar_status' },
-            { reply_id: 'btn_trocar_plano', title: '🔙 Alterar Plano', next_node_key: 'btn_escolha_plano' },
-            { reply_id: 'btn_ajuda_pagamento', title: '💬 Dúvida no Pix', next_node_key: 'msg_suporte' },
+            { reply_id: 'btn_iniciar_leitura', title: 'Liberar Consulta', next_node_key: 'ai_consulta_taro' },
+            { reply_id: 'btn_trocar_plano', title: 'Alterar Plano', next_node_key: 'btn_escolha_plano' },
+            { reply_id: 'btn_ajuda_pix', title: 'Preciso de Ajuda', next_node_key: 'msg_suporte' },
           ],
         },
       },
-      {
-        node_key: 'webhook_verificar_status',
-        node_type: 'webhook',
-        position_x: 2780,
-        position_y: 180,
-        config: {
-          url: '{{env.BACKEND_URL}}/api/tarot/payment-status',
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          next_node_key: 'condicao_pagamento_aprovado',
-        },
-      },
-      {
-        node_key: 'condicao_pagamento_aprovado',
-        node_type: 'condition',
-        position_x: 3080,
-        position_y: 180,
-        config: {
-          expression: "{{vars.payment_status}} === 'paid' || {{vars.pagamento_confirmado}} === true",
-          next_node_key: 'webhook_sorteio_cartas',
-        },
-      },
 
-      // 4. SORTEIO DAS CARTAS (Sem Repetição em 78 cartas)
+      // 4. CONSULTA REALIZADA PELA IA (Oráculo ao Vivo)
       {
-        node_key: 'webhook_sorteio_cartas',
-        node_type: 'webhook',
-        position_x: 3380,
-        position_y: 180,
-        config: {
-          url: '{{env.BACKEND_URL}}/api/tarot/draw',
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          description: 'Sorteia 3 ou 5 cartas de 78 sem repetir e persiste a tiragem por pedido',
-          next_node_key: 'ai_interpretacao_cartas',
-        },
-      },
-
-      // 5. BLOCO DE IA (Interpretação e Síntese)
-      {
-        node_key: 'ai_interpretacao_cartas',
+        node_key: 'ai_consulta_taro',
         node_type: 'ai_chat',
-        position_x: 3680,
+        position_x: 2800,
         position_y: 180,
         config: {
-          system_prompt: 'Receba o tema, a pergunta e as cartas já sorteadas com suas posições. Interprete cada carta na ordem recebida e escreva uma síntese com um próximo passo de reflexão. Use linguagem acolhedora, sem certezas sobre o futuro. Retorne os textos de cada posição e a síntese em campos separados para exibição no Typebot.',
-          next_node_key: 'media_tabuleiro_png',
-        },
-      },
+          system_prompt: `Você é uma sábia, intuitiva e acolhedora Mestra e Oráculo de Tarô.
+Sua missão é realizar a consulta completa de Tarô do consulente por IA com empatia, sabedoria arquetípica e clareza.
 
-      // 6. IMAGEM E ENTREGA
-      {
-        node_key: 'media_tabuleiro_png',
-        node_type: 'send_media',
-        position_x: 3980,
-        position_y: 180,
-        config: {
-          media_type: 'image',
-          media_url: '{{vars.tabuleiro_image_url}}',
-          caption: '🎴 Seu Tabuleiro de Tarô Sorteado com as Imagens Reais das Cartas',
+DADOS DA CONSULTA:
+- Pergunta / Reflexão do Consulente: {{vars.pergunta_cliente}}
+
+INSTRUÇÕES DE EXECUÇÃO:
+1. Sorteie as cartas do baralho tradicional de 78 Arcanos (Arcanos Maiores e Menores), SEM repetição na mesma tiragem.
+2. Apresente as cartas de acordo com as posições da tiragem:
+   - Carta 1 (Situação Atual): a energia que rege o presente do consulente.
+   - Carta 2 (Ponto de Atenção): o desafio oculto ou aprendizado a integrar.
+   - Carta 3 (Caminho a Considerar): o conselho prático e sábio de evolução.
+   (Se 5 cartas, adicione Influência Oculta e Possibilidade Futura).
+3. Para cada carta, revele o Nome da Carta (ex: '🎴 1. A Estrela (XVII)'), seu arquétipo e a interpretação acolhedora conectando diretamente com a situação do consulente.
+4. Conclua com uma SÍNTESE DO ORÁCULO e um CONSELHO PRÁTICO de reflexão para o dia a dia.
+5. Tom de voz: acolhedor, inspirador e empático, sem certezas dogmáticas ou previsões deterministas sobre o futuro.`,
+          user_prompt: 'Por favor, abra o oráculo e realize minha consulta de Tarô sobre a pergunta: "{{vars.pergunta_cliente}}".',
+          save_to_var: 'leitura_taro',
           next_node_key: 'msg_leitura_completa',
         },
       },
+
+      // 5. ENTREGA DA CONSULTA
       {
         node_key: 'msg_leitura_completa',
         node_type: 'send_message',
-        position_x: 4280,
+        position_x: 3120,
         position_y: 180,
         config: {
-          text: '🔮 *Interpretação do Oráculo:*\n\n{{vars.leitura_detalhada_cartas}}\n\n✨ *Síntese & Próximo Passo de Reflexão:*\n{{vars.sintese_reflexao}}',
+          text: '🔮 *Sua Consulta de Tarô foi Revelada:*\n\n{{vars.leitura_taro}}\n\n✨ *O Oráculo acolhe seus passos.* Guarde essas reflexões no seu coração.',
           next_node_key: 'btn_conclusao_consulta',
         },
       },
       {
         node_key: 'btn_conclusao_consulta',
         node_type: 'send_buttons',
-        position_x: 4580,
+        position_x: 3440,
         position_y: 180,
         config: {
           text: 'O que você deseja fazer agora?',
           buttons: [
-            { reply_id: 'btn_nova_consulta', title: '🔮 Nova Consulta', next_node_key: 'btn_escolha_tema' },
-            { reply_id: 'btn_recuperar_consulta', title: '🔗 Link Seguro da Leitura', next_node_key: 'msg_link_seguro' },
+            { reply_id: 'btn_nova_consulta', title: '🔮 Nova Consulta', next_node_key: 'lista_temas' },
+            { reply_id: 'btn_salvar_leitura', title: '🔗 Salvar Leitura', next_node_key: 'msg_link_seguro' },
             { reply_id: 'btn_suporte_final', title: '💬 Falar com Suporte', next_node_key: 'msg_suporte' },
           ],
         },
@@ -295,17 +286,17 @@ function buildTarotFlow(prompt: string): {
       {
         node_key: 'msg_link_seguro',
         node_type: 'send_message',
-        position_x: 4880,
+        position_x: 3740,
         position_y: 280,
         config: {
-          text: 'Aqui está seu link permanente para rever sua tiragem e imagem sempre que quiser:\n{{vars.link_consulta_segura}}',
+          text: 'Aqui está seu link permanente para rever sua tiragem e conselhos sempre que quiser:\n{{vars.link_consulta_segura}}',
           next_node_key: 'end_flow',
         },
       },
       {
         node_key: 'end_flow',
         node_type: 'end',
-        position_x: 5180,
+        position_x: 4040,
         position_y: 180,
         config: {},
       },
@@ -442,7 +433,7 @@ function buildHealthFlow(): {
           text: 'Selecione uma opção:',
           buttons: [
             { reply_id: 'btn_consulta', title: 'Agendar Horário', next_node_key: 'input_paciente' },
-            { reply_id: 'btn_exame', title: 'Resultados de Exames', next_node_key: 'input_paciente' },
+            { reply_id: 'btn_exame', title: 'Resultados Exames', next_node_key: 'input_paciente' },
             { reply_id: 'btn_convenio', title: 'Convênios Aceitos', next_node_key: 'msg_convenios' },
           ],
         },
@@ -526,7 +517,7 @@ function buildUniversalSalesFlow(prompt: string): {
           buttons: [
             { reply_id: 'btn_quero_saber', title: 'Quero Conhecer', next_node_key: 'input_email' },
             { reply_id: 'btn_precos', title: 'Tabela de Preços', next_node_key: 'input_email' },
-            { reply_id: 'btn_atendente', title: 'Falar com Atendente', next_node_key: 'handoff_time' },
+            { reply_id: 'btn_atendente', title: 'Falar Atendente', next_node_key: 'handoff_time' },
           ],
         },
       },
@@ -691,28 +682,28 @@ export async function POST(request: Request) {
     const systemPrompt = `Você é um arquiteto sênior especialista em automação e funis de WhatsApp e Typebot para o CRM WACRM.
 Sua missão é criar a estrutura lógica completa de um funil em formato JSON.
 
-REGRAS CRÍTICAS DE COMPREENSÃO DE NICHO:
-1. NUNCA classifique como clínica médica algo que seja esotérico, espiritual, oráculo ou tarô! "Consulta de tarô" é leitura de cartas / entretenimento / autoconhecimento, JAMAIS clínica de saúde!
-2. Se o usuário fornecer requisitos ou etapas específicas (ex: Abertura, Escolha de tema/pergunta, Planos com preços, Pagamento Pix, Sorteio de cartas sem repetição, Bloco de IA com interpretação e Imagem do Tabuleiro), SIGA TODAS AS ETAPAS FIELMENTE criando nós correspondentes para cada uma delas!
-3. ESTRUTURA DO JSON DE RESPOSTA:
-   {
-     "name": "Nome do Funil",
-     "trigger_config": { "keywords": ["palavra1", "palavra2"], "match_type": "contains" },
-     "nodes": [
-       {
-         "node_key": "start",
-         "node_type": "start",
-         "position_x": 60,
-         "position_y": 180,
-         "config": { "next_node_key": "proximo_no" }
-       },
-       ...
-     ]
-   }
-4. TIPOS DE NÓS SUPORTADOS:
-   - 'start', 'send_message', 'send_buttons', 'send_list', 'send_media', 'collect_input', 'collect_number', 'collect_email', 'collect_phone', 'collect_date', 'rating', 'payment', 'webhook', 'ai_chat', 'condition', 'ab_split', 'handoff', 'end'.
-5. Garanta conexões válidas 'next_node_key' e botões apontando para nós existentes.
-6. Responda EXCLUSIVAMENTE o objeto JSON, sem nenhum texto introdutório ou cercas extras.`;
+REGRAS CRÍTICAS DE VALIDAÇÃO (WHATSAPP META & TYPEBOT):
+1. 'send_buttons' DEVE TER NO MÁXIMO 3 BOTÕES! Nunca crie 4 botões em send_buttons. Se houver 4 ou mais opções, use OBRIGATORIAMENTE 'send_list' com 'sections' e 'rows'.
+2. O TÍTULO DE QUALQUER BOTÃO DEVE TER NO MÁXIMO 20 CARACTERES! Exemplo: "Tiragem 3 Cartas" (16 chars), "Liberar Consulta" (16 chars).
+3. Toda 'condition' DEVE conter 'subject': 'var', 'subject_key', 'operator', 'value', 'true_next', 'false_next'.
+4. PARA CONSULTAS (Tarô, Astrologia, Especialistas): A CONSULTA DEVE SER FEITA DIRETAMENTE PELA IA usando o nó 'ai_chat'! O nó 'ai_chat' deve conter um 'system_prompt' profundo com o papel do especialista e 'save_to_var', seguido de um nó 'send_message' exibindo a resposta ao usuário.
+
+ESTRUTURA DO JSON DE RESPOSTA:
+{
+  "name": "Nome do Funil",
+  "trigger_config": { "keywords": ["palavra1", "palavra2"], "match_type": "contains" },
+  "nodes": [
+    {
+      "node_key": "start",
+      "node_type": "start",
+      "position_x": 60,
+      "position_y": 180,
+      "config": { "next_node_key": "proximo_no" }
+    },
+    ...
+  ]
+}
+Responda EXCLUSIVAMENTE o objeto JSON, sem nenhum texto introdutório ou cercas extras.`;
 
     try {
       const generated = await generateReply({

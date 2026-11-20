@@ -33,7 +33,7 @@
     "dev:1609": "next dev --webpack -p 1609",
     "dev:2109": "next dev --webpack -p 2109",
     "dev:turbo": "next dev --turbo",
-    "build": "next build",
+    "build": "next build --webpack",
     "build:webpack": "next build --webpack",
     "start": "next start",
     "start:1609": "next start -p 1609",
