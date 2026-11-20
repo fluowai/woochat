@@ -53,10 +53,7 @@ export async function GET() {
 
     const connection = await loadConnection(supabaseAdmin(), ctx.accountId);
     if (!connection) {
-      return NextResponse.json(
-        { error: t('n8n.notConfigured') },
-        { status: 400 }
-      );
+      return NextResponse.json({ workflows: [] }, { status: 200 });
     }
 
     const verdict = await checkN8nUrl(connection.baseUrl);

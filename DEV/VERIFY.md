@@ -37,6 +37,14 @@
 | Resolução de Rotas e Grafos | `npx vitest run src/lib/flows/edges.test.ts src/lib/flows/validate.test.ts` | ✅ 60 testes aprovados (`ab_split`, `meta_flow`, reachability) |
 
 
+## Resolução de Workflows n8n & Hardening de Configurações (2026-11-20)
+
+| Gate | Comando | Resultado |
+|---|---|---|
+| Teste de Workflows n8n | `npx vitest run src/app/api/n8n/workflows/route.test.ts` | ✅ 8/8 testes aprovados |
+| Paridade de Mensagens i18n | `npx vitest run src/i18n/messages.test.ts` | ✅ 10/10 testes aprovados |
+| Typecheck do Projeto | `npm run typecheck` | ✅ 0 erros (exit code 0) |
+
 ## Resolução de Compilação de Produção & Isolamento Client/Server (2026-11-19)
 
 | Gate | Comando | Resultado |

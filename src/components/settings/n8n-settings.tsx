@@ -158,7 +158,7 @@ export function N8nSettings() {
     if (!res.ok) {
       const payload = await res.json().catch(() => ({}));
       toast.error(payload.error || t('loadFailed'));
-      return;
+      return null;
     }
     const data = (await res.json()) as { connection: N8nConnection | null };
     setConnection(data.connection);
@@ -173,6 +173,7 @@ export function N8nSettings() {
       setApiKey('');
       setKeyEdited(false);
     }
+    return data.connection;
   }, [t]);
 
   const loadWorkflows = useCallback(async () => {
@@ -203,11 +204,11 @@ export function N8nSettings() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      await loadConnection();
+      const conn = await loadConnection();
       // The workflow list is admin-only (it calls the customer's n8n
       // instance with the stored key), so a member below admin simply
-      // doesn't get it.
-      if (canEdit) await loadWorkflows();
+      // doesn't get it. Only load if a connection is configured.
+      if (canEdit && conn) await loadWorkflows();
       await loadExecutions();
     } catch {
       toast.error(t('loadFailed'));

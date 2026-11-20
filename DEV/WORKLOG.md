@@ -2,6 +2,24 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-20 — Resolução de Erros de Console: Workflows n8n (400) e Chave i18n de Integrações
+
+- **Contexto**:
+  - Usuário reportou no console do navegador em produção (`woochat.wootech.com.br`):
+    1. `MISSING_MESSAGE: Settings.sections.integrations (pt)`
+    2. `GET https://woochat.wootech.com.br/api/n8n/workflows 400 (Bad Request)`
+- **Diagnóstico & Resolução**:
+  1. **Chave de i18n `Settings.sections.integrations`**:
+     - Confirmado que a chave foi adicionada no commit `a772768` em todos os catálogos (`pt.json`, `en.json`, `es.json`, `ko.json`). O erro decorreu de cache de sessão do navegador executando build anterior ao deploy.
+  2. **Erro 400 em `/api/n8n/workflows`**:
+     - Quando uma conta ainda não configurou o n8n (estado inicial normal), a rota retornava status 400 com erro. No client, `n8n-settings.tsx` disparava a chamada mesmo sem conexão existente.
+     - `src/app/api/n8n/workflows/route.ts`: Ajustado para retornar `{ workflows: [] }` com status 200 quando não houver conexão cadastrada, eliminando o erro 400 do console.
+     - `src/components/settings/n8n-settings.tsx`: `loadConnection` agora retorna o objeto de conexão e `loadAll` só dispara `loadWorkflows` caso haja conexão ativa.
+- **Validação**:
+  - `npx vitest run src/app/api/n8n/workflows/route.test.ts src/i18n/messages.test.ts`: 18/18 testes aprovados.
+  - `npm run typecheck`: 0 erros (exit code 0).
+
+
 ## 2026-11-19 — Módulo Google Meu Negócio & Locais Próximos (Places Near Me): Especificação e Implementação Isolada
 
 - **Plano de Implementação Separado e Especificação**:
