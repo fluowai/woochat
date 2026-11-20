@@ -2,6 +2,19 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-20 — Correção do Build Docker no GitHub Actions (Next.js Webpack & Alpine libc6-compat)
+
+- **Contexto & Diagnóstico da Falha na Pipeline #99**:
+  - A execução da action de deploy no Docker Build falhou no passo `RUN npm run build` (`process "/bin/sh -c npm run build" did not complete successfully: exit code: 1`).
+  - Causa raiz: No Next.js 16.3.8, o comando `next build` invoca o compilador Turbopack por padrão. Em containers baseados em Alpine Linux (`node:20-alpine`, arquitetura musl libc), o Turbopack exige bibliotecas de compatibilidade C (`libc6-compat`) e falha caso bindings nativos não estejam disponíveis.
+- **Correções Aplicadas**:
+  1. *`package.json`*: Alterado o script `"build"` de `"next build"` para `"next build --webpack"`, garantindo que tanto a compilação local quanto o build no Docker utilizem o Webpack estavelmente.
+  2. *`Dockerfile`*: Adicionado `RUN apk add --no-cache libc6-compat` nos estágios `deps` e `builder` para assegurar suporte total a extensões compiladas e SWC no Alpine Linux.
+- **Validação Local Completa**:
+  - Compilação de produção (`next build --webpack`): 150/150 rotas estáticas e dinâmicas geradas com êxito.
+  - Verificação de tipos (`tsc --noEmit`): 0 erros.
+  - Testes unitários (`vitest run`): 14 testes aprovados.
+
 ## 2026-11-20 — Análise e Implementação da Integração Voicebox + WAHA na Stack Swarm
 
 - **Contexto & Demanda**:

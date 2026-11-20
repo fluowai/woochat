@@ -4,6 +4,7 @@
 # Stage 1 — install dependencies (cached until package*.json change)
 # ---------------------------------------------------------------
 FROM node:20-alpine AS deps
+RUN apk add --no-cache libc6-compat
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -18,6 +19,7 @@ RUN npm ci
 # must NOT be baked into the image.
 # ---------------------------------------------------------------
 FROM node:20-alpine AS builder
+RUN apk add --no-cache libc6-compat
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
