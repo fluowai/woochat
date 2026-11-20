@@ -2,6 +2,19 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-20 — Sincronização de package-lock.json e Atualização Direta de @types/node & prettier (Dependabot #1719430739)
+
+- **Contexto & Diagnóstico**:
+  - Na esteira do Dependabot (`npm_and_yarn in / for @types/node, prettier - Update #1719430739 #22`), o updater falhou ao tentar rebasear a PR #10.
+  - Causa raiz: No commit `a0cc24b`, o arquivo `package.json` foi alterado para fixar `"@supabase/ssr": "0.12.0"`, porém o `package-lock.json` não havia sido regerado e comitado em conjunto (permanecia com `"^0.12.0"`). O container do Dependabot, ao rodar a validação do lockfile durante o rebase automático, encontrou inconsistência entre o manifesto e o lockfile.
+- **Correções Aplicadas**:
+  1. `package-lock.json`: Executado `npm install --package-lock-only`, sincronizando a versão fixada de `"@supabase/ssr": "0.12.0"`.
+  2. `package.json` & `package-lock.json`: Atualizadas as dependências pendentes do Dependabot diretamente na `main` (`@types/node` para `^26.6.6` e `prettier` para `^3.10.1`), fechando/superando a PR #10 e eliminando re-execuções com falha.
+- **Validação Local**:
+  - `npm run typecheck`: 0 erros de TypeScript (`tsc --noEmit`).
+  - `npx vitest run src/lib/integrations/crypto.test.ts`: 4 testes aprovados (100% verde).
+  - Árvore de dependências 100% íntegra e sincronizada.
+
 ## 2026-11-20 — Resolução Global de Falhas no Dependabot e CI do GitHub Actions
 
 - **Contexto & Diagnóstico**:
