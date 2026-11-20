@@ -2,6 +2,14 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-20 — Correção de Falha do Dependabot (@tailwindcss/* & Tailwind 4 Co-dependencies)
+
+- **Contexto & Diagnóstico da Falha do Dependabot**:
+  - O Dependabot falhou na execução `#1719347455` ao tentar gerar PR para o grupo `dev-dependencies` (`@tailwindcss/postcss`, `@types/node`, `prettier`).
+  - Causa raiz: No `.github/dependabot.yml`, o pacote `tailwindcss` estava isolado na lista `ignore:`, porém `@tailwindcss/postcss` não estava incluído. No Tailwind v4, `@tailwindcss/postcss` possui dependência estrita em lockstep com `tailwindcss` (`4.3.3` ➔ `4.3.5`). Ao tentar atualizar `@tailwindcss/postcss` sem permissão para atualizar `tailwindcss` (bloqueado pela regra), o npm gerou um conflito insolúvel de árvore de dependências no container do Dependabot.
+- **Correção Aplicada**:
+  - `.github/dependabot.yml`: Adicionado `@tailwindcss/*` e `prettier-plugin-tailwindcss` na lista `ignore:`, garantindo que todo o ecossistema do Tailwind permaneça fixado em conjunto conforme a política definida para o projeto.
+
 ## 2026-11-20 — Correção do Build Docker no GitHub Actions (Next.js Webpack & Alpine libc6-compat)
 
 - **Contexto & Diagnóstico da Falha na Pipeline #99**:
