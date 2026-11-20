@@ -37,7 +37,10 @@ export const DEFAULT_VOICE_PROFILES: VoiceProfile[] = [
 ];
 
 function getBaseUrl(): string {
-  const url = process.env.VOICEBOX_BASE_URL || 'http://localhost:8000';
+  const url =
+    process.env.VOICEBOX_BASE_URL ||
+    process.env.VOICEBOX_TTS_URL ||
+    'http://woocrm-voicebox:17493';
   return url.replace(/\/+$/, '');
 }
 
@@ -54,26 +57,34 @@ export async function transcribeAudio(mediaUrl: string): Promise<string> {
 
   // 1. Try local Voicebox REST API
   try {
-    const res = await fetch(`${baseUrl}/api/stt`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-      },
-      body: JSON.stringify({
-        audio_url: mediaUrl,
-        language: 'pt',
-        model: 'whisper-large-v3-turbo',
-      }),
-    });
+    const endpoints = ['/api/stt', '/transcribe', '/captures'];
+    for (const ep of endpoints) {
+      try {
+        const res = await fetch(`${baseUrl}${ep}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+          },
+          body: JSON.stringify({
+            audio_url: mediaUrl,
+            url: mediaUrl,
+            language: 'pt',
+            model: 'whisper-large-v3-turbo',
+          }),
+        });
 
-    if (res.ok) {
-      const data = await res.json();
-      if (data.text || data.transcript) {
-        return (data.text || data.transcript).trim();
+        if (res.ok) {
+          const data = await res.json();
+          if (data.text || data.transcript) {
+            return (data.text || data.transcript).trim();
+          }
+        }
+      } catch {
+        // try next endpoint
       }
     }
-  } catch (err) {
+  } catch {
     // Local Voicebox unavailable, try cloud fallbacks
   }
 
@@ -127,32 +138,50 @@ export async function synthesizeSpeech(
   const baseUrl = getBaseUrl();
   const apiKey = getApiKey();
 
-  try {
-    const res = await fetch(`${baseUrl}/api/tts`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-      },
-      body: JSON.stringify({
-        text,
-        voice_id: voiceId,
-        format: 'opus', // native WhatsApp voice note codec
-        speed: 1.0,
-      }),
-    });
+  // Try Voicebox endpoints (/generate and /api/tts)
+  const endpoints = ['/generate', '/api/tts', '/synthesize'];
+  let lastError: unknown = null;
 
-    if (!res.ok) {
-      throw new Error(`Voicebox TTS returned status ${res.status}`);
+  for (const ep of endpoints) {
+    try {
+      const res = await fetch(`${baseUrl}${ep}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+        },
+        body: JSON.stringify({
+          text,
+          voice_id: voiceId,
+          profile_id: voiceId,
+          format: 'opus', // native WhatsApp voice note codec
+          speed: 1.0,
+        }),
+      });
+
+      if (res.ok) {
+        const contentType = res.headers.get('content-type') || '';
+        if (contentType.includes('audio/') || contentType.includes('application/octet-stream')) {
+          const arrayBuffer = await res.arrayBuffer();
+          const base64 = Buffer.from(arrayBuffer).toString('base64');
+          const mime = contentType.split(';')[0].trim() || 'audio/ogg';
+          return {
+            audioUrl: `data:${mime};base64,${base64}`,
+            duration: Math.max(3, Math.round(text.split(' ').length * 0.4)),
+          };
+        }
+
+        const data = await res.json();
+        return {
+          audioUrl: data.audio_url || data.url || data.audioUrl || '',
+          duration: data.duration || Math.max(3, Math.round(text.split(' ').length * 0.4)),
+        };
+      }
+    } catch (err) {
+      lastError = err;
     }
-
-    const data = await res.json();
-    return {
-      audioUrl: data.audio_url || data.url || '',
-      duration: data.duration || 5,
-    };
-  } catch (err) {
-    console.warn('[voicebox-client] Voice synthesis error:', err);
-    throw err;
   }
+
+  console.warn('[voicebox-client] Voice synthesis error from all endpoints, last error:', lastError);
+  throw lastError instanceof Error ? lastError : new Error('Voicebox TTS unavailable');
 }

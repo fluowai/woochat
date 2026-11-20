@@ -63,6 +63,11 @@ services:
       - MINIO_REGION=us-east-1
       - MINIO_PUBLIC_BASE_URL=https://storage.wootech.com.br
 
+      # Voicebox — Motor de Síntese de Voz (TTS), Clonagem Zero-Shot e Transcrição (STT)
+      - VOICEBOX_BASE_URL=http://woocrm-voicebox:17493
+      - VOICEBOX_API_KEY=wootech-voicebox-secret-key-2026
+      - VOICEBOX_DEFAULT_VOICE=wootech-consultant-pt
+
       # Cache Redis
       - REDIS_URL=redis://woocrm-redis:6379
 
@@ -300,6 +305,43 @@ services:
         - 'traefik.http.routers.woocrm-hub.priority=100'
         - 'traefik.http.services.woocrm-hub.loadbalancer.server.port=5000'
 
+  # ----------------------------------------------------------------------------
+  # 9. Motor de Voz IA: Voicebox (Síntese TTS, Clonagem Zero-Shot e Transcrição STT)
+  # ----------------------------------------------------------------------------
+  woocrm-voicebox:
+    image: ghcr.io/jamiepine/voicebox:latest
+    container_name: woocrm-voicebox
+    restart: unless-stopped
+    networks:
+      - woo-network
+    environment:
+      - PORT=17493
+      - HOST=0.0.0.0
+      - ENVIRONMENT=production
+      - HF_HOME=/data/models
+      - VOICEBOX_API_KEY=wootech-voicebox-secret-key-2026
+      - DEFAULT_TTS_ENGINE=kokoro
+      - TZ=America/Sao_Paulo
+    volumes:
+      - woocrm-voicebox-models:/data/models
+      - woocrm-voicebox-profiles:/app/backend/profiles
+      - woocrm-voicebox-history:/app/backend/history
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+      placement:
+        constraints:
+          - node.hostname == woo-core-01
+      labels:
+        - "traefik.enable=false"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:17493/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
 # ==============================================================================
 # Redes (Network Topology - Docker Swarm)
 # ==============================================================================
@@ -322,3 +364,9 @@ volumes:
     name: typebot-db-data
   woocrm-hub-data:
     name: woocrm-hub-data
+  woocrm-voicebox-models:
+    name: woocrm-voicebox-models
+  woocrm-voicebox-profiles:
+    name: woocrm-voicebox-profiles
+  woocrm-voicebox-history:
+    name: woocrm-voicebox-history

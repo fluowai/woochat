@@ -57,4 +57,62 @@ describe('waha provider', () => {
     expect(qr.mimetype).toBe('image/png');
     expect(qr.data).toMatch(/^data:image\/png;base64,/);
   });
+
+  it('sends audio via /api/sendVoice with convert=true for native PTT voice notes', async () => {
+    vi.stubEnv('WAHA_BASE_URL', 'http://localhost:3000');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ id: 'waha-voice-1' }), { status: 200 })
+      )
+    );
+
+    const result = await wahaProvider.sendMedia({
+      phoneNumberId: 'account_demo',
+      accessToken: '',
+      to: '5511999999999',
+      kind: 'audio',
+      link: 'https://storage.wootech.com.br/woochat/voice.ogg',
+    });
+
+    expect(result.messageId).toBe('waha-voice-1');
+    expect(fetch).toHaveBeenCalledWith(
+      'http://localhost:3000/api/sendVoice',
+      expect.objectContaining({ method: 'POST' })
+    );
+    const body = JSON.parse(
+      (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1].body
+    );
+    expect(body).toEqual({
+      session: 'account_demo',
+      chatId: '5511999999999@c.us',
+      file: { url: 'https://storage.wootech.com.br/woochat/voice.ogg' },
+      convert: true,
+    });
+  });
+
+  it('sends documents/images via /api/sendFile', async () => {
+    vi.stubEnv('WAHA_BASE_URL', 'http://localhost:3000');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ id: 'waha-file-1' }), { status: 200 })
+      )
+    );
+
+    const result = await wahaProvider.sendMedia({
+      phoneNumberId: 'account_demo',
+      accessToken: '',
+      to: '5511999999999',
+      kind: 'image',
+      link: 'https://storage.wootech.com.br/woochat/photo.jpg',
+      caption: 'Foto do imóvel',
+    });
+
+    expect(result.messageId).toBe('waha-file-1');
+    expect(fetch).toHaveBeenCalledWith(
+      'http://localhost:3000/api/sendFile',
+      expect.objectContaining({ method: 'POST' })
+    );
+  });
 });

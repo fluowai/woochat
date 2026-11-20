@@ -81,7 +81,10 @@ export async function transcribeAudio(
   }
 
   // 3. Check for Self-Hosted Whisper / Voicebox HTTP Endpoint
-  const localWhisperUrl = process.env.VOICEBOX_STT_URL || process.env.WHISPER_API_URL;
+  const localWhisperUrl =
+    process.env.VOICEBOX_STT_URL ||
+    process.env.VOICEBOX_BASE_URL ||
+    process.env.WHISPER_API_URL;
   if (localWhisperUrl) {
     try {
       const formData = new FormData();

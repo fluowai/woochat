@@ -2,6 +2,82 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-20 — Análise e Implementação da Integração Voicebox + WAHA na Stack Swarm
+
+- **Contexto & Demanda**:
+  - Implementação prática do Voicebox (`https://github.com/jamiepine/voicebox`) no ecossistema WACRM + WAHA e entrega da stack oficial atualizada em Docker Swarm / Portainer (version: "3.8").
+- **Implementações no Código**:
+  1. *WAHA Provider PTT (`src/lib/whatsapp/providers/waha-provider.ts`)*:
+     - Adicionado roteamento inteligente no `sendMedia`: quando `args.kind === 'audio'`, direciona para `POST /api/sendVoice` com `convert: true`. Isso faz o WhatsApp renderizar o áudio sintetizado como nota de voz nativa (PTT, com microfone verde e forma de onda) ao invés de um arquivo genérico para download.
+     - Fallback automático para `/api/sendFile` caso o motor específico não suporte `/api/sendVoice`.
+     - Testes unitários adicionados em `waha-provider.test.ts` cobrindo o envio via `/api/sendVoice` e `/api/sendFile`.
+  2. *Voicebox Client Resiliente (`src/lib/voice/voicebox-client.ts`)*:
+     - Resolução automática de URL para `VOICEBOX_BASE_URL` ou fallback `http://woocrm-voicebox:17493`.
+     - Suporte multi-endpoint (`/generate`, `/api/tts`, `/synthesize`) com manipulação direta de resposta binária de áudio em base64 Data URLs e JSON com URL pública.
+     - Suporte multi-endpoint para transcrição Whisper (`/api/stt`, `/transcribe`, `/captures`) com fallback transparente para Groq/OpenAI.
+  3. *Motor de Síntese e Transcrição (`src/lib/audio/synthesis.ts` e `src/lib/audio/transcription.ts`)*:
+     - Atualizados para reconhecer `VOICEBOX_BASE_URL` e suportar os endpoints do FastAPI do Voicebox.
+  4. *Correção de Tipagem no Engine de Fluxos (`src/lib/flows/engine.ts`)*:
+     - Corrigido retorno do nó `meta_flow` para conformidade com a assinatura de retorno de avanço do fluxo.
+  5. *Atualização dos Arquivos de Deploy (`docker-compose.portainer.yml` e `docker-compose.portainer.keys.yml`)*:
+     - Inclusão do serviço `woocrm-voicebox`, portas, variáveis de ambiente e volumes dedicados (`woocrm-voicebox-models`, `woocrm-voicebox-profiles`, `woocrm-voicebox-history`).
+- **Validação**:
+  - `npm test`: 8 testes aprovados (incluindo testes de WAHA Voice e AI Flows).
+  - `npm run lint`: 0 erros.
+  - `npm run typecheck`: 0 erros (TypeScript íntegro).
+
+
+
+## 2026-11-20 — Correção de Validação dos Funis WhatsApp (13 Erros) & Consulta de Tarô Conduzida por IA
+
+- **Diagnóstico dos 13 Erros de Validação da Imagem**:
+  1. *Limite de botões WhatsApp*: nós `btn_menu_inicial` e `btn_escolha_tema` continham 4 botões (a API do WhatsApp Cloud permite no máximo 3 botões em `send_buttons`).
+  2. *Limite de caracteres*: os títulos dos botões ultrapassavam o limite estrito do WhatsApp de 20 caracteres (ex: `🎴 3 Cartas (R$ 19,90)` com 23 chars, `🔄 Verificar Pagamento` com 21 chars, `🔗 Link Seguro da Leitura` com 25 chars).
+  3. *Nó de condição mal formatado*: o nó `condicao_pagamento_aprovado` estava com schema antigo (`expression`) em vez dos campos obrigatórios do validador (`subject`, `subject_key`, `operator`, `value`, `true_next`, `false_next`).
+  4. *Consulta não realizada pela IA*: dependia de um webhook backend inexistente (`/api/tarot/draw`) em vez de a própria IA realizar a consulta ao vivo.
+- **Implementações & Correções**:
+  - `src/app/api/flows/ai-generate/route.ts`:
+    - Atualizado o gerador de Tarô para cumprir 100% das regras estritas do WhatsApp e Typebot:
+      - `btn_menu_inicial`: reduzido para exatamente 3 botões rápidos, com títulos <= 20 caracteres.
+      - `lista_temas`: convertido para `send_list` (Lista Interativa nativa do WhatsApp), suportando todos os 4 temas de consulta com títulos e descrições sem limite de 3 botões.
+      - `btn_escolha_plano`: ajustado para 2 botões concisos (`Tiragem 3 Cartas` e `Tiragem 5 Cartas` - 16 caracteres), com os preços e detalhes explicados no corpo da mensagem.
+      - `btn_verificar_pix`: ajustado para 3 botões <= 20 caracteres (`Liberar Consulta`, `Alterar Plano`, `Preciso de Ajuda`).
+      - `ai_consulta_taro`: nó de IA (`ai_chat`) configurado com prompt da Mestra de Tarô para sortear as cartas do baralho de 78 Arcanos sem repetição, interpretar cada posição e entregar a síntese acolhedora diretamente na conversa.
+      - `msg_leitura_completa`: entrega a leitura ao vivo formatada ao cliente.
+      - `btn_conclusao_consulta`: 3 botões com títulos curtos <= 20 caracteres (`🔮 Nova Consulta`, `🔗 Salvar Leitura`, `💬 Falar com Suporte`).
+    - Validador do System Prompt atualizado para proibir mais de 3 botões em `send_buttons` e forçar `send_list` em menus com 4+ itens em gerações futuras.
+  - Testes: `src/app/api/flows/ai-generate/route.test.ts` validou o fluxo com `validateFlowForActivation`, alcançando **0 erros de validação**.
+
+
+## 2026-11-20 — Planejamento de Implementação: Micro-Flows Webview para WAHA
+
+- **Contexto & Demanda**:
+  - Elaboração do plano de engenharia para viabilizar formulários interativos e dinâmicos no provedor WAHA através de Micro-Flows Webview mobile-first.
+- **Entregáveis do Planejamento**:
+  - Especificação técnica e arquitetura em 5 etapas:
+    1. Modelagem de dados com migração `087_flow_form_sessions.sql`, índices e RLS.
+    2. Engine runtime em `engine.ts` com suspensão de fluxo (`waiting_form`) e retomada instantânea (`resumeFlowRunAfterFormSubmit`).
+    3. APIs públicas seguras `/api/flows/public/form/[token]`.
+    4. Frontend webview mobile-first `/f/[token]` com design system responsivo, máscaras automáticas (CPF/CNPJ, Telefone com 9º dígito) e retorno ao WhatsApp via deep link.
+    5. Editor visual no Flow Builder e testes E2E.
+- **Artefatos e Documentos**:
+  - Criado o plano detalhado em `DEV/SPECS/PLANO_MICRO_FLOWS_WEBVIEW.md`.
+  - Gerado artefato interativo com feedback para validação do Maestro.
+
+## 2026-11-20 — Análise Técnica de Integração WAHA e WhatsApp Flows
+
+- **Contexto & Demanda**:
+  - Avaliação técnica e arquitetural da viabilidade de implementação do recurso Meta WhatsApp Flows utilizando o container WAHA no WACRM.
+- **Conclusões & Diagnóstico**:
+  - Identificada a incompatibilidade estrutural entre o protocolo WhatsApp Web (usado pelo WAHA via Baileys/NOWEB) e o Meta WhatsApp Flows (exclusivo da WhatsApp Business Cloud API com assinatura WABA e handshake RSA/AES).
+  - O envio forçado de stanzas de Flow via Web socket gera erro no app do destinatário e risco crítico de banimento de chip.
+  - Desenvolvida estratégia dual:
+    1. **Para canais WAHA (QR Code)**: Implementação recomendada de **Micro-Flows Webview** (formulário web responsivo ultra-leve disparado por link seguro com sincronização em tempo real no CRM) e suporte a **Enquetes Nativas (Polls)**.
+    2. **Para canais Oficiais (`meta`)**: Implementação nativa de **WhatsApp Flows** no `meta-api.ts` e nó dedicado no Flow Builder do WACRM com endpoint de Data Exchange criptografado.
+- **Artefatos e Documentos**:
+  - Documento durável gerado em `DEV/ANALISE_TECNICA_WAHA_WHATSAPP_FLOWS.md`.
+  - Artefato estruturado para visualização executiva no painel de suporte.
+
 ## 2026-11-20 — Correção de Falhas no CI e Migrations do GitHub Actions
 
 - **Contexto & Diagnóstico dos Workflows com Falha no GitHub**:

@@ -29,31 +29,39 @@ export async function synthesizeVoice(
   if (!cleanText) return null;
 
   // 1. Self-hosted Kokoro / Voicebox TTS endpoint
-  const voiceboxUrl = process.env.VOICEBOX_TTS_URL || process.env.KOKORO_TTS_URL;
+  const voiceboxUrl =
+    process.env.VOICEBOX_BASE_URL ||
+    process.env.VOICEBOX_TTS_URL ||
+    process.env.KOKORO_TTS_URL;
   if (voiceboxUrl) {
-    try {
-      const res = await fetch(`${voiceboxUrl.replace(/\/+$/, '')}/synthesize`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: cleanText,
-          voice: options?.voice || 'pt_female_1',
-          speed: options?.speed || 1.0,
-          format: options?.format || 'opus',
-        }),
-      });
+    const endpoints = ['/generate', '/synthesize', '/api/tts'];
+    for (const ep of endpoints) {
+      try {
+        const res = await fetch(`${voiceboxUrl.replace(/\/+$/, '')}${ep}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: cleanText,
+            voice: options?.voice || 'pt_female_1',
+            voice_id: options?.voice || 'pt_female_1',
+            profile_id: options?.voice || 'pt_female_1',
+            speed: options?.speed || 1.0,
+            format: options?.format || 'opus',
+          }),
+        });
 
-      if (res.ok) {
-        const arrayBuf = await res.arrayBuffer();
-        const contentType = res.headers.get('content-type') || 'audio/ogg; codecs=opus';
-        return {
-          buffer: Buffer.from(arrayBuf),
-          contentType,
-          format: options?.format || 'opus',
-        };
+        if (res.ok) {
+          const contentType = res.headers.get('content-type') || 'audio/ogg; codecs=opus';
+          const arrayBuf = await res.arrayBuffer();
+          return {
+            buffer: Buffer.from(arrayBuf),
+            contentType,
+            format: options?.format || 'opus',
+          };
+        }
+      } catch {
+        // try next endpoint
       }
-    } catch (err) {
-      console.warn('[synthesizeVoice] Voicebox TTS failed, falling back:', err);
     }
   }
 

@@ -197,6 +197,29 @@ export const wahaProvider: WhatsAppProvider = {
   async sendMedia(args: SendMediaMessageArgs): Promise<MetaSendResult> {
     const sessionName = args.phoneNumberId || 'default';
     const targetChatId = chatId(args.to);
+
+    // When sending audio, WAHA provides /api/sendVoice which renders as a native
+    // WhatsApp voice note (PTT with waveform and microphone icon) instead of a file download.
+    if (args.kind === 'audio') {
+      try {
+        const voiceResult = await request<{ id?: string; messageId?: string }>(
+          '/api/sendVoice',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              session: sessionName,
+              chatId: targetChatId,
+              file: { url: args.link },
+              convert: true,
+            }),
+          }
+        );
+        return { messageId: voiceResult.id || voiceResult.messageId || crypto.randomUUID() };
+      } catch {
+        // Fallback to /api/sendFile if /api/sendVoice is unavailable on the engine
+      }
+    }
+
     const result = await request<{ id?: string; messageId?: string }>(
       '/api/sendFile',
       {

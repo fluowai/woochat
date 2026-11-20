@@ -34,6 +34,10 @@
 
 import { supabaseAdmin } from "./admin-client";
 import {
+  createFormSession,
+  type FormSessionRow,
+} from "./form-sessions";
+import {
   engineSendInteractiveButtons,
   engineSendInteractiveList,
   engineSendMedia,
@@ -235,7 +239,8 @@ export function isSuspending(node_type: string): boolean {
     node_type === "collect_date" ||
     node_type === "rating" ||
     node_type === "collect_file" ||
-    node_type === "payment"
+    node_type === "payment" ||
+    node_type === "meta_flow"
   );
 }
 
@@ -1124,28 +1129,72 @@ async function advanceFromNodeKey(
     }
     if (node.node_type === "meta_flow") {
       const cfg = node.config as unknown as MetaFlowNodeConfig;
-      const text = interpolateVars(
-        cfg.body_text || "Por favor, preencha o formulário interativo abaixo:",
-        run.vars,
-      );
+      let formUrl = "";
+      try {
+        const session = await createFormSession({
+          accountId: run.account_id,
+          flowId: run.flow_id,
+          flowRunId: run.id,
+          nodeKey: node.node_key,
+          contactId: run.contact_id || undefined,
+          conversationId: run.conversation_id || undefined,
+          title: cfg.title || "Formulário de Atendimento",
+          description: cfg.description || undefined,
+          submitLabel: cfg.submit_label || "Enviar Informações",
+          schema: cfg.fields || [],
+          expiryHours: cfg.expiry_hours || 24,
+        });
+        const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/+$/, "");
+        formUrl = `${siteUrl}/f/${session.token}`;
+      } catch (sessErr) {
+        console.error("[flows] createFormSession error in meta_flow:", sessErr);
+      }
+
+      const rawText = cfg.body_text || "Por favor, preencha o formulário abaixo para continuarmos:";
+      const text = interpolateVars(rawText, run.vars);
+      const cta = cfg.flow_cta || "Abrir Formulário";
+      const fullText = formUrl
+        ? `${text}\n\n👉 [${cta}](${formUrl})\n🔗 ${formUrl}`
+        : `${text}\n👉 [${cta}]`;
+
       try {
         const { whatsapp_message_id } = await engineSendText({
           accountId: run.account_id,
           userId: run.user_id,
           conversationId: run.conversation_id!,
           contactId: run.contact_id!,
-          text: `${text}\n👉 [${cfg.flow_cta || "Abrir Formulário"}]`,
+          text: fullText,
         });
         await logEvent(db, run.id, "message_sent", node.node_key, {
           node_type: "meta_flow",
           flow_id: cfg.flow_id,
+          form_url: formUrl,
           whatsapp_message_id,
         });
-      } catch {
-        // non-fatal
+
+        const { data: msg } = await db
+          .from("messages")
+          .select("id")
+          .eq("message_id", whatsapp_message_id)
+          .maybeSingle();
+
+        await db
+          .from("flow_runs")
+          .update({
+            current_node_key: node.node_key,
+            last_prompt_message_id: (msg as { id: string } | null)?.id ?? null,
+          })
+          .eq("id", run.id);
+
+        return { outcome: "advanced" };
+      } catch (err) {
+        await logEvent(db, run.id, "error", node.node_key, {
+          reason: "meta_flow_send_failed",
+          detail: err instanceof Error ? err.message : String(err),
+        });
+        currentKey = cfg.next_node_key || "";
+        continue;
       }
-      currentKey = cfg.next_node_key || "";
-      continue;
     }
     if (node.node_type === "ab_split") {
       const cfg = node.config as unknown as AbSplitNodeConfig;
@@ -1529,6 +1578,36 @@ async function handleReplyForActiveRun(
         matched = cfg.next_node_key;
       }
     }
+  } else if (currentNode.node_type === "meta_flow") {
+    const { data: latestSession } = await db
+      .from("flow_form_sessions")
+      .select("token, status")
+      .eq("flow_run_id", run.id)
+      .eq("node_key", currentNode.node_key)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (latestSession && latestSession.status === "pending") {
+      const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/+$/, "");
+      const formUrl = `${siteUrl}/f/${latestSession.token}`;
+      try {
+        await engineSendText({
+          accountId: run.account_id,
+          userId: run.user_id,
+          conversationId: run.conversation_id!,
+          contactId: run.contact_id!,
+          text: `Para continuar seu atendimento, por favor preencha o formulário no link abaixo:\n🔗 ${formUrl}`,
+        });
+      } catch {
+        // non-fatal
+      }
+      return {
+        consumed: true,
+        flow_run_id: run.id,
+        outcome: "fallback_fired",
+      };
+    }
   }
 
   if (matched) {
@@ -1694,4 +1773,125 @@ async function startNewRun(
     flow_run_id: run.id,
     outcome: outcome.outcome === "advanced" ? "started" : outcome.outcome,
   };
+}
+
+/**
+ * Resumes an active flow run after a customer submits an interactive
+ * Webview Form (Micro-Flow). Injects answers into vars, updates contact/deal,
+ * logs the submission event, and advances the runner loop.
+ */
+export async function resumeFlowRunAfterFormSubmit(
+  db: AdminClient,
+  session: FormSessionRow,
+  answers: Record<string, unknown>
+): Promise<{ resumed: boolean; error?: string }> {
+  if (!session.flow_run_id) {
+    return { resumed: false, error: "no_flow_run_id" };
+  }
+
+  const { data: run, error: runErr } = await db
+    .from("flow_runs")
+    .select("*")
+    .eq("id", session.flow_run_id)
+    .maybeSingle();
+
+  if (runErr || !run) {
+    return { resumed: false, error: "flow_run_not_found" };
+  }
+
+  if (run.status !== "active") {
+    return { resumed: false, error: `flow_run_not_active_${run.status}` };
+  }
+
+  const { data: nodes, error: nodesErr } = await db
+    .from("flow_nodes")
+    .select("*")
+    .eq("flow_id", run.flow_id);
+
+  if (nodesErr || !nodes) {
+    return { resumed: false, error: "flow_nodes_not_found" };
+  }
+
+  const typedNodes = nodes as FlowNodeRow[];
+  const currentNode = typedNodes.find((n) => n.node_key === session.node_key);
+  if (!currentNode) {
+    return { resumed: false, error: "node_not_found" };
+  }
+
+  const cfg = currentNode.config as unknown as MetaFlowNodeConfig;
+  const nextKey = cfg.next_node_key;
+
+  // Inject answers into vars
+  const newVars: Record<string, string> = { ...(run.vars || {}) };
+  for (const [k, v] of Object.entries(answers)) {
+    const strVal = typeof v === "object" ? JSON.stringify(v) : String(v ?? "");
+    newVars[k] = strVal;
+    newVars[`form.${k}`] = strVal;
+  }
+
+  // Map configured fields to contact fields
+  if (run.contact_id && Array.isArray(session.schema)) {
+    const contactPatch: Record<string, string> = {};
+    for (const field of session.schema) {
+      const ans = answers[field.id];
+      if (ans !== undefined && ans !== null) {
+        const strVal = String(ans).trim();
+        if (field.map_to_contact_field && strVal) {
+          contactPatch[field.map_to_contact_field] = strVal;
+        } else {
+          const idLower = field.id.toLowerCase();
+          if ((idLower === "email" || field.type === "email") && strVal.includes("@")) {
+            contactPatch.email = strVal;
+          } else if ((idLower === "name" || idLower === "nome") && strVal.length >= 2) {
+            contactPatch.name = strVal;
+          } else if (idLower === "company" || idLower === "empresa") {
+            contactPatch.company = strVal;
+          }
+        }
+      }
+    }
+    if (Object.keys(contactPatch).length > 0) {
+      await db.from("contacts").update(contactPatch).eq("id", run.contact_id);
+    }
+    await syncFlowRunToPipelineDeal(db, { ...run, vars: newVars });
+  }
+
+  await db
+    .from("flow_runs")
+    .update({
+      vars: newVars,
+      reprompt_count: 0,
+    })
+    .eq("id", run.id);
+
+  run.vars = newVars;
+
+  await logEvent(db, run.id, "node_entered", currentNode.node_key, {
+    action: "form_submitted",
+    answers_count: Object.keys(answers).length,
+  });
+
+  if (cfg.success_message) {
+    try {
+      await engineSendText({
+        accountId: run.account_id,
+        userId: run.user_id,
+        conversationId: run.conversation_id!,
+        contactId: run.contact_id!,
+        text: interpolateVars(cfg.success_message, run.vars),
+      });
+    } catch {
+      // non-fatal
+    }
+  }
+
+  const nodesMap = new Map<string, FlowNodeRow>(typedNodes.map((n) => [n.node_key, n]));
+
+  if (nextKey) {
+    await advanceFromNodeKey(db, run, nextKey, nodesMap);
+  } else {
+    await endRun(db, run.id, "completed", "form_submitted_terminal");
+  }
+
+  return { resumed: true };
 }
