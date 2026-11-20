@@ -33,8 +33,9 @@ describe('Tenant Integrations Cryptographic Engine', () => {
     const creds = { apiKey: 'secret' };
     const encrypted = encryptIntegrationCredentials(creds, accountIdA);
     const parts = encrypted.split('.');
-    // Flip a character in the ciphertext part
-    parts[2] = parts[2].slice(0, -2) + (parts[2].endsWith('a') ? 'b' : 'a') + parts[2].slice(-1);
+    // Flip the first character deterministically to guarantee tampering
+    const firstChar = parts[2][0];
+    parts[2] = (firstChar === 'a' ? 'b' : 'a') + parts[2].slice(1);
     const tampered = parts.join('.');
 
     expect(() => decryptIntegrationCredentials(tampered, accountIdA)).toThrow();

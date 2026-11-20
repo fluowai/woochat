@@ -2,13 +2,28 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
-## 2026-11-20 — Correção de Falha do Dependabot (@tailwindcss/* & Tailwind 4 Co-dependencies)
+## 2026-11-20 — Resolução Global de Falhas no Dependabot e CI do GitHub Actions
 
-- **Contexto & Diagnóstico da Falha do Dependabot**:
-  - O Dependabot falhou na execução `#1719347455` ao tentar gerar PR para o grupo `dev-dependencies` (`@tailwindcss/postcss`, `@types/node`, `prettier`).
-  - Causa raiz: No `.github/dependabot.yml`, o pacote `tailwindcss` estava isolado na lista `ignore:`, porém `@tailwindcss/postcss` não estava incluído. No Tailwind v4, `@tailwindcss/postcss` possui dependência estrita em lockstep com `tailwindcss` (`4.3.3` ➔ `4.3.5`). Ao tentar atualizar `@tailwindcss/postcss` sem permissão para atualizar `tailwindcss` (bloqueado pela regra), o npm gerou um conflito insolúvel de árvore de dependências no container do Dependabot.
-- **Correção Aplicada**:
-  - `.github/dependabot.yml`: Adicionado `@tailwindcss/*` e `prettier-plugin-tailwindcss` na lista `ignore:`, garantindo que todo o ecossistema do Tailwind permaneça fixado em conjunto conforme a política definida para o projeto.
+- **Contexto & Diagnóstico**:
+  - Quatro falhas consecutivas foram disparadas pelo Dependabot e CI:
+    1. *Update #1719347455 & #1719377044*: Dependabot falhava ao tentar atualizar `@tailwindcss/postcss` sem permissão para atualizar `tailwindcss` (que estava na lista de ignorados). No Tailwind v4, ambos devem ser mantidos em lockstep rigoroso.
+    2. *Update #1719377035*: Dependabot falhava com erro de resolução de árvore de dependências (`ERESOLVE unable to resolve dependency tree`) ao tentar atualizar `@supabase/ssr` para `0.12.7`, versão que exige `@supabase/supabase-js@^2.114.0`, incompatível com a versão fixada no projeto (`~2.109.0`).
+    3. *PR #10 (dev-dependencies run #44793519078)*: O teste `src/lib/integrations/crypto.test.ts` falhava de modo intermitente (`AssertionError: expected [Function] to throw an error`) porque a adulteração do ciphertext dependia de um algoritmo não estritamente determinístico, gerando colisões de caracteres e mantendo a string original. Além disso, gerava avisos de linter em `scripts/setup_clean_4_tiers.cjs` e `scripts/migrate.mjs`.
+- **Correções Aplicadas**:
+  1. `.github/dependabot.yml`:
+     - Adicionados `@tailwindcss/*` e `prettier-plugin-tailwindcss` ao `ignore:` do grupo `dev-dependencies`.
+     - Adicionado `@supabase/ssr` à lista `ignore:` de dependências raiz para evitar novos conflitos de peer dependency com o Supabase JS.
+  2. `package.json`:
+     - Fixada a versão exata `"@supabase/ssr": "0.12.0"` (compatível com `@supabase/supabase-js@"~2.109.0"`).
+  3. `src/lib/integrations/crypto.test.ts`:
+     - Alterado o teste de adulteração para mutação determinística (`parts[2] = (firstChar === 'a' ? 'b' : 'a') + parts[2].slice(1)`), garantindo 100% de confiabilidade nas execuções de CI.
+  4. `scripts/migrate.mjs` & `scripts/setup_clean_4_tiers.cjs`:
+     - Removidas variáveis não utilizadas em blocos `catch` e ajustadas declarações para `const`, zerando os avisos de linter anotados nas PRs.
+- **Validação Local**:
+  - `npm update --dry-run`: 0 erros de árvore de dependências.
+  - `npx eslint scripts/setup_clean_4_tiers.cjs scripts/migrate.mjs`: 0 erros, 0 avisos.
+  - `npm run lint`: 0 erros.
+  - `npx vitest run src/lib/integrations/crypto.test.ts`: 4 testes aprovados (100% verde).
 
 ## 2026-11-20 — Correção do Build Docker no GitHub Actions (Next.js Webpack & Alpine libc6-compat)
 

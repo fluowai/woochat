@@ -141,7 +141,7 @@ async function getPgClient() {
   try {
     const pg = await import('pg');
     return pg.default || pg;
-  } catch (err) {
+  } catch {
     console.log('📦 Pacote "pg" não encontrado localmente. Instalando automaticamente...');
     try {
       execSync('npm install --save-dev pg @types/pg', { cwd: projectRoot, stdio: 'inherit' });
@@ -185,7 +185,7 @@ async function run() {
       lastError = connErr;
       console.log(`⚠️ Falha ao conectar nesta porta (${connErr.message}). Tentando alternativa...`);
       if (client) {
-        try { await client.end(); } catch (_) {}
+        try { await client.end(); } catch {}
       }
     }
   }

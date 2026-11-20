@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 const { createClient } = require('@supabase/supabase-js');
 const pg = require('pg');
 require('dotenv').config({ path: '.env.local' });
@@ -70,7 +71,7 @@ async function getOrCreateAuthUser(email, password, fullName) {
   const { data: usersList, error: listErr } = await supabaseAdmin.auth.admin.listUsers();
   if (listErr) throw listErr;
 
-  let existing = usersList.users.find(u => u.email.toLowerCase() === email.toLowerCase());
+  const existing = usersList.users.find(u => u.email.toLowerCase() === email.toLowerCase());
   if (existing) {
     const { data: updated, error: updErr } = await supabaseAdmin.auth.admin.updateUserById(existing.id, {
       password,
@@ -104,7 +105,7 @@ async function run() {
   }
 
   // 2. Garantir existência da revenda parceira
-  let resellerRes = await pgClient.query("SELECT id FROM public.resellers WHERE slug = 'wootech-parceiro' LIMIT 1");
+  const resellerRes = await pgClient.query("SELECT id FROM public.resellers WHERE slug = 'wootech-parceiro' LIMIT 1");
   let resellerId;
   if (resellerRes.rows.length === 0) {
     const ins = await pgClient.query(`
@@ -119,7 +120,7 @@ async function run() {
   console.log('🏢 Revenda Parceira ID:', resellerId);
 
   // 3. Obter ou atualizar a Conta Matriz (Super Admin)
-  let matrizRes = await pgClient.query("SELECT id FROM public.accounts WHERE owner_user_id = $1 LIMIT 1", [userMap.super.id]);
+  const matrizRes = await pgClient.query("SELECT id FROM public.accounts WHERE owner_user_id = $1 LIMIT 1", [userMap.super.id]);
   let matrizAccountId;
   if (matrizRes.rows.length > 0) {
     matrizAccountId = matrizRes.rows[0].id;
@@ -134,7 +135,7 @@ async function run() {
   }
 
   // 4. Obter ou atualizar a Conta Cliente (Admin da Empresa)
-  let clienteRes = await pgClient.query("SELECT id FROM public.accounts WHERE owner_user_id = $1 LIMIT 1", [userMap.admin.id]);
+  const clienteRes = await pgClient.query("SELECT id FROM public.accounts WHERE owner_user_id = $1 LIMIT 1", [userMap.admin.id]);
   let clienteAccountId;
   if (clienteRes.rows.length > 0) {
     clienteAccountId = clienteRes.rows[0].id;
@@ -209,7 +210,7 @@ async function run() {
   }
 
   // Também manter fluowai@gmail.com como Mega Admin adicional para segurança de acesso
-  let fluoUser = (await supabaseAdmin.auth.admin.listUsers()).data.users.find(u => u.email === 'fluowai@gmail.com');
+  const fluoUser = (await supabaseAdmin.auth.admin.listUsers()).data.users.find(u => u.email === 'fluowai@gmail.com');
   if (fluoUser) {
     await pgClient.query(`
       INSERT INTO public.platform_members (user_id, role)
@@ -220,7 +221,7 @@ async function run() {
   }
 
   // Remover admin@wootech.com.br de platform_members e reseller_members para evitar confusão com os usuários limpos
-  let oldAdminUser = (await supabaseAdmin.auth.admin.listUsers()).data.users.find(u => u.email === 'admin@wootech.com.br');
+  const oldAdminUser = (await supabaseAdmin.auth.admin.listUsers()).data.users.find(u => u.email === 'admin@wootech.com.br');
   if (oldAdminUser) {
     await pgClient.query('DELETE FROM public.platform_members WHERE user_id = $1', [oldAdminUser.id]);
     await pgClient.query('DELETE FROM public.reseller_members WHERE user_id = $1', [oldAdminUser.id]);

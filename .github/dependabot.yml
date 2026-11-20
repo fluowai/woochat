@@ -40,7 +40,6 @@ updates:
       - dependency-name: "@supabase/*"
         versions: [">=2.110.0"]
       - dependency-name: "@supabase/ssr"
-        versions: [">=0.12.1"]
       - dependency-name: vitest
         versions: [">=5.0.0"]
 
