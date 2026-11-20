@@ -2,6 +2,26 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-19 — Módulo Google Meu Negócio & Locais Próximos (Places Near Me): Especificação e Implementação Isolada
+
+- **Plano de Implementação Separado e Especificação**:
+  - Criado `DEV/SPECS/PLANO_IMPLEMENTACAO_GOOGLE_MEU_NEGOCIO.md`: documentação completa do módulo cobrindo georreferenciamento de filiais (Places Near Me), cálculo inteligente de proximidade (Haversine), geração de rotas no Google Maps e aceleração de avaliações 5 estrelas no Google Meu Negócio (Google Reviews Booster).
+- **Implementação Segura & Isolada (Zero Impacto no Existente)**:
+  - Migração `supabase/migrations/085_google_business_locations.sql`: tabelas `place_categories`, `place_locations` e `google_business_configs` com RLS estrito.
+  - Core geográfico `src/lib/google-business/haversine.ts`: cálculo de distância em km, seletor de filial mais próxima (`findNearestLocation`), construtor de URL de rota Google Maps, construtor de link oficial de avaliação direta (`buildGoogleReviewUrl`) e parser de coordenadas coladas (`parseCoordinates`).
+  - Rotas de API dedicadas sob `src/app/api/google-business/`:
+    - `locations/`: CRUD com suporte a auto-cálculo de rotas e validação de latitude (-90 a 90) e longitude (-180 a 180).
+    - `categories/`: agrupamento por categorias com ordenação por rank/prioridade.
+    - `nearest/`: endpoint geográfico para bots e automações identificarem a unidade mais próxima das coordenadas do cliente no WhatsApp.
+    - `config/`: gerenciamento do perfil da empresa, Place ID e solicitação automática de avaliação pós-atendimento.
+  - Interface administrativa `src/components/settings/google-business-tab.tsx`: gerenciamento visual de filiais, modal com auto-paste de coordenadas do Google Maps, botão de testar avaliação e gerador de link de WhatsApp para botão do perfil no Google.
+  - Adicionada aba `google-business` em `src/components/settings/settings-sections.ts` e `src/app/(dashboard)/settings/page.tsx` sem alterar qualquer outra seção.
+- **Validação de Qualidade & Regressão**:
+  - `src/lib/google-business/haversine.test.ts`: 6 testes unitários cobrindo Haversine, cálculo de rotas e parsing de coordenadas.
+  - `npm run typecheck`: 0 erros de TypeScript.
+  - `npm test`: 168 arquivos / 1676 testes aprovados (100% verde, zero regressões).
+
+
 ## 2026-11-19 — Funis de Atendimento: Persistência de E-mail de Leads, Criação de Cards no Pipeline, Conexão com Instâncias WhatsApp e UX Natural
 
 - **Persistência de Contato e E-mail (`findOrCreateContact`)**:

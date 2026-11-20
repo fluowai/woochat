@@ -22,6 +22,7 @@ import { ApiKeysSettings } from '@/components/settings/api-keys-settings';
 import { N8nSettings } from '@/components/settings/n8n-settings';
 import { RoutingSettings } from '@/components/settings/routing-settings';
 import { IntegrationsTab } from '@/components/settings/integrations-tab';
+import { GoogleBusinessTab } from '@/components/settings/google-business-tab';
 import {
   resolveSection,
   SECTION_META,
@@ -82,6 +83,7 @@ function SettingsPageInner() {
     security: <SecurityPanel />,
     appearance: <AppearancePanel />,
     whatsapp: <WhatsAppConfig />,
+    'google-business': <GoogleBusinessTab />,
     integrations: <IntegrationsTab />,
     routing: <RoutingSettings />,
     templates: <TemplateManager />,
