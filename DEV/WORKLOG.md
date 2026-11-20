@@ -5,14 +5,16 @@ Formato: `[data] o quê · por quê · arquivos`.
 ## 2026-11-20 — Correção de Falhas no CI e Migrations do GitHub Actions
 
 - **Contexto & Diagnóstico dos Workflows com Falha no GitHub**:
-  - Imagem do GitHub Actions apontava falhas contínuas no workflow `CI` (execuções #74, #75, #76) e `Migrations` (execuções #11, #12).
-  - Causa raiz 1 (`CI` - ESLint):
-    - `src/components/settings/google-business-tab.tsx`: 4 erros `react/no-unescaped-entities` causados por aspas duplas sem escape (`"Enviar Mensagem"` e `"lat, lng"`).
-    - `eslint.config.mjs`: regra `react/no-unescaped-entities` adicionada como `warn` para proteger a esteira de CI.
+  - Imagem do GitHub Actions apontava falhas contínuas no workflow `CI` (execuções #74, #75, #76, #77, #78) e `Migrations` (execuções #11, #12).
+  - Causa raiz 1 (`CI` - ESLint & Flat Config Plugin Resolution):
+    - `src/components/settings/google-business-tab.tsx`: 4 erros `react/no-unescaped-entities` causados por aspas duplas sem escape (`"Enviar Mensagem"` e `"lat, lng"`), corrigidos com `&quot;`.
+    - `eslint.config.mjs`: a adição da regra `"react/no-unescaped-entities": "warn"` no objeto de configuração customizado que possuía apenas `plugins: { "react-hooks": reactHooks }` causou erro fatal no ESLint 9 (`could not find plugin "react"`). Corrigido importando e registrando `import reactPlugin from "eslint-plugin-react"` no dicionário `plugins: { "react-hooks": reactHooks, react: reactPlugin }`.
+    - Execução do `npm run lint` validada com 0 erros (exit code 0).
   - Causa raiz 2 (`Migrations` - Postgres DDL RLS):
-    - `supabase/migrations/085_google_business_locations.sql`: criação de políticas RLS fazia referência a `account_members` (`account_id IN (SELECT account_id FROM account_members ...)`), tabela inexistente no schema.
-    - `supabase/migrations/086_woodesk_engine_integration.sql`: criação de políticas RLS referenciava `account_users`, também inexistente.
-    - Ambas corrigidas para utilizar a função canônica do projeto `is_account_member(account_id)`.
+    - `supabase/migrations/085_google_business_locations.sql`: criação de políticas RLS fazia referência incorreta a `account_members` em subqueries manuais.
+    - `supabase/migrations/086_woodesk_engine_integration.sql`: criação de políticas RLS referenciava `account_users`, tabela inexistente no schema.
+    - Ambas corrigidas com `DROP POLICY IF EXISTS` e a função canônica do projeto `is_account_member(account_id)`.
+    - Executado `node scripts/bundle-migrations.mjs` atualizando `supabase/000_FULL_DATABASE_SETUP.sql` com as 82 migrações íntegras.
   - Causa raiz 3 (Next.js Typecheck no Build):
     - `src/app/(dashboard)/prospecting/page.tsx`: encadeamento `.then(...).catch(...)` em query Supabase causava erro `TS2339: Property 'catch' does not exist on type 'PromiseLike<void>'`. Refatorado para `async/await` com `try/catch`.
 

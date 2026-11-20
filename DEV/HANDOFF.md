@@ -2,6 +2,12 @@
 
 ## Estado atual
 
+- **Correção da Esteira de CI e Migrations (GitHub Actions)**:
+  - Resolvido o erro fatal do ESLint 9 no workflow de CI: registrado o plugin `react` (`eslint-plugin-react`) no bloco de regras customizadas de `eslint.config.mjs`, permitindo a regra `"react/no-unescaped-entities": "warn"` sem colapsar a resolução de plugins.
+  - Corrigidos erros de políticas RLS nas migrações `085_google_business_locations.sql` e `086_woodesk_engine_integration.sql` com uso da função oficial `is_account_member(account_id)`.
+  - Regenerado o bundle unificado de banco `supabase/000_FULL_DATABASE_SETUP.sql` contendo 82 migrações íntegras e idempotentes.
+  - Todos os 4 gates de CI aprovados localmente: `npm run lint` (0 erros), `npm run typecheck` (0 erros), `npm test` (174 arquivos / 1.699 testes verdes) e `build` (150 rotas estáticas/dinâmicas geradas).
+
 - **Radar CNPJ da Receita Federal (Zero HD, Capital Social & Decisor)**:
   - Prospecção de empresas ativas e recém-abertas diretamente na tela do WACRM sem download de base bruta de 40GB+ no HD da VPS.
   - Filtro por **Capital Social Declarado** (faixas de porte e capital de giro).

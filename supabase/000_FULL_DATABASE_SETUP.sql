@@ -1,7 +1,7 @@
 -- ============================================================
 -- WOODESK COMERCIAL (WOOTECH) — SETUP COMPLETO DE BANCO DE DADOS
--- Gerado a partir das migrações 001 a 069+
--- Pode ser colado e executado diretamente no SQL Editor do Supabase
+-- Gerado a partir das migrações 001 a 050
+-- Pode ser executado diretamente no SQL Editor do Supabase
 -- ============================================================
 
 -- ------------------------------------------------------------
@@ -8566,6 +8566,144 @@ CREATE POLICY agent_presets_select ON public.ai_agent_presets FOR SELECT
 DROP POLICY IF EXISTS agent_presets_all ON public.ai_agent_presets;
 CREATE POLICY agent_presets_all ON public.ai_agent_presets FOR ALL
   USING (is_account_member(account_id, 'admin') OR (SELECT is_platform_member('mega_admin')));
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 085_google_business_locations.sql
+-- ------------------------------------------------------------
+-- Migration 085: Google Meu Negócio & Locais Próximos (Places Near Me)
+-- Suporte a filiais, busca geográfica por raio/proximidade (Haversine), link de rotas do Google Maps e avaliações.
+
+CREATE TABLE IF NOT EXISTS place_categories (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  rank INT NOT NULL DEFAULT 10,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT place_categories_account_name_key UNIQUE (account_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS place_locations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  category_id UUID REFERENCES place_categories(id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  address TEXT,
+  phone TEXT,
+  latitude DOUBLE PRECISION NOT NULL,
+  longitude DOUBLE PRECISION NOT NULL,
+  google_place_id TEXT,
+  google_maps_url TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT place_locations_latitude_check CHECK (latitude BETWEEN -90 AND 90),
+  CONSTRAINT place_locations_longitude_check CHECK (longitude BETWEEN -180 AND 180)
+);
+
+CREATE TABLE IF NOT EXISTS google_business_configs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE UNIQUE,
+  business_name TEXT,
+  main_place_id TEXT,
+  review_link TEXT,
+  auto_review_request BOOLEAN NOT NULL DEFAULT FALSE,
+  min_satisfaction_score INT NOT NULL DEFAULT 4,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_place_locations_account ON place_locations(account_id);
+CREATE INDEX IF NOT EXISTS idx_place_locations_category ON place_locations(category_id);
+CREATE INDEX IF NOT EXISTS idx_place_categories_account ON place_categories(account_id);
+
+ALTER TABLE place_categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE place_locations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE google_business_configs ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Membros acessam categorias da conta" ON place_categories;
+CREATE POLICY "Membros acessam categorias da conta" ON place_categories
+  FOR ALL USING (is_account_member(account_id));
+
+DROP POLICY IF EXISTS "Membros acessam locais da conta" ON place_locations;
+CREATE POLICY "Membros acessam locais da conta" ON place_locations
+  FOR ALL USING (is_account_member(account_id));
+
+DROP POLICY IF EXISTS "Membros acessam config google da conta" ON google_business_configs;
+CREATE POLICY "Membros acessam config google da conta" ON google_business_configs
+  FOR ALL USING (is_account_member(account_id));
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 086_woodesk_engine_integration.sql
+-- ------------------------------------------------------------
+-- Migration 086: Woodesk Automation Engine Integration (ChatbotX Unlocked Engine)
+-- Permite conectar o WACRM ao motor de automação e fluxos visuais Woodesk Engine.
+
+CREATE TABLE IF NOT EXISTS woodesk_engine_configs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE UNIQUE,
+  engine_url TEXT NOT NULL DEFAULT 'http://localhost:3123',
+  api_token TEXT,
+  workspace_id TEXT,
+  webhook_secret TEXT,
+  is_enabled BOOLEAN NOT NULL DEFAULT true,
+  sso_secret TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS woodesk_flow_bindings (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  event_type TEXT NOT NULL,
+  event_match_value TEXT,
+  flow_id TEXT NOT NULL,
+  flow_name TEXT,
+  inbound_webhook_token TEXT,
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS woodesk_engine_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  direction TEXT NOT NULL CHECK (direction IN ('outbound_to_engine', 'inbound_from_engine')),
+  event_type TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'success',
+  payload JSONB,
+  response JSONB,
+  error_message TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_woodesk_configs_account ON woodesk_engine_configs(account_id);
+CREATE INDEX IF NOT EXISTS idx_woodesk_bindings_account ON woodesk_flow_bindings(account_id);
+CREATE INDEX IF NOT EXISTS idx_woodesk_bindings_event ON woodesk_flow_bindings(event_type, is_active);
+CREATE INDEX IF NOT EXISTS idx_woodesk_logs_account_created ON woodesk_engine_logs(account_id, created_at DESC);
+
+ALTER TABLE woodesk_engine_configs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE woodesk_flow_bindings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE woodesk_engine_logs ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can manage their account woodesk configs" ON woodesk_engine_configs;
+CREATE POLICY "Users can manage their account woodesk configs"
+  ON woodesk_engine_configs
+  FOR ALL
+  USING (is_account_member(account_id));
+
+DROP POLICY IF EXISTS "Users can manage their account flow bindings" ON woodesk_flow_bindings;
+CREATE POLICY "Users can manage their account flow bindings"
+  ON woodesk_flow_bindings
+  FOR ALL
+  USING (is_account_member(account_id));
+
+DROP POLICY IF EXISTS "Users can view their account engine logs" ON woodesk_engine_logs;
+CREATE POLICY "Users can view their account engine logs"
+  ON woodesk_engine_logs
+  FOR ALL
+  USING (is_account_member(account_id));
 
 
 -- ------------------------------------------------------------
