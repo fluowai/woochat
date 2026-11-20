@@ -1,5 +1,26 @@
 # DEV/VERIFY.md — verificação
 
+## Correção de Falhas no CI e Migrations do GitHub Actions (2026-11-20)
+
+| Gate | Comando | Resultado |
+|---|---|---|
+| ESLint (CI Gate 1) | `npm run lint` (`eslint`) | ✅ 0 erros (352 warnings não-bloqueantes permitidos) |
+| TypeScript (CI Gate 2) | `npm run typecheck` (`tsc --noEmit`) | ✅ 0 erros (exit code 0) |
+| Vitest Test Suite (CI Gate 3) | `npm test` (`vitest run`) | ✅ 173 arquivos / 1.697 testes aprovados (100% verde) |
+| Next.js Build (CI Gate 4) | `next build` / `npm run build:webpack` | ✅ Compilação TypeScript e rotas estáticas aprovadas |
+| Migrações Supabase DDL | Migrações `085` e `086` | ✅ RLS corrigido para `is_account_member(account_id)` eliminando erro de tabela inexistente |
+
+## Radar CNPJ da Receita Federal (Zero HD, Capital Social e Sócio Decisor) (2026-11-20)
+
+| Gate | Comando | Resultado |
+|---|---|---|
+| Suíte de Prospecção & Radar | `npm test -- src/lib/prospecting src/app/api/prospecting/radar/route.test.ts` | ✅ 5 arquivos / 21 testes aprovados (100% verde) |
+| Testes Unitários do Radar Service | `npm test -- src/lib/prospecting/radar-service.test.ts` | ✅ 6/6 testes aprovados (reconstituição 9º dígito, SQL BigQuery, filtro de capital e decisores) |
+| Testes de Rota REST Radar | `npm test -- src/app/api/prospecting/radar/route.test.ts` | ✅ 2/2 testes aprovados (payload validation, resposta filtrada com QSA) |
+| Conversão Direta para Funil (CRM) | `src/app/api/prospecting/convert-to-crm/route.ts` | ✅ Verificado com suporte a `rawLeads` e criação direta de contatos e deals |
+
+
+
 ## Resolução do Timeout 504 no FreeLLM, Biblioteca de 24 Modelos & Gerador de Agentes com IA (2026-11-19)
 
 | Gate | Comando | Resultado |

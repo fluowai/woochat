@@ -28,6 +28,12 @@ import {
   Zap,
   FastForward,
   HelpCircle,
+  DollarSign,
+  UserCheck,
+  Radio,
+  Building,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -42,8 +48,14 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
+import { createClient } from '@/lib/supabase/client';
 import type { EnrichedCompany } from '@/lib/prospecting/cnpj-service';
 import type { PlaceSearchResult } from '@/lib/prospecting/google-maps';
+import {
+  CNAE_PRESETS,
+  formatCurrencyBRL,
+  type RadarLeadResult,
+} from '@/lib/prospecting/radar-service';
 
 interface ProspectingLead {
   id: string;
@@ -72,7 +84,31 @@ const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
 };
 
 export default function ProspectingPage() {
-  const [tab, setTab] = useState<'maps' | 'cnpj' | 'leads' | 'import'>('maps');
+  const [tab, setTab] = useState<'radar' | 'maps' | 'cnpj' | 'leads' | 'import'>('radar');
+
+  // --- TAB 0: Radar CNPJ (Receita Federal - Zero HD) ---
+  const [radarCnae, setRadarCnae] = useState('5611201');
+  const [radarCustomCnae, setRadarCustomCnae] = useState('');
+  const [radarUf, setRadarUf] = useState('SP');
+  const [radarCity, setRadarCity] = useState('');
+  const [radarDays, setRadarDays] = useState(90);
+  const [radarMinCapital, setRadarMinCapital] = useState(50000);
+  const [radarCustomCapital, setRadarCustomCapital] = useState('');
+  const [radarOnlyDecisionMaker, setRadarOnlyDecisionMaker] = useState(true);
+  const [radarOnlyCellPhone, setRadarOnlyCellPhone] = useState(true);
+  const [radarExcludeMei, setRadarExcludeMei] = useState(true);
+  const [radarLoading, setRadarLoading] = useState(false);
+  const [radarResults, setRadarResults] = useState<RadarLeadResult[]>([]);
+  const [radarNotice, setRadarNotice] = useState<string | null>(null);
+  const [radarProviderUsed, setRadarProviderUsed] = useState<string | null>(null);
+  const [selectedRadarLeads, setSelectedRadarLeads] = useState<Record<string, boolean>>({});
+  const [convertingRadarLeads, setConvertingRadarLeads] = useState(false);
+  const [funnelModalOpen, setFunnelModalOpen] = useState(false);
+  const [pipelinesList, setPipelinesList] = useState<
+    Array<{ id: string; name: string; pipeline_stages: Array<{ id: string; name: string; position: number }> }>
+  >([]);
+  const [destPipelineId, setDestPipelineId] = useState('');
+  const [destStageId, setDestStageId] = useState('');
 
   // --- TAB 1: Maps Search & Onboarding ---
   const [showOnboardingModal, setShowOnboardingModal] = useState(false);
@@ -144,6 +180,133 @@ export default function ProspectingPage() {
         .catch(() => { });
     }
   }, [tab, loadLeads, selectedCadenceId]);
+
+  // Load Pipelines list for Funnel Conversion
+  useEffect(() => {
+    const supabase = createClient();
+    async function fetchPipelines() {
+      try {
+        const { data } = await supabase
+          .from('pipelines')
+          .select('id, name, pipeline_stages(id, name, position)')
+          .order('created_at', { ascending: true });
+
+        if (data && data.length > 0) {
+          const list = data as unknown as Array<{
+            id: string;
+            name: string;
+            pipeline_stages: Array<{ id: string; name: string; position: number }>;
+          }>;
+          setPipelinesList(list);
+          setDestPipelineId(list[0].id);
+          const stages = (list[0].pipeline_stages || []).sort((a, b) => a.position - b.position);
+          if (stages.length > 0) {
+            setDestStageId(stages[0].id);
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+    fetchPipelines();
+  }, []);
+
+  const handlePipelineChange = (pipelineId: string) => {
+    setDestPipelineId(pipelineId);
+    const p = pipelinesList.find((item) => item.id === pipelineId);
+    if (p && p.pipeline_stages && p.pipeline_stages.length > 0) {
+      const sorted = [...p.pipeline_stages].sort((a, b) => a.position - b.position);
+      setDestStageId(sorted[0].id);
+    } else {
+      setDestStageId('');
+    }
+  };
+
+  // Handle Radar Search
+  const handleRadarSearch = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setRadarLoading(true);
+    setRadarNotice(null);
+    setSelectedRadarLeads({});
+
+    const effectiveCnae = radarCustomCnae.trim()
+      ? radarCustomCnae.replace(/\D/g, '')
+      : radarCnae;
+
+    const effectiveCapital = radarCustomCapital.trim()
+      ? Number(radarCustomCapital.replace(/\D/g, ''))
+      : radarMinCapital;
+
+    try {
+      const res = await fetch('/api/prospecting/radar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cnae: effectiveCnae,
+          uf: radarUf,
+          city: radarCity.trim() || undefined,
+          days: radarDays,
+          minCapital: effectiveCapital,
+          onlyDecisionMaker: radarOnlyDecisionMaker,
+          onlyCellPhone: radarOnlyCellPhone,
+          excludeMei: radarExcludeMei,
+          limit: 30,
+        }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Falha ao consultar Radar.');
+
+      setRadarResults(json.leads || []);
+      setRadarNotice(json.notice || null);
+      setRadarProviderUsed(json.providerUsed || null);
+
+      if ((json.leads || []).length === 0) {
+        toast.info('Nenhuma empresa localizada com estes filtros.');
+      } else {
+        toast.success(`${json.leads.length} empresas encontradas no Radar!`);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(msg);
+    } finally {
+      setRadarLoading(false);
+    }
+  };
+
+  // Convert selected radar leads to CRM Pipeline
+  const handleSendRadarToFunnel = async () => {
+    const toConvert = radarResults.filter((l) => selectedRadarLeads[l.cnpj]);
+    if (toConvert.length === 0) {
+      toast.error('Selecione ao menos uma empresa para enviar ao funil.');
+      return;
+    }
+
+    setConvertingRadarLeads(true);
+    try {
+      const res = await fetch('/api/prospecting/convert-to-crm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          rawLeads: toConvert,
+          pipelineId: destPipelineId || undefined,
+          stageId: destStageId || undefined,
+        }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error);
+
+      toast.success(json.message || `${toConvert.length} leads enviados com sucesso para o funil!`);
+      setFunnelModalOpen(false);
+      setSelectedRadarLeads({});
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(msg);
+    } finally {
+      setConvertingRadarLeads(false);
+    }
+  };
 
   // Handle Google Maps Search
   const handleMapsSearch = async (e: React.FormEvent) => {
@@ -448,7 +611,10 @@ export default function ProspectingPage() {
 
       {/* Tabs Bar */}
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
-        <TabsList className="grid grid-cols-4 max-w-2xl bg-muted/70 p-1 rounded-xl">
+        <TabsList className="grid grid-cols-5 max-w-3xl bg-muted/70 p-1 rounded-xl">
+          <TabsTrigger value="radar" className="text-xs gap-1.5 font-medium">
+            <Radio className="h-4 w-4 text-emerald-500 animate-pulse" /> Radar CNPJ (Receita)
+          </TabsTrigger>
           <TabsTrigger value="maps" className="text-xs gap-1.5">
             <MapPin className="h-4 w-4" /> Prospecção no Mapa
           </TabsTrigger>
@@ -462,6 +628,508 @@ export default function ProspectingPage() {
             <FileSpreadsheet className="h-4 w-4" /> Importar Planilha
           </TabsTrigger>
         </TabsList>
+
+        {/* ============================================================ */}
+        {/* TAB 0: RADAR CNPJ (RECEITA FEDERAL - ZERO HD NA VPS)         */}
+        {/* ============================================================ */}
+        <TabsContent value="radar" className="space-y-6 mt-6">
+          {/* Header Banner */}
+          <div className="relative overflow-hidden rounded-2xl border border-emerald-500/20 bg-gradient-to-r from-emerald-500/10 via-emerald-500/5 to-transparent p-5 shadow-xs">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1.5 max-w-3xl">
+                <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-xs font-semibold">
+                  <Radio className="h-3.5 w-3.5 animate-pulse" /> Radar Receita Federal • Zero Armazenamento no Servidor
+                </div>
+                <h3 className="text-base font-semibold text-foreground">
+                  Prospecção Ativa por Ramo, Capital Social Declarado e Sócio Decisor
+                </h3>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Consulte novas empresas abertas no Brasil <strong className="text-foreground">sem ocupar espaço no HD da sua VPS</strong>.
+                  Os dados são filtrados sob demanda na nuvem e <strong className="text-foreground">só entram no seu banco de dados quando você enviar para o funil comercial</strong>.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-[11px] px-3 py-1.5 rounded-xl border border-border bg-background/80 text-muted-foreground font-medium">
+                  {radarResults.length > 0 ? `${radarResults.length} na tela (em memória)` : 'Aguardando busca'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Search Filters Card */}
+          <div className="p-6 rounded-2xl border border-border/70 bg-card shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/40 pb-3">
+              <div>
+                <h2 className="text-base font-semibold text-foreground">
+                  Filtros da Receita Federal
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Configure os critérios de qualificação antes de rodar a varredura.
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleRadarSearch} className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {/* Ramo / CNAE */}
+                <div className="space-y-1">
+                  <Label htmlFor="radarCnae" className="text-xs font-medium">
+                    Ramo de Atividade (CNAE Oficial)
+                  </Label>
+                  <select
+                    id="radarCnae"
+                    value={radarCnae}
+                    onChange={(e) => setRadarCnae(e.target.value)}
+                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    {CNAE_PRESETS.map((preset) => (
+                      <option key={preset.code} value={preset.code}>
+                        [{preset.category}] {preset.label} ({preset.code})
+                      </option>
+                    ))}
+                    <option value="custom">-- Digitar outro CNAE (7 dígitos) --</option>
+                  </select>
+                </div>
+
+                {/* CNAE Custom Input if selected */}
+                {radarCnae === 'custom' ? (
+                  <div className="space-y-1">
+                    <Label htmlFor="radarCustomCnae" className="text-xs font-medium">
+                      Código CNAE Manual
+                    </Label>
+                    <Input
+                      id="radarCustomCnae"
+                      placeholder="Ex: 5611201"
+                      value={radarCustomCnae}
+                      onChange={(e) => setRadarCustomCnae(e.target.value)}
+                      className="text-sm h-9"
+                    />
+                  </div>
+                ) : (
+                  /* UF (Estado) */
+                  <div className="space-y-1">
+                    <Label htmlFor="radarUf" className="text-xs font-medium">
+                      Estado (UF)
+                    </Label>
+                    <select
+                      id="radarUf"
+                      value={radarUf}
+                      onChange={(e) => setRadarUf(e.target.value)}
+                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    >
+                      <option value="SP">São Paulo (SP)</option>
+                      <option value="RJ">Rio de Janeiro (RJ)</option>
+                      <option value="MG">Minas Gerais (MG)</option>
+                      <option value="RS">Rio Grande do Sul (RS)</option>
+                      <option value="PR">Paraná (PR)</option>
+                      <option value="SC">Santa Catarina (SC)</option>
+                      <option value="BA">Bahia (BA)</option>
+                      <option value="PE">Pernambuco (PE)</option>
+                      <option value="CE">Ceará (CE)</option>
+                      <option value="GO">Goiás (GO)</option>
+                      <option value="DF">Distrito Federal (DF)</option>
+                      <option value="ES">Espírito Santo (ES)</option>
+                      <option value="MT">Mato Grosso (MT)</option>
+                      <option value="MS">Mato Grosso do Sul (MS)</option>
+                      <option value="ALL">Brasil Inteiro (Todas as UFs)</option>
+                    </select>
+                  </div>
+                )}
+
+                {/* Cidade / Município */}
+                <div className="space-y-1">
+                  <Label htmlFor="radarCity" className="text-xs font-medium">
+                    Cidade / Município (Opcional)
+                  </Label>
+                  <Input
+                    id="radarCity"
+                    placeholder="Ex: São Paulo, Campinas, Curitiba"
+                    value={radarCity}
+                    onChange={(e) => setRadarCity(e.target.value)}
+                    className="text-sm h-9"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+                {/* Recência de Abertura */}
+                <div className="space-y-1">
+                  <Label htmlFor="radarDays" className="text-xs font-medium">
+                    Período de Abertura (Recência)
+                  </Label>
+                  <select
+                    id="radarDays"
+                    value={radarDays}
+                    onChange={(e) => setRadarDays(Number(e.target.value))}
+                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    <option value={30}>Últimos 30 dias (Empresas Novas)</option>
+                    <option value={60}>Últimos 60 dias</option>
+                    <option value={90}>Últimos 90 dias (Recomendado)</option>
+                    <option value={180}>Últimos 180 dias</option>
+                    <option value={365}>Último 1 ano</option>
+                  </select>
+                </div>
+
+                {/* Capital Social Declarado (Capital de Giro) */}
+                <div className="space-y-1">
+                  <Label htmlFor="radarMinCapital" className="text-xs font-medium flex items-center justify-between">
+                    <span>Capital Social Declarado</span>
+                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">Porte Mínimo</span>
+                  </Label>
+                  <select
+                    id="radarMinCapital"
+                    value={radarMinCapital}
+                    onChange={(e) => setRadarMinCapital(Number(e.target.value))}
+                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    <option value={0}>Qualquer Capital Declarado</option>
+                    <option value={20000}>A partir de R$ 20.000</option>
+                    <option value={50000}>A partir de R$ 50.000 (Médio porte)</option>
+                    <option value={100000}>A partir de R$ 100.000 (Consolidado)</option>
+                    <option value={300000}>A partir de R$ 300.000 (Alto padrão)</option>
+                    <option value={500000}>A partir de R$ 500.000 (Grandes contas)</option>
+                  </select>
+                </div>
+
+                {/* Botão de Busca */}
+                <div className="space-y-1 flex flex-col justify-end">
+                  <Button
+                    type="submit"
+                    disabled={radarLoading}
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white h-9 text-xs font-medium shadow-xs"
+                  >
+                    {radarLoading ? (
+                      <>
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        Consultando Receita Federal...
+                      </>
+                    ) : (
+                      <>
+                        <Radio className="h-4 w-4 mr-2" />
+                        Localizar Empresas no Radar
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </div>
+
+              {/* Toggles de Qualificação B2B */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-muted/40 border border-border/50 text-xs">
+                <label className="flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={radarOnlyDecisionMaker}
+                    onChange={(e) => setRadarOnlyDecisionMaker(e.target.checked)}
+                    className="rounded border-input text-emerald-600 focus:ring-emerald-500 h-4 w-4"
+                  />
+                  <div>
+                    <span className="font-semibold text-foreground flex items-center gap-1">
+                      <UserCheck className="h-3.5 w-3.5 text-blue-500" /> Sócio Decisor Obrigatório
+                    </span>
+                    <p className="text-[11px] text-muted-foreground">Administrador, Diretor ou Sócio-Administrador no QSA</p>
+                  </div>
+                </label>
+
+                <label className="flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={radarOnlyCellPhone}
+                    onChange={(e) => setRadarOnlyCellPhone(e.target.checked)}
+                    className="rounded border-input text-emerald-600 focus:ring-emerald-500 h-4 w-4"
+                  />
+                  <div>
+                    <span className="font-semibold text-foreground flex items-center gap-1">
+                      <Phone className="h-3.5 w-3.5 text-emerald-500" /> Celular WhatsApp Válido
+                    </span>
+                    <p className="text-[11px] text-muted-foreground">Reconstitui o 9º dígito omitido pela Receita</p>
+                  </div>
+                </label>
+
+                <label className="flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={radarExcludeMei}
+                    onChange={(e) => setRadarExcludeMei(e.target.checked)}
+                    className="rounded border-input text-emerald-600 focus:ring-emerald-500 h-4 w-4"
+                  />
+                  <div>
+                    <span className="font-semibold text-foreground flex items-center gap-1">
+                      <ShieldCheck className="h-3.5 w-3.5 text-purple-500" /> Excluir MEI
+                    </span>
+                    <p className="text-[11px] text-muted-foreground">Foca em ME, EPP e Médias Empresas</p>
+                  </div>
+                </label>
+              </div>
+            </form>
+
+            {radarNotice && (
+              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-800 dark:text-emerald-300 flex items-start gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-600" />
+                <span>{radarNotice}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Results List (Stateless / In Memory) */}
+          {radarResults.length > 0 && (
+            <div className="p-6 rounded-2xl border border-border/70 bg-card space-y-4 shadow-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/50 pb-4">
+                <div>
+                  <h3 className="font-semibold text-sm text-foreground flex items-center gap-2">
+                    Empresas Localizadas no Radar ({radarResults.length})
+                    {radarProviderUsed && (
+                      <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-semibold">
+                        {radarProviderUsed}
+                      </span>
+                    )}
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    Selecione as empresas para enviar direto ao seu funil de vendas. Nenhuma empresa fica salva na VPS até a sua confirmação.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const allSelected = radarResults.every((l) => selectedRadarLeads[l.cnpj]);
+                      if (allSelected) {
+                        setSelectedRadarLeads({});
+                      } else {
+                        const all: Record<string, boolean> = {};
+                        radarResults.forEach((l) => (all[l.cnpj] = true));
+                        setSelectedRadarLeads(all);
+                      }
+                    }}
+                    className="text-xs h-9"
+                  >
+                    {radarResults.every((l) => selectedRadarLeads[l.cnpj])
+                      ? 'Desmarcar Todas'
+                      : 'Selecionar Todas'}
+                  </Button>
+
+                  <Button
+                    size="sm"
+                    disabled={Object.values(selectedRadarLeads).filter(Boolean).length === 0}
+                    onClick={() => setFunnelModalOpen(true)}
+                    className="text-xs h-9 bg-emerald-600 hover:bg-emerald-700 text-white font-medium shadow-xs"
+                  >
+                    <Send className="h-3.5 w-3.5 mr-1.5" />
+                    Enviar {Object.values(selectedRadarLeads).filter(Boolean).length} para o Funil
+                  </Button>
+                </div>
+              </div>
+
+              {/* Company Cards Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {radarResults.map((lead) => {
+                  const isSelected = Boolean(selectedRadarLeads[lead.cnpj]);
+                  return (
+                    <div
+                      key={lead.cnpj}
+                      onClick={() =>
+                        setSelectedRadarLeads((prev) => ({
+                          ...prev,
+                          [lead.cnpj]: !prev[lead.cnpj],
+                        }))
+                      }
+                      className={`relative p-4 rounded-xl border transition-all cursor-pointer select-none space-y-3 ${
+                        isSelected
+                          ? 'border-emerald-500 bg-emerald-500/5 shadow-xs ring-1 ring-emerald-500/30'
+                          : 'border-border/60 bg-background/50 hover:border-border hover:bg-background'
+                      }`}
+                    >
+                      {/* Card Header */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="space-y-0.5 flex-1 pr-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold text-sm text-foreground">
+                              {lead.nomeFantasia || lead.razaoSocial}
+                            </span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-sm bg-muted font-mono font-medium text-muted-foreground">
+                              {lead.porte}
+                            </span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-sm bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold">
+                              {lead.situacao}
+                            </span>
+                          </div>
+                          {lead.nomeFantasia && (
+                            <p className="text-xs text-muted-foreground line-clamp-1">
+                              {lead.razaoSocial}
+                            </p>
+                          )}
+                        </div>
+
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => {}}
+                          className="rounded border-input text-emerald-600 focus:ring-emerald-500 h-4 w-4 mt-0.5 shrink-0"
+                        />
+                      </div>
+
+                      {/* CNPJ & Activity */}
+                      <div className="flex items-center justify-between text-xs text-muted-foreground border-y border-border/40 py-2">
+                        <div className="flex items-center gap-1 font-mono">
+                          <Building className="h-3.5 w-3.5 text-muted-foreground" />
+                          <span>{lead.cnpjFormatted}</span>
+                        </div>
+                        <span className="text-[11px] truncate max-w-[200px]" title={lead.cnaeDescricao}>
+                          {lead.cnaeDescricao || lead.cnaePrincipal}
+                        </span>
+                      </div>
+
+                      {/* Crucial Filters Highlighted: Capital Social & Sócio Decisor */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        {/* Capital Social */}
+                        <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-800 dark:text-emerald-300">
+                          <div className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1">
+                            <DollarSign className="h-3 w-3" /> Capital Declarado
+                          </div>
+                          <div className="font-bold text-sm mt-0.5">
+                            {lead.capitalSocialFormatted}
+                          </div>
+                        </div>
+
+                        {/* Sócio Decisor */}
+                        <div className="p-2 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-900 dark:text-blue-300">
+                          <div className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wider flex items-center gap-1">
+                            <UserCheck className="h-3 w-3" /> Sócio Decisor
+                          </div>
+                          <div className="font-bold text-xs truncate mt-0.5" title={lead.decisor?.nome || 'Não listado'}>
+                            {lead.decisor?.nome || 'Administrador Cadastrado'}
+                          </div>
+                          <div className="text-[10px] text-muted-foreground truncate">
+                            {lead.decisor?.cargo || 'Representante Legal'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Contact & Location Footer */}
+                      <div className="flex items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
+                        <div className="flex items-center gap-1.5 truncate">
+                          <MapPin className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">
+                            {lead.municipio ? `${lead.municipio} / ${lead.uf}` : lead.uf}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground/60">• Aberta em {lead.dataAbertura}</span>
+                        </div>
+
+                        {lead.whatsapp && (
+                          <a
+                            href={`https://wa.me/${lead.whatsapp}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-600 dark:text-emerald-400 font-medium text-xs transition-colors shrink-0"
+                          >
+                            <Phone className="h-3 w-3" />
+                            WhatsApp
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Dialog Modal: Send to CRM Funnel */}
+          <Dialog open={funnelModalOpen} onOpenChange={setFunnelModalOpen}>
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <Send className="h-5 w-5 text-emerald-600" />
+                  Enviar Leads para o Funil de Vendas
+                </DialogTitle>
+                <DialogDescription>
+                  Selecione o pipeline e a etapa de destino. O WACRM criará o contato com o sócio decisor e uma oportunidade comercial pronta para atendimento.
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-4 py-2">
+                <div className="space-y-1">
+                  <Label htmlFor="destPipeline" className="text-xs font-medium">
+                    Pipeline de Vendas
+                  </Label>
+                  <select
+                    id="destPipeline"
+                    value={destPipelineId}
+                    onChange={(e) => handlePipelineChange(e.target.value)}
+                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    {pipelinesList.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label htmlFor="destStage" className="text-xs font-medium">
+                    Etapa Inicial do Lead
+                  </Label>
+                  <select
+                    id="destStage"
+                    value={destStageId}
+                    onChange={(e) => setDestStageId(e.target.value)}
+                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    {(() => {
+                      const cur = pipelinesList.find((p) => p.id === destPipelineId);
+                      const stages = cur?.pipeline_stages || [];
+                      return stages.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ));
+                    })()}
+                  </select>
+                </div>
+
+                <div className="p-3 rounded-xl bg-muted/40 border border-border/50 text-xs space-y-1">
+                  <span className="font-semibold text-foreground">
+                    Total a converter: {Object.values(selectedRadarLeads).filter(Boolean).length} empresas
+                  </span>
+                  <p className="text-muted-foreground text-[11px]">
+                    Os telefones serão validados e os sócios administradores atribuídos automaticamente como responsáveis do contato.
+                  </p>
+                </div>
+              </div>
+
+              <DialogFooter className="gap-2 sm:gap-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setFunnelModalOpen(false)}
+                  disabled={convertingRadarLeads}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleSendRadarToFunnel}
+                  disabled={convertingRadarLeads}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                >
+                  {convertingRadarLeads ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                      Convertendo...
+                    </>
+                  ) : (
+                    'Confirmar Envio ao Funil'
+                  )}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </TabsContent>
 
         {/* ============================================================ */}
         {/* TAB 1: MAPS SEARCH & ONBOARDING                               */}

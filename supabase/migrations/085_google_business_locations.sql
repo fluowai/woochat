@@ -48,17 +48,14 @@ ALTER TABLE place_categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE place_locations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE google_business_configs ENABLE ROW LEVEL SECURITY;
 
-DO $$ BEGIN
-  CREATE POLICY "Membros acessam categorias da conta" ON place_categories
-    FOR ALL USING (account_id IN (SELECT account_id FROM account_members WHERE user_id = auth.uid()));
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DROP POLICY IF EXISTS "Membros acessam categorias da conta" ON place_categories;
+CREATE POLICY "Membros acessam categorias da conta" ON place_categories
+  FOR ALL USING (is_account_member(account_id));
 
-DO $$ BEGIN
-  CREATE POLICY "Membros acessam locais da conta" ON place_locations
-    FOR ALL USING (account_id IN (SELECT account_id FROM account_members WHERE user_id = auth.uid()));
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DROP POLICY IF EXISTS "Membros acessam locais da conta" ON place_locations;
+CREATE POLICY "Membros acessam locais da conta" ON place_locations
+  FOR ALL USING (is_account_member(account_id));
 
-DO $$ BEGIN
-  CREATE POLICY "Membros acessam config google da conta" ON google_business_configs
-    FOR ALL USING (account_id IN (SELECT account_id FROM account_members WHERE user_id = auth.uid()));
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DROP POLICY IF EXISTS "Membros acessam config google da conta" ON google_business_configs;
+CREATE POLICY "Membros acessam config google da conta" ON google_business_configs
+  FOR ALL USING (is_account_member(account_id));

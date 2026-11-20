@@ -48,17 +48,20 @@ ALTER TABLE woodesk_engine_configs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE woodesk_flow_bindings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE woodesk_engine_logs ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can manage their account woodesk configs" ON woodesk_engine_configs;
 CREATE POLICY "Users can manage their account woodesk configs"
   ON woodesk_engine_configs
   FOR ALL
-  USING (account_id IN (SELECT account_id FROM account_users WHERE user_id = auth.uid()));
+  USING (is_account_member(account_id));
 
+DROP POLICY IF EXISTS "Users can manage their account flow bindings" ON woodesk_flow_bindings;
 CREATE POLICY "Users can manage their account flow bindings"
   ON woodesk_flow_bindings
   FOR ALL
-  USING (account_id IN (SELECT account_id FROM account_users WHERE user_id = auth.uid()));
+  USING (is_account_member(account_id));
 
+DROP POLICY IF EXISTS "Users can view their account engine logs" ON woodesk_engine_logs;
 CREATE POLICY "Users can view their account engine logs"
   ON woodesk_engine_logs
   FOR ALL
-  USING (account_id IN (SELECT account_id FROM account_users WHERE user_id = auth.uid()));
+  USING (is_account_member(account_id));

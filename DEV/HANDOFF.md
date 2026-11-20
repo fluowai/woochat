@@ -2,6 +2,14 @@
 
 ## Estado atual
 
+- **Radar CNPJ da Receita Federal (Zero HD, Capital Social & Decisor)**:
+  - Prospecção de empresas ativas e recém-abertas diretamente na tela do WACRM sem download de base bruta de 40GB+ no HD da VPS.
+  - Filtro por **Capital Social Declarado** (faixas de porte e capital de giro).
+  - Identificação de **Sócio Decisor** (QSA: Sócio-Administrador, Administrador, Diretor).
+  - Consulta stateless em memória com reconstituição automática do 9º dígito no WhatsApp (+55 DD 9XXXX-XXXX).
+  - Envio em 1 clique direto para o **Funil de Vendas do CRM** (criação automática de `contacts` e `deals` no Pipeline/Stage selecionado).
+  - 21 testes unitários e de rotas aprovados (100% verde).
+
 - **Resolução do Timeout 504 no FreeLLM, Biblioteca de 24 Modelos & Gerador de Agentes por Nicho**:
   - Eliminado o erro 504 Gateway Timeout no Playground e no atendimento do WhatsApp.
   - Implementado failover multi-modelo automático no FreeLLM com modelos ultra-rápidos (`gemini-3.1-flash-lite` a 1.4s e `gpt-oss20b` a 1.7s).

@@ -375,7 +375,7 @@ export function GoogleBusinessTab() {
                 Link de WhatsApp para Botão do Google
               </div>
               <p className="text-[11px] text-muted-foreground">
-                Insira este link no botão "Enviar Mensagem" do seu Perfil da Empresa no Google:
+                Insira este link no botão &quot;Enviar Mensagem&quot; do seu Perfil da Empresa no Google:
               </p>
               <div className="flex items-center gap-2">
                 <Input value={gmbWhatsAppLink} readOnly className="text-[11px] font-mono h-8" />
@@ -563,7 +563,7 @@ export function GoogleBusinessTab() {
                   <Compass className="w-3.5 h-3.5 text-emerald-600" />
                   Coordenadas GPS *
                 </span>
-                <span className="text-[10px] text-muted-foreground">Cole "lat, lng" do Google Maps</span>
+                <span className="text-[10px] text-muted-foreground">Cole &quot;lat, lng&quot; do Google Maps</span>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
