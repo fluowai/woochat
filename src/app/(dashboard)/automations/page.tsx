@@ -19,6 +19,10 @@ import {
   Home,
   CalendarCheck,
   MessageSquareHeart,
+  Search,
+  Filter,
+  Activity,
+  AlertTriangle,
 } from "lucide-react"
 
 import { createClient } from "@/lib/supabase/client"
@@ -76,6 +80,8 @@ export default function AutomationsPage() {
   const [error, setError] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Automation | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [query, setQuery] = useState("")
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "paused">("all")
 
   async function load() {
     try {
@@ -167,6 +173,16 @@ export default function AutomationsPage() {
   }
 
   const showTemplates = automations.length < 3
+  const filteredAutomations = automations.filter((automation) => {
+    const normalizedQuery = query.trim().toLocaleLowerCase("pt-BR")
+    const matchesQuery = !normalizedQuery ||
+      `${automation.name} ${automation.description ?? ""}`.toLocaleLowerCase("pt-BR").includes(normalizedQuery)
+    const matchesStatus = statusFilter === "all" ||
+      (statusFilter === "active" ? automation.is_active : !automation.is_active)
+    return matchesQuery && matchesStatus
+  })
+  const activeCount = automations.filter((automation) => automation.is_active).length
+  const executionCount = automations.reduce((total, automation) => total + (automation.execution_count ?? 0), 0)
 
   return (
     <div className="space-y-6">
@@ -223,6 +239,43 @@ export default function AutomationsPage() {
         </section>
       )}
 
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <SummaryCard label="Total de automações" value={automations.length} icon={Zap} />
+        <SummaryCard label="Ativas" value={activeCount} icon={Activity} />
+        <SummaryCard label="Execuções" value={executionCount} icon={Clock} />
+        <SummaryCard
+          label="Pendentes de revisão"
+          value={automations.filter((automation) => !automation.is_active).length}
+          icon={AlertTriangle}
+        />
+      </section>
+
+      <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 md:flex-row md:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Buscar automações..."
+            aria-label="Buscar automações"
+            className="h-10 w-full rounded-lg border border-border bg-background pl-9 pr-3 text-sm text-foreground outline-none transition focus:border-primary"
+          />
+        </div>
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Filter className="h-4 w-4" aria-hidden />
+          <select
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}
+            aria-label="Filtrar automações por status"
+            className="h-10 rounded-lg border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-primary"
+          >
+            <option value="all">Todas</option>
+            <option value="active">Ativas</option>
+            <option value="paused">Pausadas ou rascunhos</option>
+          </select>
+        </div>
+      </section>
+
       {automations.length === 0 ? (
         <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/40">
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
@@ -233,9 +286,15 @@ export default function AutomationsPage() {
             {t("emptyDesc")}
           </p>
         </div>
+      ) : filteredAutomations.length === 0 ? (
+        <div className="flex h-32 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/40 text-center">
+          <Search className="h-5 w-5 text-muted-foreground" />
+          <p className="mt-2 text-sm font-medium text-foreground">Nenhuma automação encontrada</p>
+          <p className="mt-1 text-xs text-muted-foreground">Ajuste a busca ou o filtro de status.</p>
+        </div>
       ) : (
         <ul className="space-y-3">
-          {automations.map((a) => (
+          {filteredAutomations.map((a) => (
             <AutomationCard
               key={a.id}
               automation={a}
@@ -277,6 +336,26 @@ export default function AutomationsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  )
+}
+
+function SummaryCard({
+  label,
+  value,
+  icon: Icon,
+}: {
+  label: string
+  value: number
+  icon: typeof Zap
+}) {
+  return (
+    <div className="rounded-xl border border-border bg-card p-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground">{label}</span>
+        <Icon className="h-4 w-4 text-primary" aria-hidden />
+      </div>
+      <div className="mt-2 text-2xl font-semibold tabular-nums text-foreground">{value}</div>
     </div>
   )
 }

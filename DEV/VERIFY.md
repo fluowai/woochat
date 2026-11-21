@@ -349,3 +349,11 @@ Evolução de testes:
 | Typecheck global | ⚠️ sem saída por tempo prolongado no Windows; interrompido |
 | ESLint global/escopo | ⚠️ sem saída por tempo prolongado no Windows; interrompido |
 
+## 2026-11-21 — Wootech Flows
+
+- `npm run typecheck` ✅
+- `npm run lint -- --no-warn-ignored` ✅
+- Escopo alterado: painel da aba `src/app/(dashboard)/automations/page.tsx` e documentação do plano.
+- `npm test` ✅ — 178 arquivos / 1.746 testes.
+- `npm run build` ⚠️ — o processo encerrou com código 1 durante a compilação otimizada, sem mensagem adicional no stream; investigar em ambiente de publicação antes do go-live.
+

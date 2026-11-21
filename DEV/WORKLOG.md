@@ -2553,3 +2553,11 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Integrado aos webhooks oficiais e WAHA com tolerância a falhas: o atendimento nativo do WACRM continua funcionando se o Engine estiver indisponível ou sem binding.
 - Adicionados testes unitários do dispatcher. Testes do Engine: 10 aprovados; lint dos arquivos alterados: 0 erros.
 - `typecheck` ainda aponta erros preexistentes em `agent-templates-tab.tsx` e `flows/shared.tsx`, sem erros nos arquivos desta entrega.
+
+## 2026-11-21 — Fundação do Wootech Flows na aba Automações
+
+- Evoluída a listagem de Automações com resumo operacional de total, ativas, execuções e itens pausados.
+- Adicionada busca local por nome/descrição e filtro por status, mantendo o CRUD e o editor existentes.
+- Adicionado estado vazio específico para buscas sem resultado e documentação do plano em `DEV/SPECS/WOOTECH_FLOWS_AUTOMATIONS.md`.
+- A implementação preserva o Hermes como motor atual e deixa integrações avançadas (PIX, Voicebox, Typebot e n8n Bridge) para as próximas fases.
+
