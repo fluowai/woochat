@@ -1,24 +1,36 @@
-import { NextResponse } from 'next/server'
+import { NextResponse } from 'next/server';
 import {
   getCurrentAccount,
   requireRole,
   toErrorResponse,
-} from '@/lib/auth/account'
-import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
-import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
-import { validateAiCredentials } from '@/lib/ai/validate'
-import { embedTexts } from '@/lib/ai/embeddings'
-import { AiError, type AiProvider, type FreeLlmEndpointType } from '@/lib/ai/types'
-import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible'
-import { normalizeFreeLlmBaseUrl } from '@/lib/ai/providers/freellm'
-import { getAccountFreeLlmCredits, getEffectiveFreeLlmMasterKey } from '@/lib/ai/freellm-platform'
-import { FREELLM_DEFAULT_BASE_URL } from '@/lib/ai/defaults'
-import { getT } from '@/lib/i18n/translate'
+} from '@/lib/auth/account';
+import {
+  checkRateLimit,
+  rateLimitResponse,
+  RATE_LIMITS,
+} from '@/lib/rate-limit';
+import { encrypt, decrypt } from '@/lib/whatsapp/encryption';
+import { validateAiCredentials } from '@/lib/ai/validate';
+import { embedTexts } from '@/lib/ai/embeddings';
+import {
+  AiError,
+  type AiProvider,
+  type FreeLlmEndpointType,
+} from '@/lib/ai/types';
+import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible';
+import { normalizeFreeLlmBaseUrl } from '@/lib/ai/providers/freellm';
+import {
+  getAccountFreeLlmCredits,
+  getEffectiveFreeLlmMasterKey,
+} from '@/lib/ai/freellm-platform';
+import { FREELLM_DEFAULT_BASE_URL } from '@/lib/ai/defaults';
+import { getT } from '@/lib/i18n/translate';
+import { requireModule } from '@/lib/saas/modules';
 
-const t = getT('Api')
+const t = getT('Api');
 
 function bad(message: string) {
-  return NextResponse.json({ error: message }, { status: 400 })
+  return NextResponse.json({ error: message }, { status: 400 });
 }
 
 /**
@@ -31,27 +43,30 @@ function bad(message: string) {
  */
 export async function GET() {
   try {
-    const { supabase, accountId } = await getCurrentAccount()
+    const { supabase, accountId } = await getCurrentAccount();
+    await requireModule(supabase, accountId, 'ai_agents');
 
     const { data, error } = await supabase
       .from('ai_configs')
       // `api_key` is selected only to derive `has_key` — it is stripped
       // out below and never returned to the client.
       .select(
-        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, api_key, embeddings_api_key, use_platform_credits, freellm_endpoint_type',
+        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, api_key, embeddings_api_key, use_platform_credits, freellm_endpoint_type'
       )
       .eq('account_id', accountId)
-      .maybeSingle()
+      .maybeSingle();
 
     if (error) {
-      console.error('[ai/config GET] fetch error:', error)
+      console.error('[ai/config GET] fetch error:', error);
       return NextResponse.json(
         { error: t('ai.loadConfigFailed') },
-        { status: 500 },
-      )
+        { status: 500 }
+      );
     }
 
-    const credits = await getAccountFreeLlmCredits(supabase, accountId).catch(() => null)
+    const credits = await getAccountFreeLlmCredits(supabase, accountId).catch(
+      () => null
+    );
     const creditsPayload = credits
       ? {
           is_enabled: credits.isEnabled,
@@ -61,7 +76,7 @@ export async function GET() {
           allow_agents: credits.allowAgents,
           notes: credits.notes,
         }
-      : null
+      : null;
 
     if (!data) {
       if (credits && credits.isEnabled && credits.allowAgents) {
@@ -80,26 +95,29 @@ export async function GET() {
           handoff_agent_id: null,
           system_prompt: null,
           freellm_credits: creditsPayload,
-        })
+        });
       }
       return NextResponse.json({
         configured: false,
         freellm_credits: creditsPayload,
-      })
+      });
     }
 
     // The keys are selected only to derive the has_* flags; neither is
     // returned to the client.
-    const { api_key, embeddings_api_key, ...safe } = data
+    const { api_key, embeddings_api_key, ...safe } = data;
     return NextResponse.json({
       configured: true,
       has_key: Boolean(api_key || safe.use_platform_credits),
-      has_embeddings_key: Boolean(embeddings_api_key || (safe.provider === 'freellm' && safe.use_platform_credits)),
+      has_embeddings_key: Boolean(
+        embeddings_api_key ||
+        (safe.provider === 'freellm' && safe.use_platform_credits)
+      ),
       freellm_credits: creditsPayload,
       ...safe,
-    })
+    });
   } catch (err) {
-    return toErrorResponse(err)
+    return toErrorResponse(err);
   }
 }
 
@@ -114,67 +132,82 @@ export async function GET() {
  */
 export async function POST(request: Request) {
   try {
-    const { supabase, accountId, userId } = await requireRole('admin')
+    const { supabase, accountId, userId } = await requireRole('admin');
+    await requireModule(supabase, accountId, 'ai_agents');
 
-    const limit = checkRateLimit(`ai-config:${userId}`, RATE_LIMITS.adminAction)
-    if (!limit.success) return rateLimitResponse(limit)
+    const limit = checkRateLimit(
+      `ai-config:${userId}`,
+      RATE_LIMITS.adminAction
+    );
+    if (!limit.success) return rateLimitResponse(limit);
 
-    const body = await request.json().catch(() => null)
-    if (!body || typeof body !== 'object') return bad(t('common.invalidRequestBody'))
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object')
+      return bad(t('common.invalidRequestBody'));
 
-    const provider = body.provider as AiProvider
+    const provider = body.provider as AiProvider;
     if (
       provider !== 'openai' &&
       provider !== 'anthropic' &&
       provider !== 'openai_compatible' &&
       provider !== 'freellm'
     ) {
-      return bad(t('ai.providerInvalid'))
+      return bad(t('ai.providerInvalid'));
     }
-    const model = typeof body.model === 'string' ? body.model.trim() : (provider === 'freellm' ? 'auto' : '')
-    if (!model) return bad(t('ai.modelRequired'))
+    const model =
+      typeof body.model === 'string'
+        ? body.model.trim()
+        : provider === 'freellm'
+          ? 'auto'
+          : '';
+    if (!model) return bad(t('ai.modelRequired'));
 
-    const baseUrlProvided = 'base_url' in body
-    const requestedBaseUrl = typeof body.base_url === 'string' ? body.base_url.trim() : ''
+    const baseUrlProvided = 'base_url' in body;
+    const requestedBaseUrl =
+      typeof body.base_url === 'string' ? body.base_url.trim() : '';
 
-    const usePlatformCredits = body.use_platform_credits === true
+    const usePlatformCredits = body.use_platform_credits === true;
     const freellmEndpointType = (
-      ['chat_completions', 'responses', 'messages'].includes(body.freellm_endpoint_type)
+      ['chat_completions', 'responses', 'messages'].includes(
+        body.freellm_endpoint_type
+      )
         ? body.freellm_endpoint_type
         : 'chat_completions'
-    ) as FreeLlmEndpointType
+    ) as FreeLlmEndpointType;
 
     const systemPrompt =
       typeof body.system_prompt === 'string' && body.system_prompt.trim()
         ? body.system_prompt.trim()
-        : null
-    const isActive = body.is_active === true
-    const autoReplyEnabled = body.auto_reply_enabled === true
+        : null;
+    const isActive = body.is_active === true;
+    const autoReplyEnabled = body.auto_reply_enabled === true;
 
-    let maxPer = Number(body.auto_reply_max_per_conversation)
-    if (!Number.isFinite(maxPer)) maxPer = 3
-    maxPer = Math.min(20, Math.max(1, Math.floor(maxPer)))
+    let maxPer = Number(body.auto_reply_max_per_conversation);
+    if (!Number.isFinite(maxPer)) maxPer = 3;
+    maxPer = Math.min(20, Math.max(1, Math.floor(maxPer)));
 
     // Handoff routing target for auto-reply. A non-empty string must be a
     // member of this account (else the conversation would be assigned to a
     // stranger); an empty string / null means "leave unassigned" (the
     // shared queue). Absent → left unchanged on update below.
     const rawHandoff =
-      typeof body.handoff_agent_id === 'string' ? body.handoff_agent_id.trim() : ''
-    const handoffProvided = 'handoff_agent_id' in body
-    let handoffAgentId: string | null = null
+      typeof body.handoff_agent_id === 'string'
+        ? body.handoff_agent_id.trim()
+        : '';
+    const handoffProvided = 'handoff_agent_id' in body;
+    let handoffAgentId: string | null = null;
     if (rawHandoff) {
       const { data: member } = await supabase
         .from('profiles')
         .select('user_id')
         .eq('account_id', accountId)
         .eq('user_id', rawHandoff)
-        .maybeSingle()
-      if (!member) return bad(t('ai.handoffNotMember'))
-      handoffAgentId = rawHandoff
+        .maybeSingle();
+      if (!member) return bad(t('ai.handoffNotMember'));
+      handoffAgentId = rawHandoff;
     }
 
-    const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : ''
+    const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : '';
 
     // Embeddings key (optional, for semantic KB search): a non-empty
     // string sets/replaces it; an explicit null clears it; absent leaves
@@ -182,57 +215,67 @@ export async function POST(request: Request) {
     const rawEmbeddingsKey =
       typeof body.embeddings_api_key === 'string'
         ? body.embeddings_api_key.trim()
-        : ''
-    const clearEmbeddingsKey = body.embeddings_api_key === null
+        : '';
+    const clearEmbeddingsKey = body.embeddings_api_key === null;
 
     // Reuse the stored key when the form didn't send a fresh one.
     const { data: existing } = await supabase
       .from('ai_configs')
       .select('id, provider, model, base_url, api_key')
       .eq('account_id', accountId)
-      .maybeSingle()
+      .maybeSingle();
 
-    let apiKeyPlain = ''
-    let baseUrl: string | null = null
+    let apiKeyPlain = '';
+    let baseUrl: string | null = null;
     if (provider === 'openai_compatible') {
       const candidate = baseUrlProvided
         ? requestedBaseUrl
         : existing?.provider === 'openai_compatible'
           ? (existing.base_url ?? '').trim()
-          : ''
-      if (!candidate) return bad(t('ai.baseUrlRequired'))
+          : '';
+      if (!candidate) return bad(t('ai.baseUrlRequired'));
       try {
-        normalizeOpenAiCompatibleBaseUrl(candidate)
+        normalizeOpenAiCompatibleBaseUrl(candidate);
       } catch (err) {
-        return bad(err instanceof AiError ? err.message : t('ai.baseUrlInvalid'))
+        return bad(
+          err instanceof AiError ? err.message : t('ai.baseUrlInvalid')
+        );
       }
-      baseUrl = candidate
+      baseUrl = candidate;
     } else if (provider === 'freellm') {
       baseUrl = normalizeFreeLlmBaseUrl(
-        baseUrlProvided ? requestedBaseUrl : existing?.base_url || FREELLM_DEFAULT_BASE_URL,
-      )
+        baseUrlProvided
+          ? requestedBaseUrl
+          : existing?.base_url || FREELLM_DEFAULT_BASE_URL
+      );
     }
 
     if (usePlatformCredits) {
-      apiKeyPlain = (await getEffectiveFreeLlmMasterKey(supabase)) || '__PLATFORM_CREDITS__'
+      apiKeyPlain =
+        (await getEffectiveFreeLlmMasterKey(supabase)) ||
+        '__PLATFORM_CREDITS__';
     } else if (rawKey) {
-      apiKeyPlain = rawKey
+      apiKeyPlain = rawKey;
     } else if (existing?.api_key) {
       try {
-        apiKeyPlain = decrypt(existing.api_key)
+        apiKeyPlain = decrypt(existing.api_key);
       } catch {
-        return bad(t('ai.storedKeyReenter'))
+        return bad(t('ai.storedKeyReenter'));
       }
     } else if (provider === 'freellm') {
       // Check if account has platform credits available
-      const credits = await getAccountFreeLlmCredits(supabase, accountId).catch(() => null)
+      const credits = await getAccountFreeLlmCredits(supabase, accountId).catch(
+        () => null
+      );
       if (credits?.isEnabled) {
-        apiKeyPlain = (await getEffectiveFreeLlmMasterKey(supabase)) || '__PLATFORM_CREDITS__'
+        apiKeyPlain =
+          (await getEffectiveFreeLlmMasterKey(supabase)) ||
+          '__PLATFORM_CREDITS__';
       } else {
-        return bad(t('ai.apiKeyRequired'))
+        return bad(t('ai.apiKeyRequired'));
       }
     } else {
-      return bad(t('ai.apiKeyRequired'))
+      return bad(t('ai.apiKeyRequired'));
     }
 
     // Only spend a provider round-trip when the credentials that affect
@@ -244,7 +287,7 @@ export async function POST(request: Request) {
       rawKey !== '' ||
       provider !== existing.provider ||
       model !== existing.model ||
-      baseUrl !== (existing.base_url ?? null)
+      baseUrl !== (existing.base_url ?? null);
 
     if (credentialsChanged && apiKeyPlain !== '__PLATFORM_CREDITS__') {
       try {
@@ -259,16 +302,16 @@ export async function POST(request: Request) {
           autoReplyMaxPerConversation: maxPer,
           handoffAgentId: null,
           embeddingsApiKey: null,
-        })
+        });
       } catch (err) {
         if (err instanceof AiError) {
           return NextResponse.json(
             { error: err.message, code: err.code },
-            { status: 400 },
-          )
+            { status: 400 }
+          );
         }
-        console.error('[ai/config POST] validation error:', err)
-        return bad(t('ai.validateWithProviderFailed'))
+        console.error('[ai/config POST] validation error:', err);
+        return bad(t('ai.validateWithProviderFailed'));
       }
     }
 
@@ -276,20 +319,23 @@ export async function POST(request: Request) {
     // embed), same "verify before save" discipline as the chat key.
     if (rawEmbeddingsKey) {
       try {
-        await embedTexts(rawEmbeddingsKey, ['ping'])
+        await embedTexts(rawEmbeddingsKey, ['ping']);
       } catch (err) {
         if (err instanceof AiError) {
           return NextResponse.json(
-            { error: t('ai.embeddingsKeyError', { message: err.message }), code: err.code },
-            { status: 400 },
-          )
+            {
+              error: t('ai.embeddingsKeyError', { message: err.message }),
+              code: err.code,
+            },
+            { status: 400 }
+          );
         }
-        console.error('[ai/config POST] embeddings validation error:', err)
-        return bad(t('ai.validateEmbeddingsFailed'))
+        console.error('[ai/config POST] embeddings validation error:', err);
+        return bad(t('ai.validateEmbeddingsFailed'));
       }
     }
 
-    const encryptedKey = rawKey ? encrypt(rawKey) : null
+    const encryptedKey = rawKey ? encrypt(rawKey) : null;
     const shared: Record<string, unknown> = {
       provider,
       model,
@@ -300,27 +346,27 @@ export async function POST(request: Request) {
       auto_reply_max_per_conversation: maxPer,
       use_platform_credits: usePlatformCredits,
       freellm_endpoint_type: freellmEndpointType,
-    }
+    };
     // Only touch the handoff target when the form actually sent the field,
     // so a partial save (e.g. flipping a toggle) doesn't wipe it.
-    if (handoffProvided) shared.handoff_agent_id = handoffAgentId
+    if (handoffProvided) shared.handoff_agent_id = handoffAgentId;
     if (rawEmbeddingsKey) {
-      shared.embeddings_api_key = encrypt(rawEmbeddingsKey)
+      shared.embeddings_api_key = encrypt(rawEmbeddingsKey);
     } else if (clearEmbeddingsKey) {
-      shared.embeddings_api_key = null
+      shared.embeddings_api_key = null;
     }
 
     if (existing) {
       const { error: upErr } = await supabase
         .from('ai_configs')
         .update(encryptedKey ? { ...shared, api_key: encryptedKey } : shared)
-        .eq('account_id', accountId)
+        .eq('account_id', accountId);
       if (upErr) {
-        console.error('[ai/config POST] update error:', upErr)
+        console.error('[ai/config POST] update error:', upErr);
         return NextResponse.json(
           { error: t('ai.saveConfigFailed') },
-          { status: 500 },
-        )
+          { status: 500 }
+        );
       }
     } else {
       const { error: insErr } = await supabase.from('ai_configs').insert({
@@ -328,19 +374,19 @@ export async function POST(request: Request) {
         created_by: userId,
         api_key: encryptedKey || (usePlatformCredits ? null : ''),
         ...shared,
-      })
+      });
       if (insErr) {
-        console.error('[ai/config POST] insert error:', insErr)
+        console.error('[ai/config POST] insert error:', insErr);
         return NextResponse.json(
           { error: t('ai.saveConfigFailed') },
-          { status: 500 },
-        )
+          { status: 500 }
+        );
       }
     }
 
-    return NextResponse.json({ success: true })
+    return NextResponse.json({ success: true });
   } catch (err) {
-    return toErrorResponse(err)
+    return toErrorResponse(err);
   }
 }
 
@@ -352,20 +398,20 @@ export async function POST(request: Request) {
  */
 export async function DELETE() {
   try {
-    const { supabase, accountId } = await requireRole('admin')
+    const { supabase, accountId } = await requireRole('admin');
     const { error } = await supabase
       .from('ai_configs')
       .delete()
-      .eq('account_id', accountId)
+      .eq('account_id', accountId);
     if (error) {
-      console.error('[ai/config DELETE] error:', error)
+      console.error('[ai/config DELETE] error:', error);
       return NextResponse.json(
         { error: t('ai.deleteConfigFailed') },
-        { status: 500 },
-      )
+        { status: 500 }
+      );
     }
-    return NextResponse.json({ success: true })
+    return NextResponse.json({ success: true });
   } catch (err) {
-    return toErrorResponse(err)
+    return toErrorResponse(err);
   }
 }

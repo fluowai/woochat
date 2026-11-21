@@ -9,8 +9,14 @@ vi.mock('@/lib/auth/account', () => ({
     supabase: {},
   })),
   toErrorResponse: vi.fn((err) => {
-    return new Response(JSON.stringify({ error: err?.message || 'Erro' }), { status: 500 });
+    return new Response(JSON.stringify({ error: err?.message || 'Erro' }), {
+      status: 500,
+    });
   }),
+}));
+
+vi.mock('@/lib/saas/modules', () => ({
+  requireModule: vi.fn(async () => undefined),
 }));
 
 describe('POST /api/prospecting/radar', () => {

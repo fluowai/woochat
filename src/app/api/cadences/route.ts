@@ -1,14 +1,22 @@
 import { NextResponse } from 'next/server';
-import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account';
+import {
+  getCurrentAccount,
+  requireRole,
+  toErrorResponse,
+} from '@/lib/auth/account';
 import { checkAccountQuota } from '@/lib/platform/plan-quotas';
+import { requireModule } from '@/lib/saas/modules';
 
 export async function GET() {
   try {
     const ctx = await getCurrentAccount();
+    await requireModule(ctx.supabase, ctx.accountId, 'cadences');
 
     const { data: cadences, error } = await ctx.supabase
       .from('cadences')
-      .select('*, cadence_steps(id, step_order, channel, step_type), cadence_enrollments(id, status)')
+      .select(
+        '*, cadence_steps(id, step_order, channel, step_type), cadence_enrollments(id, status)'
+      )
       .eq('account_id', ctx.accountId)
       .order('created_at', { ascending: false });
 
@@ -18,9 +26,15 @@ export async function GET() {
 
     const formatted = (cadences || []).map((c) => {
       const enrollments = c.cadence_enrollments || [];
-      const active = enrollments.filter((e: any) => e.status === 'active').length;
-      const replied = enrollments.filter((e: any) => e.status === 'replied').length;
-      const completed = enrollments.filter((e: any) => e.status === 'completed').length;
+      const active = enrollments.filter(
+        (e: any) => e.status === 'active'
+      ).length;
+      const replied = enrollments.filter(
+        (e: any) => e.status === 'replied'
+      ).length;
+      const completed = enrollments.filter(
+        (e: any) => e.status === 'completed'
+      ).length;
       const total = enrollments.length;
 
       return {
@@ -50,17 +64,23 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const ctx = await requireRole('admin');
+    await requireModule(ctx.supabase, ctx.accountId, 'cadences');
     const body = await request.json().catch(() => ({}));
     const { name, description, settings, steps } = body;
 
     if (!name || typeof name !== 'string') {
-      return NextResponse.json({ error: 'Nome da cadência é obrigatório' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Nome da cadência é obrigatório' },
+        { status: 400 }
+      );
     }
 
     const quota = await checkAccountQuota(ctx.accountId, 'cadences', 1);
     if (!quota.allowed) {
       return NextResponse.json(
-        { error: `Limite do plano atingido (${quota.current}/${quota.limit} cadências). Faça upgrade para continuar.` },
+        {
+          error: `Limite do plano atingido (${quota.current}/${quota.limit} cadências). Faça upgrade para continuar.`,
+        },
         { status: 403 }
       );
     }
@@ -102,7 +122,9 @@ export async function POST(request: Request) {
         ai_prompt: step.ai_prompt || null,
       }));
 
-      const { error: stepsErr } = await ctx.supabase.from('cadence_steps').insert(stepsToInsert);
+      const { error: stepsErr } = await ctx.supabase
+        .from('cadence_steps')
+        .insert(stepsToInsert);
       if (stepsErr) {
         return NextResponse.json({ error: stepsErr.message }, { status: 400 });
       }

@@ -185,6 +185,13 @@ export default function PlatformAdminPage() {
           <span>Planos & Cotas</span>
         </Link>
         <Link
+          href="/platform/modules"
+          className="bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all"
+        >
+          <Layers className="h-3.5 w-3.5" />
+          <span>Módulos</span>
+        </Link>
+        <Link
           href="/platform/tenants"
           className="bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all"
         >
@@ -505,18 +512,23 @@ export default function PlatformAdminPage() {
               </Badge>
             </div>
             <CardDescription className="mt-1 text-xs">
-              Crie usuários normais sem revenda com planos, gerencie assinaturas e acesse contas de clientes via chave para suporte.
+              Crie usuários normais sem revenda com planos, gerencie assinaturas
+              e acesse contas de clientes via chave para suporte.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="border-border/50 bg-muted/20 text-muted-foreground space-y-1.5 rounded-lg border p-3 text-xs">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                <span>Abas separadas para usuários diretos e contas de revendas</span>
+                <span>
+                  Abas separadas para usuários diretos e contas de revendas
+                </span>
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                <span>Botão de acesso rápido (chave) para suporte ao cliente</span>
+                <span>
+                  Botão de acesso rápido (chave) para suporte ao cliente
+                </span>
               </div>
             </div>
             <Link href="/platform/tenants" className="block w-full">
