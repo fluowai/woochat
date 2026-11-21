@@ -2,6 +2,23 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-21 — Correção de Ambiguidade B2B vs B2C: Funil de Assessoria de Marketing para Imobiliárias
+
+- **Diagnóstico da Falha**:
+  - Ao pedir um "funil para qualificar leads para assessoria de marketing para imobiliárias", o sistema gerava um funil de venda e locação de apartamentos ("Olá! Seja bem-vindo à nossa Imobiliária 🏢 / Comprar ou Alugar Imóvel / Qual seu orçamento?").
+  - Causa raiz: Na classificação em `src/app/api/flows/ai-generate/route.ts`, qualquer menção a `imob` ou `imóvel` caía diretamente em `isRealEstate`, que assumia que o cliente era uma imobiliária vendendo imóveis para pessoas físicas (B2C), ignorando que a oferta era de **prestação de serviços de marketing B2B PARA imobiliárias**.
+- **Solução Implementada**:
+  - `src/app/api/flows/ai-generate/route.ts`:
+    - Criado o classificador e gerador especializado `buildMarketingAgencyFlow`: identifica quando a demanda envolve `marketing`, `assessoria`, `agência`, `tráfego pago` ou `consultoria B2B`, mesmo quando direcionada ao nicho imobiliário ou de saúde.
+    - O funil gerado agora qualifica o **dono/gestor da imobiliária**: pergunta o nome da imobiliária, quantidade de corretores na equipe, verba mensal de anúncios, principais gargalos de vendas (leads desqualificados, pouco volume, falta de processo) e agenda sessão de diagnóstico com a assessoria.
+    - Priorização rígida: `isMarketingOrAgency` agora é checado **antes** de qualquer classificação B2C imobiliária ou de saúde, garantindo que `isRealEstate` e `isHealth` nunca capturem solicitações de assessoria/agência/tráfego.
+    - Sanitização e normalização automática (`normalizeGeneratedNodes`): mapeia campos como `config.message` para `config.text`/`prompt_text`, trunca títulos de botões para o limite estrito do WhatsApp (20 caracteres) e garante conformidade de 100% com o validador.
+    - `systemPrompt` da IA atualizado com diretrizes explícitas sobre diferenciação entre serviços B2B para empresas vs venda direta ao consumidor final.
+  - `src/lib/ai/providers/freellm.ts`:
+    - Aumentado o `perAttemptTimeout` de 12s para 25s, evitando que gerações complexas de JSON com múltiplos nós sofram timeout prematuro.
+  - Testes: Adicionados testes em `src/app/api/flows/ai-generate/route.test.ts` validando a geração correta do funil de assessoria de marketing sem nenhuma pergunta de compra/aluguel de apartamentos e com 0 erros de validação.
+
+
 - [2026-11-20] Correções da auditoria funcional · isolamento do WooCalls, configuração de revenda resolvida no servidor, submissão e retomada de formulários protegidas contra concorrência, estado de licença fora do versionamento, versão mínima do Node e metadados do MCP. A função de estado da conexão WAHA foi movida para a biblioteca compartilhada para cumprir o contrato de rotas do Next.js.
 - [2026-11-20] Auditoria funcional do WACRM · inventário das telas e handlers, execução da suíte e registro de correções prioritárias e lacunas de homologação · [Relatório da auditoria](AUDITORIA_FUNCIONAL_WACRM_2026-11-20.md).
 

@@ -8,31 +8,34 @@ import {
   CheckCircle2,
   Play,
   Copy,
-  ChevronRight,
   ShieldCheck,
   Building2,
   Laptop,
   BookmarkCheck,
-  RotateCcw,
-  Plus,
   Loader2,
-  ExternalLink,
-  MessageSquare,
   Zap,
+  Smartphone,
+  Globe,
+  Settings2,
+  Trash2,
+  AlertCircle,
+  Pause,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogFooter,
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -41,6 +44,15 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { AGENT_TEMPLATES, type AgentTemplate, type AgentCategory } from '@/lib/ai/agent-templates';
+
+interface WhatsAppChannel {
+  id: string;
+  name: string;
+  phone_number_id: string | null;
+  provider: string;
+  connection_state: string;
+  ai_agent_id?: string | null;
+}
 
 interface AgentTemplatesTabProps {
   onActivateSuccess?: () => void;
@@ -53,6 +65,14 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
   const [selectedTemplate, setSelectedTemplate] = useState<AgentTemplate | null>(null);
   const [applyingId, setApplyingId] = useState<string | null>(null);
 
+  // Activation & Instance Binding Modal State
+  const [configuringTemplate, setConfiguringTemplate] = useState<AgentTemplate | null>(null);
+  const [configuringPreset, setConfiguringPreset] = useState<any | null>(null);
+  const [agentNameInput, setAgentNameInput] = useState('');
+  const [targetChannelId, setTargetChannelId] = useState<string>('all');
+  const [companyPitchInput, setCompanyPitchInput] = useState('');
+  const [bookingUrlInput, setBookingUrlInput] = useState('');
+
   // AI Generator State
   const [generatorOpen, setGeneratorOpen] = useState(false);
   const [nicheInput, setNicheInput] = useState('');
@@ -62,9 +82,11 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
   const [detailsInput, setDetailsInput] = useState('');
   const [generating, setGenerating] = useState(false);
   const [generatedAgent, setGeneratedAgent] = useState<any | null>(null);
+  const [generatedChannelId, setGeneratedChannelId] = useState<string>('all');
 
-  // Saved presets from DB
+  // Saved presets & channels from DB
   const [savedPresets, setSavedPresets] = useState<any[]>([]);
+  const [channels, setChannels] = useState<WhatsAppChannel[]>([]);
   const [loadingPresets, setLoadingPresets] = useState(false);
 
   useEffect(() => {
@@ -78,6 +100,7 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
       if (res.ok) {
         const data = await res.json();
         setSavedPresets(data.saved || []);
+        setChannels(data.channels || []);
       }
     } catch {
       // Ignora erro silencioso
@@ -110,52 +133,76 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
     );
   });
 
-  async function handleApplyTemplate(template: AgentTemplate) {
-    setApplyingId(template.id);
-    try {
-      const res = await fetch('/api/ai/presets/apply', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ templateId: template.id }),
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || 'Erro ao aplicar modelo');
-      }
-
-      toast.success(`Agente "${template.name}" ativado com sucesso!`, {
-        description: 'Prompt do sistema e regras de objeções configurados para WhatsApp e Playground.',
-      });
-
-      setSelectedTemplate(null);
-      if (onActivateSuccess) onActivateSuccess();
-    } catch (err: any) {
-      toast.error(err.message || 'Falha ao ativar o agente');
-    } finally {
-      setApplyingId(null);
-    }
+  // Abre o modal de configuração para um template built-in
+  function startConfigureTemplate(template: AgentTemplate) {
+    setConfiguringTemplate(template);
+    setConfiguringPreset(null);
+    setAgentNameInput(template.name);
+    setCompanyPitchInput(template.companyPitch);
+    setBookingUrlInput(template.bookingUrlPlaceholder || '');
+    setTargetChannelId('all');
   }
 
-  async function handleApplyCustom(agentData: any) {
-    setApplyingId('custom');
+  // Abre o modal de configuração/edição para um preset salvo
+  function startEditPreset(preset: any) {
+    setConfiguringPreset(preset);
+    setConfiguringTemplate(null);
+    setAgentNameInput(preset.name);
+    setCompanyPitchInput(preset.company_pitch || '');
+    setBookingUrlInput(preset.handoff_rules?.booking_url || '');
+    setTargetChannelId(preset.whatsapp_channel_id || 'all');
+  }
+
+  // Confirma a ativação e vinculação da instância
+  async function handleConfirmActivation() {
+    if (!agentNameInput.trim()) {
+      toast.error('O nome do agente é obrigatório.');
+      return;
+    }
+
+    setApplyingId('modal');
     try {
+      const payload = configuringTemplate
+        ? {
+            templateId: configuringTemplate.id,
+            name: agentNameInput.trim(),
+            whatsapp_channel_id: targetChannelId,
+            companyPitch: companyPitchInput.trim(),
+            bookingUrl: bookingUrlInput.trim(),
+          }
+        : {
+            presetId: configuringPreset.id,
+            name: agentNameInput.trim(),
+            whatsapp_channel_id: targetChannelId,
+            companyPitch: companyPitchInput.trim(),
+            bookingUrl: bookingUrlInput.trim(),
+          };
+
       const res = await fetch('/api/ai/presets/apply', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ customAgent: agentData }),
+        body: JSON.stringify(payload),
       });
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || 'Erro ao aplicar agente');
+        throw new Error(err.error || 'Erro ao ativar agente');
       }
 
-      toast.success(`Agente "${agentData.agent_name || agentData.name}" ativado!`, {
-        description: 'Configurado no WhatsApp da sua empresa.',
+      const channelName =
+        targetChannelId === 'all'
+          ? 'todas as instâncias'
+          : channels.find((c) => c.id === targetChannelId)?.name || 'instância selecionada';
+
+      toast.success(`Agente "${agentNameInput}" configurado e ativado!`, {
+        description: `Vinculado a: ${channelName}. O robô já responderá com este perfil no WhatsApp.`,
       });
 
-      setGeneratorOpen(false);
+      setConfiguringTemplate(null);
+      setConfiguringPreset(null);
+      setSelectedTemplate(null);
+      await loadPresets();
+      setCategoryFilter('custom'); // Leva o usuário para ver o agente adicionado à lista dele
       if (onActivateSuccess) onActivateSuccess();
     } catch (err: any) {
       toast.error(err.message || 'Falha ao ativar agente');
@@ -164,7 +211,78 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
     }
   }
 
-  async function handleSaveCustom(agentData: any) {
+  async function handleTogglePresetActive(preset: any) {
+    try {
+      const nextActive = !preset.is_active;
+      const res = await fetch(`/api/ai/presets/${preset.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_active: nextActive }),
+      });
+
+      if (!res.ok) throw new Error('Falha ao atualizar status');
+
+      toast.success(
+        nextActive
+          ? `Agente "${preset.name}" ativado no WhatsApp!`
+          : `Agente "${preset.name}" pausado no WhatsApp.`,
+      );
+      loadPresets();
+    } catch (err: any) {
+      toast.error(err.message || 'Erro ao alterar status');
+    }
+  }
+
+  async function handleDeletePreset(preset: any) {
+    if (!confirm(`Tem certeza que deseja excluir o agente "${preset.name}" da sua biblioteca?`)) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/ai/presets/${preset.id}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) throw new Error('Falha ao excluir');
+      toast.success(`Agente "${preset.name}" removido.`);
+      loadPresets();
+    } catch (err: any) {
+      toast.error(err.message || 'Erro ao excluir');
+    }
+  }
+
+  async function handleApplyCustom(agentData: any, channelId = 'all') {
+    setApplyingId('custom');
+    try {
+      const res = await fetch('/api/ai/presets/apply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customAgent: agentData,
+          name: agentData.agent_name || agentData.name,
+          whatsapp_channel_id: channelId,
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Erro ao aplicar agente');
+      }
+
+      toast.success(`Agente "${agentData.agent_name || agentData.name}" ativado!`, {
+        description: 'Configurado e adicionado aos seus agentes salvos.',
+      });
+
+      setGeneratorOpen(false);
+      await loadPresets();
+      setCategoryFilter('custom');
+      if (onActivateSuccess) onActivateSuccess();
+    } catch (err: any) {
+      toast.error(err.message || 'Falha ao ativar agente');
+    } finally {
+      setApplyingId(null);
+    }
+  }
+
+  async function handleSaveCustom(agentData: any, channelId = 'all') {
     try {
       const res = await fetch('/api/ai/presets', {
         method: 'POST',
@@ -179,6 +297,8 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
           company_pitch: agentData.company_pitch,
           objection_playbook: agentData.objection_playbook || [],
           sample_messages: agentData.suggested_questions || [],
+          whatsapp_channel_id: channelId,
+          is_active: true,
         }),
       });
 
@@ -189,6 +309,7 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
 
       toast.success('Agente salvo na sua biblioteca pessoal!');
       loadPresets();
+      setCategoryFilter('custom');
     } catch (err: any) {
       toast.error(err.message || 'Falha ao salvar');
     }
@@ -241,10 +362,10 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
               Arquiteto de Agentes com IA
             </div>
             <h2 className="text-2xl font-bold tracking-tight text-foreground">
-              Biblioteca de Agentes & Criador por Nicho
+              Biblioteca de Agentes & Instâncias WhatsApp
             </h2>
             <p className="max-w-2xl text-sm text-muted-foreground">
-              Escolha entre mais de 24 modelos pré-configurados de alta conversão para negócios locais e infoprodutos, ou diga seu nicho para nossa IA criar um agente personalizado em segundos.
+              Escolha entre mais de 24 modelos pré-configurados de alta conversão, personalize o nome do seu agente, vincule-o à sua instância do WhatsApp conectada ou crie um novo agente sob medida com IA.
             </p>
           </div>
 
@@ -328,51 +449,137 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
       {/* Se a categoria for custom ou all e houver salvos */}
       {(categoryFilter === 'all' || categoryFilter === 'custom') && savedPresets.length > 0 && (
         <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <BookmarkCheck className="h-4 w-4 text-primary" />
-            <h3 className="text-sm font-semibold text-foreground">Meus Agentes Salvos</h3>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <BookmarkCheck className="h-4 w-4 text-primary" />
+              <h3 className="text-sm font-semibold text-foreground">
+                Meus Agentes Ativos & Salvos ({filteredSaved.length})
+              </h3>
+            </div>
+            <span className="text-xs text-muted-foreground">
+              Agentes com nome e instância configurada
+            </span>
           </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredSaved.map((preset) => (
-              <Card key={preset.id} className="border-primary/30 shadow-xs hover:border-primary transition-all">
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-2xl">{preset.avatar_emoji || '🤖'}</span>
-                      <div>
-                        <CardTitle className="text-base font-semibold">{preset.name}</CardTitle>
-                        <p className="text-xs text-muted-foreground">{preset.niche}</p>
+            {filteredSaved.map((preset) => {
+              const isPresetActive = preset.is_active !== false;
+              const hasLinkedChannel = Boolean(preset.whatsapp_channel);
+
+              return (
+                <Card
+                  key={preset.id}
+                  className={`border transition-all shadow-xs flex flex-col justify-between ${
+                    isPresetActive
+                      ? 'border-primary/40 hover:border-primary'
+                      : 'border-border/60 opacity-80'
+                  }`}
+                >
+                  <CardHeader className="pb-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-2xl p-2 rounded-xl bg-muted/60 border border-border/40">
+                          {preset.avatar_emoji || '🤖'}
+                        </span>
+                        <div>
+                          <CardTitle className="text-base font-bold text-foreground line-clamp-1">
+                            {preset.name}
+                          </CardTitle>
+                          <p className="text-xs font-medium text-primary">{preset.niche}</p>
+                        </div>
+                      </div>
+                      <div className="flex flex-col items-end gap-1">
+                        {isPresetActive ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                            Ativo
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                            <span className="h-2 w-2 rounded-full bg-amber-500" />
+                            Pausado
+                          </span>
+                        )}
                       </div>
                     </div>
-                    <Badge variant="secondary" className="text-[10px]">Personalizado</Badge>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <p className="text-xs text-muted-foreground line-clamp-2">
-                    {preset.company_pitch || preset.description || 'Agente customizado'}
-                  </p>
-                  <div className="flex items-center justify-between pt-2 border-t border-border/50">
-                    <span className="text-[11px] text-muted-foreground">
-                      {preset.objection_playbook?.length || 0} objeções no playbook
-                    </span>
-                    <Button
-                      size="sm"
-                      onClick={() => handleApplyCustom(preset)}
-                      disabled={applyingId === 'custom'}
-                      className="h-8 text-xs gap-1"
-                    >
-                      {applyingId === 'custom' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Zap className="h-3 w-3" />}
-                      Ativar no WhatsApp
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                  </CardHeader>
+
+                  <CardContent className="space-y-3 flex-1 flex flex-col justify-between">
+                    <p className="text-xs text-muted-foreground line-clamp-2">
+                      {preset.company_pitch || preset.description || 'Agente especialista configurado.'}
+                    </p>
+
+                    <div className="space-y-2 pt-2 border-t border-border/50">
+                      {/* Badge da Instância Vinculada */}
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                          WhatsApp:
+                        </span>
+                        {hasLinkedChannel ? (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] gap-1 border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-medium"
+                          >
+                            <Smartphone className="h-3 w-3 text-emerald-500" />
+                            <span className="truncate max-w-[140px]">
+                              {preset.whatsapp_channel?.name}
+                            </span>
+                          </Badge>
+                        ) : (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] gap-1 border-primary/30 bg-primary/10 text-primary font-medium"
+                          >
+                            <Globe className="h-3 w-3" />
+                            Global (Todas)
+                          </Badge>
+                        )}
+                      </div>
+
+                      {/* Botões de Ação do Card Salvo */}
+                      <div className="flex items-center gap-2 pt-1">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => startEditPreset(preset)}
+                          className="flex-1 h-8 text-xs gap-1"
+                        >
+                          <Settings2 className="h-3.5 w-3.5 text-muted-foreground" />
+                          Configurar
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleTogglePresetActive(preset)}
+                          className="h-8 text-xs px-2.5"
+                          title={isPresetActive ? 'Pausar agente' : 'Ativar no WhatsApp'}
+                        >
+                          {isPresetActive ? (
+                            <Pause className="h-3.5 w-3.5 text-amber-500" />
+                          ) : (
+                            <Zap className="h-3.5 w-3.5 text-emerald-500" />
+                          )}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleDeletePreset(preset)}
+                          className="h-8 text-xs px-2 text-muted-foreground hover:text-destructive"
+                          title="Excluir agente"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* Grid de Modelos Built-In */}
+      {/* Grid de Modelos Built-In (24+) */}
       {categoryFilter !== 'custom' && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
@@ -383,14 +590,13 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
               </h3>
             </div>
             <span className="text-xs text-muted-foreground">
-              Clique em &quot;Ver Detalhes&quot; para inspecionar o prompt e playbook
+              Clique em &quot;Usar Modelo&quot; para nomear e vincular ao seu WhatsApp
             </span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredTemplates.map((template) => {
               const isLocal = template.category === 'local_business';
-              const isApplying = applyingId === template.id;
 
               return (
                 <Card
@@ -450,16 +656,11 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
                         </Button>
                         <Button
                           size="sm"
-                          onClick={() => handleApplyTemplate(template)}
-                          disabled={isApplying}
-                          className="flex-1 h-8 text-xs gap-1.5 font-medium"
+                          onClick={() => startConfigureTemplate(template)}
+                          className="flex-1 h-8 text-xs gap-1.5 font-semibold"
                         >
-                          {isApplying ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          ) : (
-                            <CheckCircle2 className="h-3.5 w-3.5 text-white" />
-                          )}
-                          Ativar Agente
+                          <CheckCircle2 className="h-3.5 w-3.5 text-white" />
+                          Usar Modelo
                         </Button>
                       </div>
                     </div>
@@ -471,8 +672,176 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
         </div>
       )}
 
+      {/* Modal / Dialog de Configuração & Ativação de Agente com Instância */}
+      <Dialog
+        open={Boolean(configuringTemplate || configuringPreset)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setConfiguringTemplate(null);
+            setConfiguringPreset(null);
+          }
+        }}
+      >
+        <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <div className="flex items-center gap-3">
+              <span className="text-3xl p-2 rounded-xl bg-muted/60 border border-border">
+                {configuringTemplate?.icon || configuringPreset?.avatar_emoji || '🤖'}
+              </span>
+              <div>
+                <DialogTitle className="text-xl font-bold flex items-center gap-2">
+                  Configurar & Ativar Agente de IA
+                </DialogTitle>
+                <DialogDescription className="text-xs mt-0.5">
+                  Defina o nome de exibição e a qual instância do WhatsApp este agente responderá.
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            {/* 1. Nome do Agente */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-foreground flex items-center justify-between">
+                <span>Nome do Agente <span className="text-destructive">*</span></span>
+                <span className="text-[10px] text-muted-foreground font-normal">
+                  Como ele se apresentará aos clientes
+                </span>
+              </Label>
+              <Input
+                placeholder="Ex: Dra. Larissa - Odonto Prime, Consultor Carlos..."
+                value={agentNameInput}
+                onChange={(e) => setAgentNameInput(e.target.value)}
+                className="text-xs h-9"
+                autoFocus
+              />
+            </div>
+
+            {/* 2. Seletor de Instância Conectada do WhatsApp */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-foreground flex items-center justify-between">
+                <span className="flex items-center gap-1.5">
+                  <Smartphone className="h-3.5 w-3.5 text-emerald-500" />
+                  <span>Instância do WhatsApp Vinculada</span>
+                </span>
+                <span className="text-[10px] text-muted-foreground font-normal">
+                  {targetChannelId === 'all'
+                    ? 'Responde em todas as instâncias'
+                    : 'Exclusivo desta instância'}
+                </span>
+              </Label>
+              <Select value={targetChannelId} onValueChange={(v) => setTargetChannelId(v || 'all')}>
+                <SelectTrigger className="text-xs h-9">
+                  <SelectValue placeholder="Selecione a instância do WhatsApp..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all" className="text-xs font-medium">
+                    <div className="flex items-center gap-2">
+                      <Globe className="h-3.5 w-3.5 text-primary" />
+                      <span>Todas as instâncias conectadas (Global)</span>
+                    </div>
+                  </SelectItem>
+                  {channels.map((ch) => (
+                    <SelectItem key={ch.id} value={ch.id} className="text-xs">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            ch.connection_state === 'connected'
+                              ? 'bg-emerald-500'
+                              : 'bg-muted-foreground'
+                          }`}
+                        />
+                        <span className="font-semibold text-foreground">{ch.name}</span>
+                        {ch.phone_number_id && (
+                          <span className="text-[10px] text-muted-foreground">
+                            ({ch.phone_number_id})
+                          </span>
+                        )}
+                        <span className="text-[9px] px-1 py-0.5 rounded bg-muted uppercase tracking-wider text-muted-foreground">
+                          {ch.provider}
+                        </span>
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {channels.length === 0 && (
+                <p className="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1 pt-0.5">
+                  <AlertCircle className="h-3 w-3" />
+                  Nenhuma instância de WhatsApp conectada no momento. O agente ficará salvo e pronto para quando você conectar.
+                </p>
+              )}
+            </div>
+
+            {/* 3. Proposta de Valor / Sobre a Empresa */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-foreground">
+                Proposta de Valor / Sobre o Negócio
+              </Label>
+              <Textarea
+                rows={2}
+                placeholder="Descreva brevemente o diferencial ou serviços da empresa..."
+                value={companyPitchInput}
+                onChange={(e) => setCompanyPitchInput(e.target.value)}
+                className="text-xs"
+              />
+            </div>
+
+            {/* 4. Link de Agendamento (opcional) */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-foreground flex items-center justify-between">
+                <span>Link de Agendamento (opcional)</span>
+                <span className="text-[10px] text-muted-foreground font-normal">
+                  Calendly, Google Agenda ou link do site
+                </span>
+              </Label>
+              <Input
+                placeholder="https://calendly.com/sua-empresa/reuniao"
+                value={bookingUrlInput}
+                onChange={(e) => setBookingUrlInput(e.target.value)}
+                className="text-xs h-9"
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2 pt-2 border-t border-border">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setConfiguringTemplate(null);
+                setConfiguringPreset(null);
+              }}
+            >
+              Cancelar
+            </Button>
+            <Button
+              size="sm"
+              onClick={handleConfirmActivation}
+              disabled={applyingId === 'modal' || !agentNameInput.trim()}
+              className="gap-2 font-semibold shadow-xs"
+            >
+              {applyingId === 'modal' ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Ativando...
+                </>
+              ) : (
+                <>
+                  <Zap className="h-4 w-4" />
+                  Salvar e Ativar no WhatsApp
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Modal / Dialog de Detalhes do Template */}
-      <Dialog open={Boolean(selectedTemplate)} onOpenChange={(open) => !open && setSelectedTemplate(null)}>
+      <Dialog
+        open={Boolean(selectedTemplate)}
+        onOpenChange={(open) => !open && setSelectedTemplate(null)}
+      >
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
           {selectedTemplate && (
             <div className="space-y-5">
@@ -558,16 +927,15 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
                 </Button>
                 <Button
                   size="sm"
-                  onClick={() => handleApplyTemplate(selectedTemplate)}
-                  disabled={applyingId === selectedTemplate.id}
+                  onClick={() => {
+                    const t = selectedTemplate;
+                    setSelectedTemplate(null);
+                    startConfigureTemplate(t);
+                  }}
                   className="gap-2 font-semibold"
                 >
-                  {applyingId === selectedTemplate.id ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Zap className="h-4 w-4" />
-                  )}
-                  Ativar no WhatsApp da Minha Conta
+                  <Zap className="h-4 w-4" />
+                  Configurar Nome & Instância WhatsApp
                 </Button>
               </div>
             </div>
@@ -591,9 +959,9 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
           <div className="space-y-4 pt-2">
             {/* Input do Nicho */}
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground">
+              <Label className="text-xs font-semibold text-foreground">
                 Nicho ou Ramo de Atuação da Empresa <span className="text-destructive">*</span>
-              </label>
+              </Label>
               <Input
                 placeholder="Ex: Clínica Odontológica de Implantes, Curso de Tráfego Pago, Imobiliária de Luxo..."
                 value={nicheInput}
@@ -624,7 +992,7 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* Nome da Empresa */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">Nome da Empresa (opcional)</label>
+                <Label className="text-xs font-semibold text-foreground">Nome da Empresa (opcional)</Label>
                 <Input
                   placeholder="Ex: OdontoPrime, TráfegoPro..."
                   value={businessNameInput}
@@ -635,7 +1003,7 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
 
               {/* Tom de Voz */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">Tom de Voz</label>
+                <Label className="text-xs font-semibold text-foreground">Tom de Voz</Label>
                 <Select value={toneInput} onValueChange={(v) => setToneInput(v || 'consultive')}>
                   <SelectTrigger className="text-xs">
                     <SelectValue />
@@ -652,7 +1020,7 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
 
             {/* Objetivo Principal */}
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground">Objetivo Principal do Agente</label>
+              <Label className="text-xs font-semibold text-foreground">Objetivo Principal do Agente</Label>
               <Select value={goalInput} onValueChange={(v) => setGoalInput(v || 'schedule')}>
                 <SelectTrigger className="text-xs">
                   <SelectValue />
@@ -668,9 +1036,9 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
 
             {/* Detalhes Adicionais */}
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground">
+              <Label className="text-xs font-semibold text-foreground">
                 Diferenciais ou Informações Específicas (opcional)
-              </label>
+              </Label>
               <Textarea
                 rows={2}
                 placeholder="Ex: Atendemos somente região metropolitana, parcelamos em 10x sem juros, temos mais de 10 anos de experiência..."
@@ -712,6 +1080,46 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
                   <Badge variant="default" className="text-xs">Agente Gerado</Badge>
                 </div>
 
+                {/* Seletor de Instância para o Agente Gerado */}
+                <div className="space-y-1.5 bg-muted/30 p-2.5 rounded-lg border border-border/50">
+                  <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                    <Smartphone className="h-3.5 w-3.5 text-emerald-500" />
+                    <span>Vincular à Instância do WhatsApp</span>
+                  </Label>
+                  <Select value={generatedChannelId} onValueChange={(v) => setGeneratedChannelId(v || 'all')}>
+                    <SelectTrigger className="text-xs h-8 bg-background">
+                      <SelectValue placeholder="Selecione a instância..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all" className="text-xs font-medium">
+                        <div className="flex items-center gap-2">
+                          <Globe className="h-3.5 w-3.5 text-primary" />
+                          <span>Todas as instâncias (Global)</span>
+                        </div>
+                      </SelectItem>
+                      {channels.map((ch) => (
+                        <SelectItem key={ch.id} value={ch.id} className="text-xs">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`h-2 w-2 rounded-full ${
+                                ch.connection_state === 'connected'
+                                  ? 'bg-emerald-500'
+                                  : 'bg-muted-foreground'
+                              }`}
+                            />
+                            <span>{ch.name}</span>
+                            {ch.phone_number_id && (
+                              <span className="text-[10px] text-muted-foreground">
+                                ({ch.phone_number_id})
+                              </span>
+                            )}
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
                 <div className="rounded-lg bg-muted/60 p-3 text-xs space-y-1">
                   <span className="font-semibold block text-foreground">Pitch Comercial:</span>
                   <p className="text-muted-foreground">{generatedAgent.company_pitch}</p>
@@ -739,7 +1147,7 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => handleSaveCustom(generatedAgent)}
+                    onClick={() => handleSaveCustom(generatedAgent, generatedChannelId)}
                     className="text-xs gap-1.5"
                   >
                     <BookmarkCheck className="h-3.5 w-3.5" />
@@ -747,7 +1155,7 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
                   </Button>
                   <Button
                     size="sm"
-                    onClick={() => handleApplyCustom(generatedAgent)}
+                    onClick={() => handleApplyCustom(generatedAgent, generatedChannelId)}
                     disabled={applyingId === 'custom'}
                     className="text-xs gap-1.5 font-semibold"
                   >

@@ -6,8 +6,10 @@ import { getTemplateById } from '@/lib/ai/agent-templates';
  * POST /api/ai/presets/apply
  *
  * Aplica um modelo ou preset de agente diretamente nas configurações ativas da conta:
- * 1. Atualiza ai_configs (system_prompt, is_active: true, auto_reply_enabled: true)
- * 2. Atualiza/upsert sdr_configurations (agent_name, company_pitch, objection_playbook, is_active: true)
+ * 1. Salva/atualiza em ai_agent_presets com o nome personalizado e instância vinculada
+ * 2. Se vinculado a uma instância específica, atualiza whatsapp_channels.ai_agent_id
+ * 3. Garante ai_configs ativo (system_prompt, is_active: true, auto_reply_enabled: true)
+ * 4. Atualiza/upsert em sdr_configurations (agent_name, company_pitch, objection_playbook, is_active: true)
  */
 export async function POST(request: Request) {
   try {
@@ -18,23 +20,42 @@ export async function POST(request: Request) {
     const presetId = body?.presetId;
     const customAgent = body?.customAgent;
 
+    // Campos personalizáveis passados pelo usuário ao aplicar/ativar
+    const customName = typeof body?.name === 'string' && body.name.trim() ? body.name.trim() : null;
+    const rawChannelId = body?.whatsapp_channel_id;
+    const whatsappChannelId =
+      rawChannelId && rawChannelId !== 'all' ? String(rawChannelId).trim() : null;
+    const customPitch = typeof body?.companyPitch === 'string' ? body.companyPitch.trim() : null;
+    const customBookingUrl = typeof body?.bookingUrl === 'string' ? body.bookingUrl.trim() : null;
+
     let targetAgent: {
       name: string;
+      niche?: string;
+      category?: string;
+      avatarEmoji?: string;
+      description?: string;
       systemPrompt: string;
       companyPitch?: string;
       objectionPlaybook?: Array<{ objection: string; response: string }>;
       bookingUrl?: string;
+      sampleMessages?: string[];
+      presetId?: string;
     } | null = null;
 
     if (templateId) {
       const t = getTemplateById(templateId);
       if (t) {
         targetAgent = {
-          name: t.name,
+          name: customName || t.name,
+          niche: t.niche,
+          category: t.category,
+          avatarEmoji: t.icon,
+          description: t.description,
           systemPrompt: t.systemPrompt,
-          companyPitch: t.companyPitch,
+          companyPitch: customPitch || t.companyPitch,
           objectionPlaybook: t.objectionPlaybook,
-          bookingUrl: t.bookingUrlPlaceholder || '',
+          bookingUrl: customBookingUrl || t.bookingUrlPlaceholder || '',
+          sampleMessages: t.suggestedQuestions,
         };
       }
     } else if (presetId) {
@@ -47,20 +68,31 @@ export async function POST(request: Request) {
 
       if (p) {
         targetAgent = {
-          name: p.name,
+          presetId: p.id,
+          name: customName || p.name,
+          niche: p.niche,
+          category: p.category,
+          avatarEmoji: p.avatar_emoji,
+          description: p.description,
           systemPrompt: p.system_prompt,
-          companyPitch: p.company_pitch,
+          companyPitch: customPitch || p.company_pitch,
           objectionPlaybook: p.objection_playbook || [],
-          bookingUrl: p.handoff_rules?.booking_url || '',
+          bookingUrl: customBookingUrl || p.handoff_rules?.booking_url || '',
+          sampleMessages: p.sample_messages || [],
         };
       }
     } else if (customAgent) {
       targetAgent = {
-        name: customAgent.agent_name || customAgent.name || 'Agente de IA',
+        name: customName || customAgent.agent_name || customAgent.name || 'Agente de IA',
+        niche: customAgent.niche || 'Personalizado',
+        category: customAgent.category || 'custom',
+        avatarEmoji: customAgent.avatar_emoji || '🤖',
+        description: customAgent.description || customAgent.company_pitch?.slice(0, 150) || '',
         systemPrompt: customAgent.system_prompt || customAgent.systemPrompt,
-        companyPitch: customAgent.company_pitch || customAgent.companyPitch || '',
+        companyPitch: customPitch || customAgent.company_pitch || customAgent.companyPitch || '',
         objectionPlaybook: customAgent.objection_playbook || customAgent.objectionPlaybook || [],
-        bookingUrl: customAgent.booking_url || '',
+        bookingUrl: customBookingUrl || customAgent.booking_url || '',
+        sampleMessages: customAgent.suggested_questions || customAgent.sample_messages || [],
       };
     }
 
@@ -71,8 +103,77 @@ export async function POST(request: Request) {
       );
     }
 
-    // 1. Atualizar ai_configs da conta
-    // Se não existir linha de ai_configs, criamos uma com provedor freellm padrão
+    // 1. Salvar ou atualizar na biblioteca de agentes da conta (ai_agent_presets)
+    let savedPresetId: string | null = targetAgent.presetId || null;
+
+    if (savedPresetId) {
+      // Atualiza o preset existente
+      await supabase
+        .from('ai_agent_presets')
+        .update({
+          name: targetAgent.name,
+          company_pitch: targetAgent.companyPitch,
+          whatsapp_channel_id: whatsappChannelId,
+          is_active: true,
+          updated_at: new Date().toISOString(),
+          ...(customBookingUrl !== null
+            ? {
+                handoff_rules: {
+                  min_bant_score: 70,
+                  auto_offer_meeting: true,
+                  booking_url: customBookingUrl,
+                },
+              }
+            : {}),
+        })
+        .eq('id', savedPresetId)
+        .eq('account_id', accountId);
+    } else {
+      // Insere um novo preset a partir do modelo ou agente customizado
+      const { data: newPreset, error: insertErr } = await supabase
+        .from('ai_agent_presets')
+        .insert({
+          account_id: accountId,
+          name: targetAgent.name,
+          niche: targetAgent.niche || targetAgent.name,
+          category: ['local_business', 'infoproduct', 'custom'].includes(targetAgent.category || '')
+            ? targetAgent.category
+            : 'custom',
+          description: targetAgent.description || '',
+          avatar_emoji: targetAgent.avatarEmoji || '🤖',
+          system_prompt: targetAgent.systemPrompt,
+          company_pitch: targetAgent.companyPitch || '',
+          objection_playbook: targetAgent.objectionPlaybook || [],
+          handoff_rules: {
+            min_bant_score: 70,
+            auto_offer_meeting: true,
+            booking_url: targetAgent.bookingUrl || '',
+          },
+          sample_messages: targetAgent.sampleMessages || [],
+          whatsapp_channel_id: whatsappChannelId,
+          is_active: true,
+        })
+        .select('id')
+        .single();
+
+      if (!insertErr && newPreset?.id) {
+        savedPresetId = newPreset.id;
+      }
+    }
+
+    // 2. Vincular instância em whatsapp_channels caso um canal específico tenha sido selecionado
+    if (whatsappChannelId && savedPresetId) {
+      await supabase
+        .from('whatsapp_channels')
+        .update({
+          ai_agent_id: savedPresetId,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', whatsappChannelId)
+        .eq('account_id', accountId);
+    }
+
+    // 3. Atualizar ai_configs da conta para garantir que auto-reply esteja ativo
     const { data: existingAiConfig } = await supabase
       .from('ai_configs')
       .select('id, provider')
@@ -101,7 +202,7 @@ export async function POST(request: Request) {
       });
     }
 
-    // 2. Atualizar ou inserir em sdr_configurations
+    // 4. Atualizar ou inserir em sdr_configurations (fallback global)
     const { data: existingSdr } = await supabase
       .from('sdr_configurations')
       .select('id, handoff_rules')
@@ -143,9 +244,11 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
+      presetId: savedPresetId,
       applied: {
         name: targetAgent.name,
         pitch: targetAgent.companyPitch,
+        channelId: whatsappChannelId,
         objectionsCount: targetAgent.objectionPlaybook?.length || 0,
       },
     });

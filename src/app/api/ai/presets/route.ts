@@ -5,27 +5,39 @@ import { AGENT_TEMPLATES } from '@/lib/ai/agent-templates';
 /**
  * GET /api/ai/presets
  *
- * Lista os modelos pré-configurados do sistema (24+ templates)
- * juntamente com os presets personalizados salvos pela conta.
+ * Lista os modelos pré-configurados do sistema (24+ templates),
+ * presets personalizados salvos pela conta com os canais do WhatsApp vinculados,
+ * e a lista de canais/instâncias do WhatsApp disponíveis.
  */
 export async function GET() {
   try {
     const { supabase, accountId } = await requireRole('agent');
 
-    const { data: savedPresets, error } = await supabase
-      .from('ai_agent_presets')
-      .select('*')
-      .eq('account_id', accountId)
-      .order('is_favorite', { ascending: false })
-      .order('updated_at', { ascending: false });
+    const [presetsRes, channelsRes] = await Promise.all([
+      supabase
+        .from('ai_agent_presets')
+        .select('*, whatsapp_channel:whatsapp_channels(id, name, phone_number_id, provider, connection_state)')
+        .eq('account_id', accountId)
+        .order('is_favorite', { ascending: false })
+        .order('updated_at', { ascending: false }),
+      supabase
+        .from('whatsapp_channels')
+        .select('id, name, phone_number_id, provider, connection_state, ai_agent_id')
+        .eq('account_id', accountId)
+        .order('created_at', { ascending: true }),
+    ]);
 
-    if (error) {
-      console.warn('[presets/route] Error fetching saved presets:', error);
+    if (presetsRes.error) {
+      console.warn('[presets/route] Error fetching saved presets:', presetsRes.error);
+    }
+    if (channelsRes.error) {
+      console.warn('[presets/route] Error fetching channels:', channelsRes.error);
     }
 
     return NextResponse.json({
       builtIn: AGENT_TEMPLATES,
-      saved: savedPresets || [],
+      saved: presetsRes.data || [],
+      channels: channelsRes.data || [],
     });
   } catch (err) {
     return toErrorResponse(err);
@@ -35,7 +47,8 @@ export async function GET() {
 /**
  * POST /api/ai/presets
  *
- * Salva um novo agente na biblioteca de presets da conta.
+ * Salva um novo agente na biblioteca de presets da conta e opcionalmente
+ * vincula a uma instância específica do WhatsApp (whatsapp_channels).
  */
 export async function POST(request: Request) {
   try {
@@ -52,6 +65,10 @@ export async function POST(request: Request) {
     const objectionPlaybook = Array.isArray(body?.objection_playbook) ? body.objection_playbook : [];
     const sampleMessages = Array.isArray(body?.sample_messages) ? body.sample_messages : [];
     const bookingUrl = body?.booking_url || '';
+    const rawChannelId = body?.whatsapp_channel_id;
+    const whatsappChannelId =
+      rawChannelId && rawChannelId !== 'all' ? String(rawChannelId).trim() : null;
+    const isActive = body?.is_active !== undefined ? Boolean(body?.is_active) : true;
 
     if (!name || !systemPrompt) {
       return NextResponse.json(
@@ -60,7 +77,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { data, error } = await supabase
+    const { data: preset, error } = await supabase
       .from('ai_agent_presets')
       .insert({
         account_id: accountId,
@@ -79,13 +96,24 @@ export async function POST(request: Request) {
         },
         sample_messages: sampleMessages,
         is_favorite: Boolean(body?.is_favorite),
+        whatsapp_channel_id: whatsappChannelId,
+        is_active: isActive,
       })
-      .select('*')
+      .select('*, whatsapp_channel:whatsapp_channels(id, name, phone_number_id, provider, connection_state)')
       .single();
 
     if (error) throw error;
 
-    return NextResponse.json({ preset: data });
+    // Se vinculado a uma instância específica, atualiza a instância para apontar para este agente
+    if (whatsappChannelId && preset?.id) {
+      await supabase
+        .from('whatsapp_channels')
+        .update({ ai_agent_id: preset.id, updated_at: new Date().toISOString() })
+        .eq('id', whatsappChannelId)
+        .eq('account_id', accountId);
+    }
+
+    return NextResponse.json({ preset });
   } catch (err) {
     return toErrorResponse(err);
   }
