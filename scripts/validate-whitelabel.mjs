@@ -104,13 +104,6 @@ async function decryptSecret(encoded, aad) {
 // ------------------------------------------------------------------
 // REST do Supabase
 // ------------------------------------------------------------------
-async function restGet(url, key, extraHeaders = {}) {
-  const res = await fetch(`${url}/rest/v1/${url.includes('/rest/v1/') ? '' : ''}`, {
-    headers: { apikey: key, Authorization: `Bearer ${key}`, ...extraHeaders },
-  });
-  return res;
-}
-
 async function tableRows(table, query = '', key = SERVICE_ROLE) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${query}`, {
     headers: { apikey: key, Authorization: `Bearer ${key}` },

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 const { createClient } = require('@supabase/supabase-js');
 const pg = require('pg');
 require('dotenv').config({ path: '.env.local' });
@@ -70,7 +71,7 @@ async function setup() {
   }
 
   // 3. Get or create Account
-  let accRes = await pgClient.query("SELECT id FROM public.accounts WHERE name = 'Wootech Comercial' LIMIT 1");
+  const accRes = await pgClient.query("SELECT id FROM public.accounts WHERE name = 'Wootech Comercial' LIMIT 1");
   let accountId;
   if (accRes.rows.length === 0) {
     const existing = await pgClient.query('SELECT id FROM public.accounts LIMIT 1');
@@ -118,7 +119,7 @@ async function setup() {
   console.log('Admin added to platform_members as mega_admin');
 
   // 7. Resellers & Reseller Members
-  let resRes = await pgClient.query("SELECT id FROM public.resellers WHERE slug = 'wootech-parceiro' LIMIT 1");
+  const resRes = await pgClient.query("SELECT id FROM public.resellers WHERE slug = 'wootech-parceiro' LIMIT 1");
   let resellerId;
   if (resRes.rows.length === 0) {
     const ins = await pgClient.query(`

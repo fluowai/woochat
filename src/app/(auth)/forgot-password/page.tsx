@@ -29,7 +29,7 @@ export default function ForgotPasswordPage() {
     setLoading(true);
 
     try {
-      const response = await fetch("/api/auth/forgot-password", {
+      await fetch("/api/auth/forgot-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
@@ -37,7 +37,7 @@ export default function ForgotPasswordPage() {
 
       // Always return success to prevent email enumeration
       setSuccess(true);
-    } catch (err) {
+    } catch {
       setError(t("genericError"));
     } finally {
       setLoading(false);

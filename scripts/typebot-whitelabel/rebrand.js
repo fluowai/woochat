@@ -1,3 +1,5 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+/* eslint-disable @typescript-eslint/no-require-imports */
 /**
 // ==============================================================================
 // WooCRM Flows — Typebot 100% White-label Rebranding Script
@@ -57,7 +59,7 @@ function walkAndReplace(dir) {
 
 function processFile(filePath) {
   let content = fs.readFileSync(filePath, 'utf8');
-  let original = content;
+  const original = content;
 
   // 1. Substituições de Marca Direta
   content = content.replace(/\bTypebot\b/g, BRAND_NAME);
