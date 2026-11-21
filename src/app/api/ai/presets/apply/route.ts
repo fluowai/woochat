@@ -161,7 +161,18 @@ export async function POST(request: Request) {
       }
     }
 
-    // 2. Vincular instância em whatsapp_channels caso um canal específico tenha sido selecionado
+    // 2. Mantém o vínculo estritamente por instância: um agente não pode
+    // continuar apontando para canais antigos depois de ser movido.
+    if (savedPresetId) {
+      await supabase
+        .from('whatsapp_channels')
+        .update({ ai_agent_id: null, updated_at: new Date().toISOString() })
+        .eq('account_id', accountId)
+        .eq('ai_agent_id', savedPresetId);
+    }
+
+    // Um canal só pode ter um agente específico. O vínculo global continua
+    // sendo representado por whatsapp_channel_id = null no preset.
     if (whatsappChannelId && savedPresetId) {
       await supabase
         .from('whatsapp_channels')
@@ -171,6 +182,12 @@ export async function POST(request: Request) {
         })
         .eq('id', whatsappChannelId)
         .eq('account_id', accountId);
+    } else if (savedPresetId) {
+      await supabase
+        .from('whatsapp_channels')
+        .update({ ai_agent_id: null, updated_at: new Date().toISOString() })
+        .eq('account_id', accountId)
+        .eq('ai_agent_id', savedPresetId);
     }
 
     // 3. Atualizar ai_configs da conta para garantir que auto-reply esteja ativo

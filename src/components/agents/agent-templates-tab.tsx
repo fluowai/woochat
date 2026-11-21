@@ -20,6 +20,7 @@ import {
   Trash2,
   AlertCircle,
   Pause,
+  RefreshCw,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -88,6 +89,7 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
   const [savedPresets, setSavedPresets] = useState<any[]>([]);
   const [channels, setChannels] = useState<WhatsAppChannel[]>([]);
   const [loadingPresets, setLoadingPresets] = useState(false);
+  const [reconnectingChannelId, setReconnectingChannelId] = useState<string | null>(null);
 
   useEffect(() => {
     loadPresets();
@@ -108,6 +110,27 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
       setLoadingPresets(false);
     }
   }
+
+  async function reconnectChannel(channel: WhatsAppChannel) {
+    setReconnectingChannelId(channel.id);
+    try {
+      const res = await fetch('/api/whatsapp/instances', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: channel.id, action: 'reconnect' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Não foi possível reconectar a instância.');
+      toast.success(`Instância "${channel.name}" reconectada.`);
+      await loadPresets();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao reconectar a instância.');
+    } finally {
+      setReconnectingChannelId(null);
+    }
+  }
+
+  const connectedChannels = channels.filter((channel) => channel.connection_state === 'connected');
 
   // Filtragem dos modelos built-in
   const filteredTemplates = AGENT_TEMPLATES.filter((tpl) => {
@@ -390,6 +413,46 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
           </div>
         </div>
       </div>
+
+      {channels.length > 0 && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <Smartphone className="h-4 w-4 text-primary" />
+              Instâncias WhatsApp
+            </CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Cada instância tem uma sessão independente. Reconecte somente a instância necessária.
+            </p>
+          </CardHeader>
+          <CardContent className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {channels.map((channel) => {
+              const connected = channel.connection_state === 'connected';
+              const reconnecting = reconnectingChannelId === channel.id;
+              return (
+                <div key={channel.id} className="flex items-center justify-between gap-3 rounded-lg border p-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold">{channel.name}</p>
+                    <p className={`text-[11px] ${connected ? 'text-emerald-600' : 'text-amber-600'}`}>
+                      {connected ? 'Conectada' : 'Desconectada'}
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 shrink-0 gap-1 text-[11px]"
+                    onClick={() => void reconnectChannel(channel)}
+                    disabled={reconnecting}
+                  >
+                    <RefreshCw className={`h-3 w-3 ${reconnecting ? 'animate-spin' : ''}`} />
+                    {reconnecting ? 'Reconectando…' : 'Reconectar'}
+                  </Button>
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Controles de Busca e Filtro */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
@@ -741,7 +804,7 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
                       <span>Todas as instâncias conectadas (Global)</span>
                     </div>
                   </SelectItem>
-                  {channels.map((ch) => (
+                  {connectedChannels.map((ch) => (
                     <SelectItem key={ch.id} value={ch.id} className="text-xs">
                       <div className="flex items-center gap-2">
                         <span
@@ -765,10 +828,10 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
                   ))}
                 </SelectContent>
               </Select>
-              {channels.length === 0 && (
+              {connectedChannels.length === 0 && (
                 <p className="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1 pt-0.5">
                   <AlertCircle className="h-3 w-3" />
-                  Nenhuma instância de WhatsApp conectada no momento. O agente ficará salvo e pronto para quando você conectar.
+                  Nenhuma instância conectada. Reconecte uma instância acima para vinculá-la ao agente.
                 </p>
               )}
             </div>
@@ -1097,7 +1160,7 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
                           <span>Todas as instâncias (Global)</span>
                         </div>
                       </SelectItem>
-                      {channels.map((ch) => (
+                      {connectedChannels.map((ch) => (
                         <SelectItem key={ch.id} value={ch.id} className="text-xs">
                           <div className="flex items-center gap-2">
                             <span
