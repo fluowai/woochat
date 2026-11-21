@@ -305,3 +305,15 @@ Evolução de testes:
 2. Vincular o funil a um pipeline com ao menos uma etapa, ativá-lo e executar uma conversa real; confirmar `flow_runs`, `contacts` e um `deals` aberto na primeira etapa.
 3. Repetir a entrada do mesmo lead e confirmar que o card é atualizado, não duplicado.
 4. Confirmar que `execution_count` e `last_executed_at` do registro em `flows` são atualizados após o primeiro disparo. Se o log registrar `increment_flow_execution_count`, aplicar/revalidar a migração `012_flows_increment_counter.sql` no Supabase.
+# Módulos por plano — 2026-11-21
+
+| Gate | Resultado |
+|---|---|
+| Testes direcionados | ✅ `modules.test.ts` + APIs de plataforma/Radar — 4 arquivos / 15 testes |
+| Suíte completa | ✅ 177 arquivos / 1.737 testes |
+| Typecheck | ✅ `npm run typecheck` |
+| ESLint do escopo | ✅ 0 erros; 3 warnings preexistentes em `src/app/api/cadences/route.ts` |
+| Bundle de banco | ✅ `node scripts/bundle-migrations.mjs` — 86 migrações |
+| Build Webpack | ⚠️ iniciou a compilação otimizada, mas ficou sem saída por vários minutos no Windows e foi interrompido |
+| Integridade do diff | ✅ `git diff --check` |
+

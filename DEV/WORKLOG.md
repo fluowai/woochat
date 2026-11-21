@@ -2496,3 +2496,12 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Os seletores de vínculo dos agentes agora oferecem somente instâncias conectadas, mantendo a opção Global explícita.
 - A aplicação de um agente limpa vínculos específicos anteriores antes de salvar o novo vínculo, evitando que o mesmo agente continue associado a instâncias antigas.
 - Verificação: typecheck aprovado, ESLint aprovado com warnings preexistentes e testes focados de presets/instâncias — 2 arquivos / 7 testes aprovados.
+# 2026-11-21 — Módulos por plano no Mega Admin
+
+- Criada a migração aditiva `088_plan_modules.sql` com catálogo de módulos e relação plano–módulo, preservando contas legadas.
+- Criados `src/lib/saas/modules.ts` e testes para resolução, fallback legado e bloqueio de recurso não contratado.
+- Adicionadas as rotas administrativas `/api/platform/modules` e `/api/platform/plans/[id]/modules`, além da tela `/platform/modules`.
+- Protegidos no backend os recursos de IA, cadências e Radar CNPJ; quotas existentes continuam sendo aplicadas separadamente.
+- Bundle `supabase/000_FULL_DATABASE_SETUP.sql` regenerado com 86 migrações.
+- Verificação: 177 arquivos / 1.737 testes aprovados; typecheck aprovado; ESLint sem erros e três warnings preexistentes em cadências; build Webpack interrompido após longa ausência de saída no Windows.
+
