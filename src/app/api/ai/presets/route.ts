@@ -6,17 +6,17 @@ import { AGENT_TEMPLATES } from '@/lib/ai/agent-templates';
  * GET /api/ai/presets
  *
  * Lista os modelos pré-configurados do sistema (24+ templates),
- * presets personalizados salvos pela conta com os canais do WhatsApp vinculados,
- * e a lista de canais/instâncias do WhatsApp disponíveis.
+ * presets personalizados salvos pela conta com os canais do WhatsApp e fluxos vinculados,
+ * a lista de canais/instâncias do WhatsApp disponíveis e a lista de fluxos ativos.
  */
 export async function GET() {
   try {
     const { supabase, accountId } = await requireRole('agent');
 
-    const [presetsRes, channelsRes] = await Promise.all([
+    const [presetsRes, channelsRes, flowsRes] = await Promise.all([
       supabase
         .from('ai_agent_presets')
-        .select('*, whatsapp_channel:whatsapp_channels(id, name, phone_number_id, provider, connection_state)')
+        .select('*, whatsapp_channel:whatsapp_channels(id, name, phone_number_id, provider, connection_state), flow:flows(id, name, status, trigger_type)')
         .eq('account_id', accountId)
         .order('is_favorite', { ascending: false })
         .order('updated_at', { ascending: false }),
@@ -25,6 +25,11 @@ export async function GET() {
         .select('id, name, phone_number_id, provider, connection_state, ai_agent_id')
         .eq('account_id', accountId)
         .order('created_at', { ascending: true }),
+      supabase
+        .from('flows')
+        .select('id, name, status, trigger_type, description')
+        .eq('account_id', accountId)
+        .order('name', { ascending: true }),
     ]);
 
     if (presetsRes.error) {
@@ -33,11 +38,15 @@ export async function GET() {
     if (channelsRes.error) {
       console.warn('[presets/route] Error fetching channels:', channelsRes.error);
     }
+    if (flowsRes.error) {
+      console.warn('[presets/route] Error fetching flows:', flowsRes.error);
+    }
 
     return NextResponse.json({
       builtIn: AGENT_TEMPLATES,
       saved: presetsRes.data || [],
       channels: channelsRes.data || [],
+      flows: flowsRes.data || [],
     });
   } catch (err) {
     return toErrorResponse(err);
@@ -48,7 +57,7 @@ export async function GET() {
  * POST /api/ai/presets
  *
  * Salva um novo agente na biblioteca de presets da conta e opcionalmente
- * vincula a uma instância específica do WhatsApp (whatsapp_channels).
+ * vincula a uma ou mais instâncias do WhatsApp (whatsapp_channels) e a um fluxo.
  */
 export async function POST(request: Request) {
   try {
@@ -65,9 +74,35 @@ export async function POST(request: Request) {
     const objectionPlaybook = Array.isArray(body?.objection_playbook) ? body.objection_playbook : [];
     const sampleMessages = Array.isArray(body?.sample_messages) ? body.sample_messages : [];
     const bookingUrl = body?.booking_url || '';
+
+    // Canais e instâncias
+    const rawChannelIds = Array.isArray(body?.whatsapp_channel_ids)
+      ? body.whatsapp_channel_ids.filter((id: any) => typeof id === 'string' && id.trim())
+      : [];
     const rawChannelId = body?.whatsapp_channel_id;
-    const whatsappChannelId =
-      rawChannelId && rawChannelId !== 'all' ? String(rawChannelId).trim() : null;
+    const singleChannelId = rawChannelId && rawChannelId !== 'all' ? String(rawChannelId).trim() : null;
+    const whatsappChannelIds = rawChannelIds.length > 0
+      ? rawChannelIds
+      : singleChannelId ? [singleChannelId] : [];
+    const whatsappChannelId = whatsappChannelIds[0] || null;
+
+    // Fluxo vinculado
+    const flowId = body?.flow_id && typeof body.flow_id === 'string' && body.flow_id.trim() ? body.flow_id.trim() : null;
+
+    // Canais omnichannel suportados
+    const supportedChannels = Array.isArray(body?.supported_channels) && body.supported_channels.length > 0
+      ? body.supported_channels
+      : ['whatsapp'];
+
+    // Humanização & Digitando
+    const humanDelayEnabled = body?.human_delay_enabled !== undefined ? Boolean(body.human_delay_enabled) : true;
+    const typingSpeedWpm = typeof body?.typing_speed_wpm === 'number' ? Math.max(20, Math.min(100, body.typing_speed_wpm)) : 45;
+
+    // Ações autônomas
+    const autonomousActions = typeof body?.autonomous_actions === 'object' && body.autonomous_actions !== null
+      ? body.autonomous_actions
+      : { update_contact: true, move_deal: true, schedule_meeting: true };
+
     const isActive = body?.is_active !== undefined ? Boolean(body?.is_active) : true;
     const voiceEnabled = Boolean(body?.voice_enabled);
     const voiceProfileId = typeof body?.voice_profile_id === 'string' ? body.voice_profile_id.trim() : null;
@@ -103,23 +138,29 @@ export async function POST(request: Request) {
         sample_messages: sampleMessages,
         is_favorite: Boolean(body?.is_favorite),
         whatsapp_channel_id: whatsappChannelId,
+        whatsapp_channel_ids: whatsappChannelIds,
+        flow_id: flowId,
+        supported_channels: supportedChannels,
+        human_delay_enabled: humanDelayEnabled,
+        typing_speed_wpm: typingSpeedWpm,
+        autonomous_actions: autonomousActions,
         is_active: isActive,
         voice_enabled: voiceEnabled,
         voice_profile_id: voiceProfileId,
         voice_reply_mode: voiceReplyMode,
         voice_speed: voiceSpeed,
       })
-      .select('*, whatsapp_channel:whatsapp_channels(id, name, phone_number_id, provider, connection_state)')
+      .select('*, whatsapp_channel:whatsapp_channels(id, name, phone_number_id, provider, connection_state), flow:flows(id, name, status, trigger_type)')
       .single();
 
     if (error) throw error;
 
-    // Se vinculado a uma instância específica, atualiza a instância para apontar para este agente
-    if (whatsappChannelId && preset?.id) {
+    // Sincroniza vínculos nas instâncias selecionadas
+    if (preset?.id && whatsappChannelIds.length > 0) {
       await supabase
         .from('whatsapp_channels')
         .update({ ai_agent_id: preset.id, updated_at: new Date().toISOString() })
-        .eq('id', whatsappChannelId)
+        .in('id', whatsappChannelIds)
         .eq('account_id', accountId);
     }
 

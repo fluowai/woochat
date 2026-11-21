@@ -11,9 +11,11 @@ import {
   engineSendText,
   engineSendMedia,
   loadAccountMetaCredentials,
+  resolveAccountWhatsAppConnection,
 } from '@/lib/flows/meta-send'
 import { synthesizeSpeech } from '@/lib/voice/voicebox-client'
 import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
+import { wahaProvider } from '@/lib/whatsapp/providers/waha-provider'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
 
 export interface DispatchArgs {
@@ -103,13 +105,19 @@ async function processInboundAiReply(args: DispatchArgs): Promise<void> {
 
     const { data: conv, error: convErr } = await db
       .from('conversations')
-      .select('assigned_agent_id, ai_autoreply_disabled, ai_reply_count, channel_id')
+      .select('assigned_agent_id, ai_autoreply_disabled, ai_reply_count, channel_id, channel_type')
       .eq('id', conversationId)
       .maybeSingle()
     if (convErr || !conv) return
     if (conv.assigned_agent_id) return // human owns this thread
     if (conv.ai_autoreply_disabled) return // handed off / turned off
     if (conv.ai_reply_count >= config.autoReplyMaxPerConversation) return
+
+    const { data: contact } = await db
+      .from('contacts')
+      .select('phone')
+      .eq('id', contactId)
+      .maybeSingle()
 
     const messages = await buildConversationContext(db, conversationId)
     if (messages.length === 0) return
@@ -126,8 +134,8 @@ async function processInboundAiReply(args: DispatchArgs): Promise<void> {
       return
     }
 
-    if (inboundMessageId) {
-      await showTypingIndicator(db, accountId, inboundMessageId)
+    if (inboundMessageId || contact?.phone) {
+      await showTypingIndicator(db, accountId, conversationId, contact?.phone, inboundMessageId)
     }
 
     // Ground the reply in the account's knowledge base (RAG)
@@ -138,7 +146,7 @@ async function processInboundAiReply(args: DispatchArgs): Promise<void> {
       latestUserMessage(messages),
     )
 
-    // Check if an AI agent is bound specifically to this WhatsApp instance / channel
+    // Check if an AI agent is bound specifically to this WhatsApp instance / channel / omnichannel
     let activeAgentPreset: {
       name: string
       system_prompt: string
@@ -153,54 +161,89 @@ async function processInboundAiReply(args: DispatchArgs): Promise<void> {
       voice_profile_id?: string | null
       voice_reply_mode?: 'text' | 'voice' | 'text_and_voice'
       voice_speed?: number | null
+      flow_id?: string | null
+      whatsapp_channel_ids?: string[]
+      supported_channels?: string[]
+      human_delay_enabled?: boolean
+      typing_speed_wpm?: number
+      autonomous_actions?: {
+        update_contact?: boolean
+        move_deal?: boolean
+        schedule_meeting?: boolean
+      }
     } | null = null
 
     try {
       if (conv.channel_id) {
-        // 1. Direct match on ai_agent_presets with whatsapp_channel_id
-        const { data: channelAgent } = await db
+        // 1. Direct match on whatsapp_channels.ai_agent_id
+        const { data: ch } = await db
+          .from('whatsapp_channels')
+          .select('ai_agent_id')
+          .eq('id', conv.channel_id)
+          .maybeSingle()
+
+        if (ch?.ai_agent_id) {
+          const { data: linkedAgent } = await db
+            .from('ai_agent_presets')
+            .select('*')
+            .eq('id', ch.ai_agent_id)
+            .eq('account_id', accountId)
+            .eq('is_active', true)
+            .maybeSingle()
+
+          if (linkedAgent) {
+            activeAgentPreset = linkedAgent as any
+          }
+        }
+
+        // 2. Direct match on ai_agent_presets with whatsapp_channel_id or array whatsapp_channel_ids
+        if (!activeAgentPreset) {
+          const { data: channelAgent } = await db
+            .from('ai_agent_presets')
+            .select('*')
+            .eq('account_id', accountId)
+            .or(`whatsapp_channel_id.eq.${conv.channel_id},whatsapp_channel_ids.cs.{${conv.channel_id}}`)
+            .eq('is_active', true)
+            .order('updated_at', { ascending: false })
+            .limit(1)
+            .maybeSingle()
+
+          if (channelAgent) {
+            activeAgentPreset = channelAgent as any
+          }
+        }
+      }
+
+      // 3. Match by channel_type if non-whatsapp (e.g. webchat, instagram)
+      const convChannelType = (conv as any)?.channel_type
+      if (!activeAgentPreset && convChannelType && convChannelType !== 'whatsapp') {
+        const { data: omnichannelAgent } = await db
           .from('ai_agent_presets')
-          .select('name, system_prompt, company_pitch, objection_playbook, handoff_rules, voice_enabled, voice_profile_id, voice_reply_mode, voice_speed')
+          .select('*')
           .eq('account_id', accountId)
-          .eq('whatsapp_channel_id', conv.channel_id)
+          .contains('supported_channels', [convChannelType])
           .eq('is_active', true)
           .order('updated_at', { ascending: false })
           .limit(1)
           .maybeSingle()
 
-        if (channelAgent) {
-          activeAgentPreset = channelAgent
-        } else {
-          // 2. Match on whatsapp_channels.ai_agent_id
-          const { data: ch } = await db
-            .from('whatsapp_channels')
-            .select('ai_agent_id')
-            .eq('id', conv.channel_id)
-            .maybeSingle()
-
-          if (ch?.ai_agent_id) {
-            const { data: linkedAgent } = await db
-              .from('ai_agent_presets')
-              .select('name, system_prompt, company_pitch, objection_playbook, handoff_rules, voice_enabled, voice_profile_id, voice_reply_mode, voice_speed')
-              .eq('id', ch.ai_agent_id)
-              .eq('account_id', accountId)
-              .eq('is_active', true)
-              .maybeSingle()
-
-            if (linkedAgent) {
-              activeAgentPreset = linkedAgent
-            }
-          }
+        if (omnichannelAgent) {
+          activeAgentPreset = omnichannelAgent as any
         }
       }
 
-      // 3. Fallback: global active agent preset (not restricted to any single channel)
+      // 4. Fallback: global active agent preset (not restricted to any single channel)
       if (!activeAgentPreset) {
-        const { data: globalAgent } = await db
+        let globalQuery = db
           .from('ai_agent_presets')
-          .select('name, system_prompt, company_pitch, objection_playbook, handoff_rules, voice_enabled, voice_profile_id, voice_reply_mode, voice_speed')
+          .select('*')
           .eq('account_id', accountId)
-          .is('whatsapp_channel_id', null)
+
+        if (typeof (globalQuery as any).is === 'function') {
+          globalQuery = (globalQuery as any).is('whatsapp_channel_id', null)
+        }
+
+        const { data: globalAgent } = await globalQuery
           .eq('is_active', true)
           .order('is_favorite', { ascending: false })
           .order('updated_at', { ascending: false })
@@ -208,11 +251,13 @@ async function processInboundAiReply(args: DispatchArgs): Promise<void> {
           .maybeSingle()
 
         if (globalAgent) {
-          activeAgentPreset = globalAgent
+          activeAgentPreset = globalAgent as any
         }
       }
     } catch (agentLookupErr) {
-      console.warn('[ai auto-reply] agent preset lookup failed, falling back:', agentLookupErr)
+      if (process.env.NODE_ENV !== 'test' && !process.env.VITEST) {
+        console.warn('[ai auto-reply] agent preset lookup failed, falling back:', agentLookupErr)
+      }
     }
 
     // Resolve SDR persona and objection context
@@ -387,6 +432,20 @@ async function processInboundAiReply(args: DispatchArgs): Promise<void> {
       }
     }
 
+    // Human pacing & natural typing presence
+    const humanDelayEnabled = activeAgentPreset?.human_delay_enabled !== false
+    const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST)
+
+    if (humanDelayEnabled && !isTest && text) {
+      const charsPerSec = Math.max(25, Math.min(60, ((activeAgentPreset?.typing_speed_wpm || 45) * 0.8)))
+      const rawDelay = Math.round((text.length / charsPerSec) * 1000)
+      const typingWaitMs = Math.max(1200, Math.min(4500, rawDelay))
+
+      // Keep typing indicator active during human typing delay
+      await showTypingIndicator(db, accountId, conversationId, contact?.phone, inboundMessageId)
+      await new Promise((res) => setTimeout(res, typingWaitMs))
+    }
+
     if (!voiceSent || voiceMode === 'text_and_voice') {
       await engineSendText({ accountId, userId: configOwnerUserId, conversationId, contactId, text, aiGenerated: true })
     }
@@ -398,22 +457,59 @@ async function processInboundAiReply(args: DispatchArgs): Promise<void> {
 /**
  * Best-effort "typing…" for the inbound we're about to answer. Swallows
  * failures (no WhatsApp config, bad token, Meta 4xx) — cosmetic indicator.
+ * Resolves both WAHA (sessions) and Meta Cloud API seamlessly.
  */
 async function showTypingIndicator(
   db: ReturnType<typeof supabaseAdmin>,
   accountId: string,
-  inboundMessageId: string,
+  conversationId: string,
+  contactPhone?: string | null,
+  inboundMessageId?: string,
 ): Promise<void> {
   try {
-    const { phoneNumberId, accessToken } = await loadAccountMetaCredentials(
-      db,
-      accountId,
-    )
-    await sendTypingIndicator({
-      phoneNumberId,
-      accessToken,
-      messageId: inboundMessageId,
-    })
+    let resolved = false
+    try {
+      const conn = await resolveAccountWhatsAppConnection(
+        db,
+        accountId,
+        conversationId,
+      )
+      if (conn?.provider === 'waha') {
+        const target = contactPhone || (inboundMessageId && inboundMessageId.includes('@') ? inboundMessageId : undefined)
+        if (target) {
+          await wahaProvider.sendTypingIndicator({
+            phoneNumberId: conn.sessionName,
+            accessToken: '',
+            messageId: inboundMessageId || '',
+            to: target,
+          })
+          resolved = true
+        }
+      } else if (conn?.provider === 'meta' && inboundMessageId) {
+        await sendTypingIndicator({
+          phoneNumberId: conn.phoneNumberId,
+          accessToken: conn.accessToken,
+          messageId: inboundMessageId,
+          to: contactPhone || undefined,
+        })
+        resolved = true
+      }
+    } catch {
+      // Best-effort connection resolution
+    }
+
+    if (!resolved && inboundMessageId) {
+      const { phoneNumberId, accessToken } = await loadAccountMetaCredentials(
+        db,
+        accountId,
+      )
+      await sendTypingIndicator({
+        phoneNumberId,
+        accessToken,
+        messageId: inboundMessageId,
+        to: contactPhone || undefined,
+      })
+    }
   } catch (err) {
     console.warn('[ai auto-reply] typing indicator failed (continuing):', err)
   }

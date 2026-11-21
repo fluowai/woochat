@@ -2434,6 +2434,9 @@
   "Agents": {
     "title": "Agentes de IA",
     "description": "Tu agente de IA con clave propia: configúralo y pruébalo en el playground antes de que responda a los clientes en la bandeja de entrada.",
+    "tabMyAgents": "Mis Agentes",
+    "tabTemplates": "Modelos y Nichos (24+)",
+    "tabSdr": "Agente SDR y Agenda",
     "tabPlayground": "Playground",
     "tabSetup": "Configuración",
     "tabUsage": "Uso",

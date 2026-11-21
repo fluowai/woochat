@@ -2434,6 +2434,9 @@
   "Agents": {
     "title": "AI Agents",
     "description": "Your bring-your-own-key AI agent — set it up, then test it in the playground before it replies to customers in the inbox.",
+    "tabMyAgents": "My Agents",
+    "tabTemplates": "Templates & Niches (24+)",
+    "tabSdr": "SDR Agent & Calendar",
     "tabPlayground": "Playground",
     "tabSetup": "Setup",
     "tabUsage": "Usage",

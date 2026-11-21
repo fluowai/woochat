@@ -115,4 +115,31 @@ describe('waha provider', () => {
       expect.objectContaining({ method: 'POST' })
     );
   });
+
+  it('sends typing indicator via /api/startTyping with session and recipient', async () => {
+    vi.stubEnv('WAHA_BASE_URL', 'http://localhost:3000');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('{}', { status: 200 }))
+    );
+
+    await wahaProvider.sendTypingIndicator({
+      phoneNumberId: 'session_sales',
+      accessToken: '',
+      messageId: 'msg-123',
+      to: '5511988887777',
+    });
+
+    expect(fetch).toHaveBeenCalledWith(
+      'http://localhost:3000/api/startTyping',
+      expect.objectContaining({ method: 'POST' })
+    );
+    const body = JSON.parse(
+      (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1].body
+    );
+    expect(body).toEqual({
+      session: 'session_sales',
+      chatId: '5511988887777@c.us',
+    });
+  });
 });

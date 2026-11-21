@@ -22,9 +22,26 @@ export async function POST(request: Request) {
 
     // Campos personalizáveis passados pelo usuário ao aplicar/ativar
     const customName = typeof body?.name === 'string' && body.name.trim() ? body.name.trim() : null;
+    const rawChannelIds = Array.isArray(body?.whatsapp_channel_ids)
+      ? body.whatsapp_channel_ids.filter((id: any) => typeof id === 'string' && id.trim())
+      : [];
     const rawChannelId = body?.whatsapp_channel_id;
-    const whatsappChannelId =
-      rawChannelId && rawChannelId !== 'all' ? String(rawChannelId).trim() : null;
+    const singleChannelId = rawChannelId && rawChannelId !== 'all' ? String(rawChannelId).trim() : null;
+    const whatsappChannelIds = rawChannelIds.length > 0
+      ? rawChannelIds
+      : singleChannelId ? [singleChannelId] : [];
+    const whatsappChannelId = whatsappChannelIds[0] || null;
+
+    const flowId = body?.flow_id && typeof body.flow_id === 'string' && body.flow_id.trim() ? body.flow_id.trim() : null;
+    const supportedChannels = Array.isArray(body?.supported_channels) && body.supported_channels.length > 0
+      ? body.supported_channels
+      : ['whatsapp'];
+    const humanDelayEnabled = body?.human_delay_enabled !== undefined ? Boolean(body.human_delay_enabled) : true;
+    const typingSpeedWpm = typeof body?.typing_speed_wpm === 'number' ? Math.max(20, Math.min(100, body.typing_speed_wpm)) : 45;
+    const autonomousActions = typeof body?.autonomous_actions === 'object' && body.autonomous_actions !== null
+      ? body.autonomous_actions
+      : { update_contact: true, move_deal: true, schedule_meeting: true };
+
     const customPitch = typeof body?.companyPitch === 'string' ? body.companyPitch.trim() : null;
     const customBookingUrl = typeof body?.bookingUrl === 'string' ? body.bookingUrl.trim() : null;
     const voiceEnabled = Boolean(body?.voice_enabled);
@@ -120,6 +137,12 @@ export async function POST(request: Request) {
           name: targetAgent.name,
           company_pitch: targetAgent.companyPitch,
           whatsapp_channel_id: whatsappChannelId,
+          whatsapp_channel_ids: whatsappChannelIds,
+          flow_id: flowId,
+          supported_channels: supportedChannels,
+          human_delay_enabled: humanDelayEnabled,
+          typing_speed_wpm: typingSpeedWpm,
+          autonomous_actions: autonomousActions,
           is_active: true,
           voice_enabled: voiceEnabled,
           voice_profile_id: voiceProfileId,
@@ -161,6 +184,12 @@ export async function POST(request: Request) {
           },
           sample_messages: targetAgent.sampleMessages || [],
           whatsapp_channel_id: whatsappChannelId,
+          whatsapp_channel_ids: whatsappChannelIds,
+          flow_id: flowId,
+          supported_channels: supportedChannels,
+          human_delay_enabled: humanDelayEnabled,
+          typing_speed_wpm: typingSpeedWpm,
+          autonomous_actions: autonomousActions,
           is_active: true,
           voice_enabled: voiceEnabled,
           voice_profile_id: voiceProfileId,
@@ -175,33 +204,26 @@ export async function POST(request: Request) {
       }
     }
 
-    // 2. Mantém o vínculo estritamente por instância: um agente não pode
-    // continuar apontando para canais antigos depois de ser movido.
+    // 2. Mantém os vínculos com canais/instâncias sincronizados
     if (savedPresetId) {
+      // Limpa instâncias anteriores apontadas para este agente
       await supabase
         .from('whatsapp_channels')
         .update({ ai_agent_id: null, updated_at: new Date().toISOString() })
         .eq('account_id', accountId)
         .eq('ai_agent_id', savedPresetId);
-    }
 
-    // Um canal só pode ter um agente específico. O vínculo global continua
-    // sendo representado por whatsapp_channel_id = null no preset.
-    if (whatsappChannelId && savedPresetId) {
-      await supabase
-        .from('whatsapp_channels')
-        .update({
-          ai_agent_id: savedPresetId,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', whatsappChannelId)
-        .eq('account_id', accountId);
-    } else if (savedPresetId) {
-      await supabase
-        .from('whatsapp_channels')
-        .update({ ai_agent_id: null, updated_at: new Date().toISOString() })
-        .eq('account_id', accountId)
-        .eq('ai_agent_id', savedPresetId);
+      // Associa as novas instâncias selecionadas
+      if (whatsappChannelIds.length > 0) {
+        await supabase
+          .from('whatsapp_channels')
+          .update({
+            ai_agent_id: savedPresetId,
+            updated_at: new Date().toISOString(),
+          })
+          .in('id', whatsappChannelIds)
+          .eq('account_id', accountId);
+      }
     }
 
     // 3. Atualizar ai_configs da conta para garantir que auto-reply esteja ativo

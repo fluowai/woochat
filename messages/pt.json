@@ -2434,6 +2434,9 @@
   "Agents": {
     "title": "Agentes de IA",
     "description": "Seu agente de IA com chave própria — configure-o e teste no playground antes que ele responda aos clientes na caixa de entrada.",
+    "tabMyAgents": "Meus Agentes",
+    "tabTemplates": "Modelos & Nichos (24+)",
+    "tabSdr": "Agente SDR & Agenda",
     "tabPlayground": "Playground",
     "tabSetup": "Configuração",
     "tabUsage": "Uso",

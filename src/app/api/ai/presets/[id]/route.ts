@@ -50,13 +50,43 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       updates.is_favorite = body.is_favorite;
     }
 
-    // Gerenciamento de instância vinculada
-    let nextChannelId: string | null | undefined = undefined;
-    if ('whatsapp_channel_id' in body) {
+    // Gerenciamento de instâncias vinculadas
+    let nextChannelIds: string[] | undefined = undefined;
+    if ('whatsapp_channel_ids' in body && Array.isArray(body.whatsapp_channel_ids)) {
+      nextChannelIds = body.whatsapp_channel_ids.filter((chId: any) => typeof chId === 'string' && chId.trim());
+      updates.whatsapp_channel_ids = nextChannelIds;
+      updates.whatsapp_channel_id = nextChannelIds[0] || null;
+    } else if ('whatsapp_channel_id' in body) {
       const raw = body.whatsapp_channel_id;
-      nextChannelId = raw && raw !== 'all' ? String(raw).trim() : null;
-      updates.whatsapp_channel_id = nextChannelId;
+      const single = raw && raw !== 'all' ? String(raw).trim() : null;
+      updates.whatsapp_channel_id = single;
+      nextChannelIds = single ? [single] : [];
+      updates.whatsapp_channel_ids = nextChannelIds;
     }
+
+    // Fluxo vinculado
+    if ('flow_id' in body) {
+      updates.flow_id = body.flow_id && typeof body.flow_id === 'string' && body.flow_id.trim() ? body.flow_id.trim() : null;
+    }
+
+    // Canais omnichannel suportados
+    if ('supported_channels' in body && Array.isArray(body.supported_channels)) {
+      updates.supported_channels = body.supported_channels;
+    }
+
+    // Humanização & Digitando
+    if ('human_delay_enabled' in body) {
+      updates.human_delay_enabled = Boolean(body.human_delay_enabled);
+    }
+    if ('typing_speed_wpm' in body && typeof body.typing_speed_wpm === 'number') {
+      updates.typing_speed_wpm = Math.max(20, Math.min(100, body.typing_speed_wpm));
+    }
+
+    // Ações autônomas
+    if ('autonomous_actions' in body && typeof body.autonomous_actions === 'object' && body.autonomous_actions !== null) {
+      updates.autonomous_actions = body.autonomous_actions;
+    }
+
     for (const key of ['voice_enabled', 'voice_profile_id', 'voice_reply_mode', 'voice_speed'] as const) {
       if (key in body) updates[key] = body[key];
     }
@@ -82,26 +112,26 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       .update(updates)
       .eq('id', id)
       .eq('account_id', accountId)
-      .select('*, whatsapp_channel:whatsapp_channels(id, name, phone_number_id, provider, connection_state)')
+      .select('*, whatsapp_channel:whatsapp_channels(id, name, phone_number_id, provider, connection_state), flow:flows(id, name, status, trigger_type)')
       .single();
 
     if (error) throw error;
 
-    // Se houve alteração no canal vinculado:
-    if (nextChannelId !== undefined) {
-      // 1. Remove qualquer canal anterior que apontava para este agente
+    // Sincroniza vínculos nas instâncias caso tenham sido alteradas
+    if (nextChannelIds !== undefined) {
+      // 1. Remove instâncias anteriores apontadas para este agente
       await supabase
         .from('whatsapp_channels')
         .update({ ai_agent_id: null, updated_at: new Date().toISOString() })
         .eq('account_id', accountId)
         .eq('ai_agent_id', id);
 
-      // 2. Se um novo canal específico foi selecionado, aponta para este agente
-      if (nextChannelId) {
+      // 2. Se instâncias foram selecionadas, aponta para este agente
+      if (nextChannelIds.length > 0) {
         await supabase
           .from('whatsapp_channels')
           .update({ ai_agent_id: id, updated_at: new Date().toISOString() })
-          .eq('id', nextChannelId)
+          .in('id', nextChannelIds)
           .eq('account_id', accountId);
       }
     }

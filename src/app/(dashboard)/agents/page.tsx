@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Bot, Sparkles, Settings2, BarChart3, ShieldCheck, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Bot, Sparkles, Settings2, BarChart3, ShieldCheck, CheckCircle2, AlertCircle, Play } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { MyAgentsTab } from '@/components/agents/my-agents-tab';
 import { AiPlayground } from '@/components/agents/ai-playground';
 import { AiUsageCard } from '@/components/agents/ai-usage';
 import { SdrConfigTab } from '@/components/agents/sdr-config-tab';
@@ -12,13 +13,13 @@ import { AiConfig } from '@/components/settings/ai-config';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
 
-type Tab = 'playground' | 'templates' | 'sdr' | 'setup' | 'usage';
+type Tab = 'my_agents' | 'templates' | 'playground' | 'sdr' | 'setup' | 'usage';
 
 export default function AgentsPage() {
   const t = useTranslations('Agents');
   const { accountRole } = useAuth();
   const canViewUsage = accountRole ? canEditSettings(accountRole) : false;
-  const [tab, setTab] = useState<Tab>('playground');
+  const [tab, setTab] = useState<Tab>('my_agents');
   const [decided, setDecided] = useState(false);
   const [configInfo, setConfigInfo] = useState<{
     configured: boolean;
@@ -30,7 +31,6 @@ export default function AgentsPage() {
     remainingTokens?: number;
   } | null>(null);
 
-  // Land first-time users on Setup, returning users on the Playground.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -47,10 +47,11 @@ export default function AgentsPage() {
             usePlatformCredits: Boolean(data?.use_platform_credits),
             remainingTokens: data?.freellm_credits?.remaining_tokens,
           });
-          setTab(data?.configured ? 'playground' : 'setup');
+          // Se ainda não configurado, guia para setup; caso contrário, vai para Meus Agentes
+          setTab(data?.configured ? 'my_agents' : 'setup');
         }
       } catch {
-        if (!cancelled) setTab('setup');
+        if (!cancelled) setTab('my_agents');
       } finally {
         if (!cancelled) setDecided(true);
       }
@@ -86,7 +87,7 @@ export default function AgentsPage() {
             {configInfo.configured && configInfo.isActive && configInfo.autoReplyEnabled ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                Agente Autônomo Ativo no WhatsApp (WAHA & Meta)
+                Agentes Autônomos Ativos (WhatsApp, Webchat & Omnichannel)
               </span>
             ) : configInfo.configured ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-600 dark:text-amber-400">
@@ -109,15 +110,18 @@ export default function AgentsPage() {
           onValueChange={(v) => setTab(v as Tab)}
           className="mt-6"
         >
-          <TabsList>
-            <TabsTrigger value="playground">
-              <Sparkles className="mr-1.5 h-4 w-4" /> {t('tabPlayground')}
+          <TabsList className="grid grid-cols-2 sm:flex sm:flex-wrap h-auto p-1 gap-1">
+            <TabsTrigger value="my_agents" className="data-[state=active]:bg-background">
+              <Bot className="mr-1.5 h-4 w-4 text-primary" /> {t('tabMyAgents')}
             </TabsTrigger>
             <TabsTrigger value="templates">
-              <Bot className="mr-1.5 h-4 w-4 text-primary" /> Modelos & Nichos (24+)
+              <Sparkles className="mr-1.5 h-4 w-4" /> {t('tabTemplates')}
+            </TabsTrigger>
+            <TabsTrigger value="playground">
+              <Play className="mr-1.5 h-4 w-4" /> {t('tabPlayground')}
             </TabsTrigger>
             <TabsTrigger value="sdr">
-              <ShieldCheck className="mr-1.5 h-4 w-4" /> Agente SDR & Agenda
+              <ShieldCheck className="mr-1.5 h-4 w-4" /> {t('tabSdr')}
             </TabsTrigger>
             <TabsTrigger value="setup">
               <Settings2 className="mr-1.5 h-4 w-4" /> {t('tabSetup')}
@@ -129,17 +133,24 @@ export default function AgentsPage() {
             )}
           </TabsList>
 
-          <TabsContent value="playground" className="mt-4">
-            <AiPlayground onGoToSetup={() => setTab('setup')} />
+          <TabsContent value="my_agents" className="mt-4">
+            <MyAgentsTab
+              onGoToTemplates={() => setTab('templates')}
+              onGoToPlayground={() => setTab('playground')}
+            />
           </TabsContent>
 
           <TabsContent value="templates" className="mt-4">
             <AgentTemplatesTab
               onActivateSuccess={() => {
-                setTab('playground');
+                setTab('my_agents');
               }}
               onGoToPlayground={() => setTab('playground')}
             />
+          </TabsContent>
+
+          <TabsContent value="playground" className="mt-4">
+            <AiPlayground onGoToSetup={() => setTab('setup')} />
           </TabsContent>
 
           <TabsContent value="sdr" className="mt-4">

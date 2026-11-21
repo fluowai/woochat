@@ -253,13 +253,35 @@ export const wahaProvider: WhatsAppProvider = {
   },
 
   async sendTypingIndicator(args: SendTypingIndicatorArgs): Promise<void> {
-    await request(
-      `/api/startTyping/${session(args.phoneNumberId || 'default')}`,
-      {
+    const sessionName = session(args.phoneNumberId || 'default');
+    const target = args.to || (args.messageId && args.messageId.includes('@') ? args.messageId : undefined);
+    if (!target) return;
+    try {
+      await request('/api/startTyping', {
         method: 'POST',
-        body: JSON.stringify({ chatId: args.messageId }),
-      }
-    );
+        body: JSON.stringify({
+          session: sessionName,
+          chatId: chatId(target),
+        }),
+      });
+    } catch {
+      // Best-effort typing indicator
+    }
+  },
+
+  async stopTyping(sessionName: string, recipient: string): Promise<void> {
+    if (!recipient) return;
+    try {
+      await request('/api/stopTyping', {
+        method: 'POST',
+        body: JSON.stringify({
+          session: session(sessionName || 'default'),
+          chatId: chatId(recipient),
+        }),
+      });
+    } catch {
+      // Best-effort stop typing
+    }
   },
 
   getMediaUrl: async (_args: GetMediaUrlArgs) => unsupported(),

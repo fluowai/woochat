@@ -168,6 +168,19 @@ describe('POST /api/whatsapp/webhooks/waha', () => {
     expect(res.status).toBe(401);
   });
 
+  it('rejects the legacy query-string secret even when its value is valid', async () => {
+    const res = await POST(
+      new NextRequest(
+        'http://localhost:2109/api/whatsapp/webhooks/waha?secret=test-secret-123',
+        {
+          method: 'POST',
+          body: JSON.stringify({ event: 'session.status' }),
+        }
+      )
+    );
+    expect(res.status).toBe(401);
+  });
+
   it('updates connection_state for the specific named WAHA session on session.status event', async () => {
     const res = await POST(
       new NextRequest(

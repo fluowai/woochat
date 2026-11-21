@@ -48,6 +48,22 @@ describe('AI Agent Presets & Templates API', () => {
       }),
     });
 
+    const mockSelectFlows = vi.fn().mockReturnValue({
+      eq: vi.fn().mockReturnValue({
+        order: vi.fn().mockResolvedValue({
+          data: [
+            {
+              id: 'flow-1',
+              name: 'Triagem Inicial',
+              status: 'active',
+              trigger_type: 'first_inbound_message',
+            },
+          ],
+          error: null,
+        }),
+      }),
+    });
+
     (requireRole as any).mockResolvedValue({
       supabase: {
         from: vi.fn((table: string) => {
@@ -56,6 +72,9 @@ describe('AI Agent Presets & Templates API', () => {
           }
           if (table === 'whatsapp_channels') {
             return { select: mockSelectChannels };
+          }
+          if (table === 'flows') {
+            return { select: mockSelectFlows };
           }
           return {};
         }),
@@ -73,6 +92,8 @@ describe('AI Agent Presets & Templates API', () => {
     expect(data.saved.length).toBe(1);
     expect(data.saved[0].name).toBe('Meu Agente Teste');
     expect(data.channels.length).toBe(1);
+    expect(data.flows.length).toBe(1);
+    expect(data.flows[0].name).toBe('Triagem Inicial');
   });
 
   it('POST /api/ai/presets/apply applies a template, saves preset and links instance', async () => {
@@ -103,6 +124,9 @@ describe('AI Agent Presets & Templates API', () => {
               updatedChannel = payload;
               return {
                 eq: () => ({
+                  eq: () => Promise.resolve({ error: null }),
+                }),
+                in: () => ({
                   eq: () => Promise.resolve({ error: null }),
                 }),
               };

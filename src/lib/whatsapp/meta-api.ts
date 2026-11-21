@@ -837,6 +837,8 @@ export interface SendTypingIndicatorArgs {
   /** Meta's wamid of the INBOUND message we're about to answer — must
    *  come from a received-message webhook, not one of our own sends. */
   messageId: string
+  /** Recipient phone number or chat ID (used for WAHA and omnichannel presences). */
+  to?: string
 }
 
 /**

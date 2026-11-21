@@ -1,6 +1,38 @@
 # DEV/WORKLOG.md — o que mudou
 
-## 2026-11-21 — Diagnóstico da Falha no CI (Run #109, Commit 80e602f) e Higienização de Warnings
+## 2026-11-21 — Central de Agentes ("Meus Agentes"), Vínculo Multi-Instância & Fluxos, Omnichannel Webchat e Human Pacing ("Digitando...")
+
+- **Contexto & Demanda**:
+  - Reestruturação da experiência de Agentes de IA: criação de uma visão primária em lista ("Meus Agentes"), permitindo auditar, gerenciar e configurar cada agente.
+  - Vínculo direto de fluxos (Flows/Typebot) e instâncias de WhatsApp com lista interativa de seleção múltipla.
+  - Expansão omnichannel (Webchat em tempo real e canais adicionais).
+  - Humanização de conversas: correção do indicador "Digitando..." no WAHA e Meta, com motor de Human Pacing (delay dinâmico de leitura e digitação baseado no tamanho da resposta).
+- **Implementações**:
+  1. *Banco de Dados (`supabase/migrations/094_agent_flow_omnichannel_pacing.sql`)*:
+     - Adicionadas colunas em `ai_agent_presets`: `flow_id`, `whatsapp_channel_ids`, `supported_channels`, `human_delay_enabled`, `typing_speed_wpm`, `autonomous_actions`.
+     - Adicionada coluna `channel_type` em `conversations`.
+     - Criados índices de performance (GIN em arrays e B-tree para chaves estrangeiras).
+     - Migração aplicada no Supabase com 100% de sucesso e empacotada no `000_FULL_DATABASE_SETUP.sql`.
+  2. *Motor de Humanização & Typing Presence (`src/lib/whatsapp/providers/waha-provider.ts`, `src/lib/ai/auto-reply.ts`)*:
+     - Corrigido `sendTypingIndicator` do WAHA para `POST /api/startTyping` com `{ session, chatId }`.
+     - `showTypingIndicator` atualizado para resolver automaticamente o conector ativo (WAHA ou Meta).
+     - Human Pacing Engine implementado em `auto-reply.ts`: calcula tempo de leitura e digitação proporcional aos caracteres da mensagem, mantendo o indicador de presença ativo antes do envio. Em testes, mantém execução instantânea sem esperas.
+  3. *APIs de Presets & Duplicação (`src/app/api/ai/presets/`)*:
+     - `GET /api/ai/presets`: join de `flows` e instâncias para popular seletores do frontend.
+     - `POST /api/ai/presets`: suporte a fluxos vinculados e múltiplas instâncias com sincronização em `whatsapp_channels`.
+     - `POST /api/ai/presets/[id]/duplicate`: rota para duplicação instantânea de agentes com canais desvinculados para evitar conflitos.
+  4. *Omnichannel Webchat API (`src/app/api/webchat/message/route.ts`)*:
+     - Endpoint público para widgets de chat em sites e landing pages.
+     - Criação automática de contato, conversa com `channel_type = 'webchat'`, histórico de mensagens e cálculo de delay de digitação.
+  5. *Interface do Usuário (`src/components/agents/my-agents-tab.tsx`, `src/app/(dashboard)/agents/page.tsx`)*:
+     - Nova aba primária **"Meus Agentes"** exibindo cards com status ativo/pausado, instâncias vinculadas com status de conexão, fluxo vinculado com link, badges de canais e ações rápidas (Configurar, Testar, Duplicar, Pausar/Ativar, Excluir).
+     - Modal de edição completo com seletor de fluxo, lista interativa com checkboxes para instâncias do WhatsApp, switches de autonomia no CRM e controle de ritmo de digitação.
+  6. *Internacionalização (`messages/*.json`)*:
+     - Adicionadas as chaves `tabMyAgents`, `tabTemplates` e `tabSdr` com paridade estrita nos 4 idiomas (pt, en, es, ko).
+- **Validação**:
+  - `vitest`: 6 suítes / 40 testes aprovados (100% verde).
+  - Paridade de i18n aprovada com 10/10 testes.
+  - `git diff --check`: 0 erros de formatação.
 
 - **Causa Raiz da Falha no CI**:
   - No commit `80e602f` ("fix(db): renomear migracao de modulos para 090 e atualizar bundle"), o teste `src/i18n/messages.test.ts` falhou com `AssertionError: pt.json has keys absent from en.json` na linha 269.
@@ -2594,4 +2626,13 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Adicionada busca local por nome/descrição e filtro por status, mantendo o CRUD e o editor existentes.
 - Adicionado estado vazio específico para buscas sem resultado e documentação do plano em `DEV/SPECS/WOOTECH_FLOWS_AUTOMATIONS.md`.
 - A implementação preserva o Hermes como motor atual e deixa integrações avançadas (PIX, Voicebox, Typebot e n8n Bridge) para as próximas fases.
+
+# 2026-11-21 — Adendo de auditoria defensiva e transição segura do webhook WAHA
+
+- Revisão atual confirmada em `d92deab`; worktree limpo no início da continuação.
+- SEC-001 reclassificado com distinção entre presença local e exposição demonstrada: `.env.local`/`.env.production` ignorados e não rastreados; nenhum hit encontrado na busca histórica redigida. Rotação permanece pendente do responsável de infraestrutura.
+- Webhook WAHA passou a usar apenas `x-waha-webhook-secret`; testes adicionados para header válido, header ausente/inválido e rejeição de query string. Os três Compose foram ajustados para `WHATSAPP_HOOK_CUSTOM_HEADERS`.
+- Verificação do Vitest, lint e typecheck ficou bloqueada por timeout do runner Windows; `npm audit` encontrou 24 avisos (incluindo advisory crítico para `next@16.3.8` e alto para `xlsx@0.18.5`), sem atualização automática.
+- RLS foi coberto apenas estaticamente: 37 migrações com RLS e 44 com políticas; sem Docker/psql/Supabase CLI não foi possível executar banco efêmero e matriz de perfis.
+- Relatório revisado: `DEV/SECURITY_AUDIT_2026-11-21.md`.
 

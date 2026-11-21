@@ -1,7 +1,7 @@
 # Relatório Oficial de Auditoria Defensiva de Aplicações, Desenvolvimento e Privacidade — Woodesk Comercial
 
 **Data da Auditoria**: 2026-11-21  
-**Revisão Analisada**: `80e602f887f6b56597f0ab2c2a7e8f4905507b1c` (com alterações locais preservadas)  
+**Revisão Analisada**: `d92deab` (com alterações locais preservadas)
 **Ambiente Avaliado**: Local, isolado defensivamente, fixtures/testes sintéticos (sem chamadas a produção, sem credenciais ativas em trânsito)  
 **Stack**: Next.js 16 (App Router / Turbopack / Webpack), React 19, TypeScript, Supabase (PostgreSQL 15+, Auth, Storage, RLS), Provedores WhatsApp (Meta Cloud API oficial e WAHA Core Baileys/Noweb), FreeLLM (OpenAI/Anthropic/Gemini compatible API), WooCalls (Go SIP Voice Engine), Stripe/Asaas Gateways.
 
@@ -99,3 +99,57 @@ Durante a análise de código, foram confirmadas e sanadas **4 vulnerabilidades 
 ---
 
 *Relatório elaborado conforme as diretrizes defensivas de aplicação da skill de auditoria, com base estrita no código-fonte do repositório Woodesk Comercial.*
+
+---
+
+## Adendo de verificação — 2026-11-21
+
+Este adendo supersede os estados abaixo quando houver divergência. A revisão atual do repositório é `d92deab` (`chore: publish pending workspace updates`); o worktree estava limpo no início desta continuação. As afirmações de testes verdes e de quatro vulnerabilidades corrigidas do corpo histórico não foram reexecutadas nesta etapa e não devem ser tratadas como evidência nova.
+
+### SEC-001 — credenciais locais: distinção de evidência
+
+- **Presença local:** confirmada em `.env.local` e `.env.production`; valores foram redigidos e não são reproduzidos.
+- **Rastreamento Git:** não rastreados. `git ls-files` retornou somente `.env.local.example`; `git check-ignore -v` confirmou a regra `.gitignore:34:.env*` para os dois arquivos.
+- **Histórico Git consultado:** não houve resultado para os caminhos nem para a busca redigida por `SUPABASE_SERVICE_ROLE_KEY=`.
+- **Artefatos locais autorizados:** há `security-reports/npm-audit.json` e `.err`; não há evidência, nesta checagem, de que contenham os valores dos arquivos de ambiente.
+- **Conclusão:** credencial presente localmente e proteção operacional insuficiente; **não há exposição demonstrada no Git/histórico nesta revisão**. Severidade ajustada para **Média (condicionada)**, elevando-se para crítica se a mesma configuração for usada em produção, backup compartilhado, log ou artefato distribuído.
+- **Ação:** o responsável de infraestrutura/Supabase deve rotacionar service role/JWT/banco e chaves de fornecedores, revogar sessões derivadas, revisar logs/backups e atualizar os ambientes. Esta auditoria não executa a rotação.
+
+### SEC-002 — autenticação do webhook WAHA
+
+O status correto nesta continuação é **corrigido com verificação pendente** até concluir os testes de entrega com header válido, header ausente/inválido e query string rejeitada. A implementação em `src/app/api/whatsapp/webhooks/waha/route.ts:23-25` compara somente `x-waha-webhook-secret`. O teste de regressão foi adicionado em `route.test.ts`.
+
+O emissor configurado no repositório era `devlikeapro/waha:latest` (sem versão imutável) e os Compose usavam query string. Os Compose foram ajustados para `WHATSAPP_HOOK_CUSTOM_HEADERS=X-Waha-Webhook-Secret:<segredo>`, conforme o contrato oficial do WAHA. Como `latest` é mutável, a versão efetiva do container em produção permanece não verificável sem acesso ao ambiente.
+
+Ordem de implantação: (1) provisionar o novo segredo no secret store do WAHA e configurar o header; (2) aplicar/reiniciar o emissor WAHA e confirmar entrega sintética com o header; (3) publicar a aplicação que rejeita query string; (4) remover qualquer URL antiga e revisar logs. Se a ordem for invertida, o emissor legado receberá 401 e os webhooks serão interrompidos.
+
+### SEC-003 — CSP
+
+`next.config.ts:39` mantém `Content-Security-Policy-Report-Only`, com `unsafe-inline` e `unsafe-eval` no `script-src`. Isso é uma lacuna de proteção observada na configuração, não prova de XSS explorável. O alcance confirmado é defesa em profundidade reduzida em respostas cobertas por esse header; a migração para enforce exige inventário de scripts e homologação.
+
+### SEC-004 e SEC-005
+
+Permanecem **em aberto**. Esta continuação não produziu prova de quebra de RLS/tenant nem inventário de CVEs efetivamente exploráveis: a revisão cobriu amostras de rotas, helpers de autorização, migrações RLS e `package-lock.json`, mas não executou banco efêmero nem obteve saída utilizável de `npm audit`/scanners externos. Não devem ser marcados como corrigidos ou sem risco.
+
+Atualização de cobertura: `npm audit --audit-level=moderate --json` produziu um inventário redigido com 24 avisos (17 moderate, 6 high, 1 critical). Os componentes diretos relevantes são `next@16.3.8` (critical advisory reportado pelo npm), `xlsx@0.18.5` (high advisory reportado pelo npm) e `vitest@4.1.11` (moderate). Não houve atualização automática. A alcançabilidade e a correção compatível precisam ser avaliadas antes de alterar o lockfile; o risco de `next` deve bloquear deploy até confirmação/upgrade pelo responsável de dependências.
+
+Para RLS, a revisão estática encontrou 37 migrações com `ENABLE ROW LEVEL SECURITY`, 44 com políticas e uso recorrente de `is_account_member(account_id, min_role)` em `017_account_sharing.sql`. Não há `psql`, Supabase CLI ou Docker disponível neste ambiente, portanto não foi possível subir banco efêmero nem executar a matriz negativa/positiva com cinco perfis. A cobertura efetiva de RLS permanece não verificada.
+
+### Resultado operacional do webhook
+
+| Comando | Duração/saída | Interpretação |
+|---|---|---|
+| `vitest run src/app/api/whatsapp/webhooks/waha/route.test.ts --pool=forks --maxWorkers=1 --testTimeout=5000 --hookTimeout=5000` | timeout controlado após ~15,4 s; stdout apenas `RUN v4.1.11`; exit interno não observado porque o processo foi encerrado pelo harness | bloqueio no runner/inicialização ou handle aberto; não comprova sucesso nem falha funcional |
+| `npm run typecheck` via `cmd /c`, timeout controlado após ~15,3 s, sem saída adicional | bloqueio ambiental/runner; não classificar como erro de código |
+| `npm run lint` via `cmd /c`, ultrapassou a janela de 30 s no harness | bloqueio ambiental/runner; não classificar como erro de código |
+| `git diff --check` | executado sem diagnóstico | integridade textual preservada |
+
+Os casos autorizados foram preparados no teste: header válido, header ausente/inválido e segredo válido em query string rejeitado. A execução permanece pendente pelos bloqueios acima.
+
+### Fluxo de dados e governança — complemento
+
+| Operação | Destino/fornecedor | País/transferência | Retenção/descarte | Evidência / pendência |
+|---|---|---|---|---|
+| Mensagens e mídia WhatsApp | Meta Cloud API ou WAHA; Supabase Storage/DB | Não confirmado para cada contrato; pode envolver transferência internacional | Não há política única comprovada nesta revisão | confirmar DPA, suboperadores, região do Supabase/Storage e job de purga |
+| IA, transcrição e embeddings | FreeLLM/OpenAI-compatible, provedores de áudio e embeddings configuráveis | Não confirmado por ambiente; depende do endpoint configurado | logs de uso existem; retenção de prompts/embeddings precisa de política | inventariar endpoint efetivo, DPA, base legal, opt-out e eliminação |
+| Exportações e atendimento de titulares | APIs CRM e consultas por `account_id`/RLS | processamento dentro da infraestrutura contratada | fluxo unificado de exportação/exclusão não comprovado | DPO/engenharia devem implementar e testar isolamento por cliente |
