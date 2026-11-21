@@ -171,9 +171,10 @@ describe('POST /api/whatsapp/webhooks/waha', () => {
   it('updates connection_state for the specific named WAHA session on session.status event', async () => {
     const res = await POST(
       new NextRequest(
-        'http://localhost:2109/api/whatsapp/webhooks/waha?secret=test-secret-123',
+        'http://localhost:2109/api/whatsapp/webhooks/waha',
         {
           method: 'POST',
+          headers: { 'x-waha-webhook-secret': 'test-secret-123' },
           body: JSON.stringify({
             event: 'session.status',
             session: 'account_acct_1_vendas_01_aaaa1111',
@@ -193,9 +194,10 @@ describe('POST /api/whatsapp/webhooks/waha', () => {
   it('persists inbound WAHA messages with valid schema fields and binds conversation to the named instance channel_id', async () => {
     const res = await POST(
       new NextRequest(
-        'http://localhost:2109/api/whatsapp/webhooks/waha?secret=test-secret-123',
+        'http://localhost:2109/api/whatsapp/webhooks/waha',
         {
           method: 'POST',
+          headers: { 'x-waha-webhook-secret': 'test-secret-123' },
           body: JSON.stringify({
             id: 'evt_1',
             event: 'message',
@@ -248,9 +250,10 @@ describe('POST /api/whatsapp/webhooks/waha', () => {
   it('extracts real phone from _data.key.remoteJidAlt when from is @lid, uses customer _data.pushName instead of me.pushName, and rewrites localhost media URLs', async () => {
     const res = await POST(
       new NextRequest(
-        'http://localhost:2109/api/whatsapp/webhooks/waha?secret=test-secret-123',
+        'http://localhost:2109/api/whatsapp/webhooks/waha',
         {
           method: 'POST',
+          headers: { 'x-waha-webhook-secret': 'test-secret-123' },
           body: JSON.stringify({
             id: 'evt_lid_1',
             event: 'message',
@@ -307,9 +310,10 @@ describe('POST /api/whatsapp/webhooks/waha', () => {
   it('processes incoming group message with group name, author prefix, and company=Grupo WhatsApp', async () => {
     const res = await POST(
       new NextRequest(
-        'http://localhost:2109/api/whatsapp/webhooks/waha?secret=test-secret-123',
+        'http://localhost:2109/api/whatsapp/webhooks/waha',
         {
           method: 'POST',
+          headers: { 'x-waha-webhook-secret': 'test-secret-123' },
           body: JSON.stringify({
             event: 'message',
             session: 'account_acct_1_vendas_01_aaaa1111',
@@ -366,9 +370,10 @@ describe('POST /api/whatsapp/webhooks/waha', () => {
   it('records outbound messages sent from phone in group as sender_type=agent', async () => {
     const res = await POST(
       new NextRequest(
-        'http://localhost:2109/api/whatsapp/webhooks/waha?secret=test-secret-123',
+        'http://localhost:2109/api/whatsapp/webhooks/waha',
         {
           method: 'POST',
+          headers: { 'x-waha-webhook-secret': 'test-secret-123' },
           body: JSON.stringify({
             event: 'message.any',
             session: 'account_acct_1_vendas_01_aaaa1111',

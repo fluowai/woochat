@@ -207,4 +207,35 @@ describe('Inbox Bulk Delete APIs', () => {
     expect(json.success).toBe(true);
     expect(json.deletedCount).toBe(2);
   });
+
+  it('refuses agent from deleting all conversations with 403', async () => {
+    mockRequireRole.mockResolvedValue({
+      accountId: 'acc-1',
+      userId: 'user-1',
+      role: 'agent',
+      supabase: { from: vi.fn() },
+    });
+
+    const platMemberChain = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+    };
+
+    mockAdminFrom.mockImplementation((table: string) => {
+      if (table === 'platform_members') return platMemberChain;
+      return { select: vi.fn().mockReturnThis() };
+    });
+
+    const req = new Request('http://localhost/api/inbox/conversations/bulk-delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deleteAll: true, conversationIds: [] }),
+    });
+
+    const res = await deleteConversationsPost(req);
+    expect(res.status).toBe(403);
+    const json = await res.json();
+    expect(json.error).toContain('Apenas administradores');
+  });
 });

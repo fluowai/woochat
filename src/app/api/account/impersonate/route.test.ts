@@ -158,5 +158,32 @@ describe('POST /api/account/impersonate', () => {
       account_role: 'owner',
     });
   });
+
+  it('rejects exit for reseller super_admin trying to switch to an account outside their reseller', async () => {
+    mocks.platRole = null;
+    mocks.resMember = { role: 'super_admin', reseller_id: 'res-1' };
+    mocks.accountRow = { id: 'foreign-acc', name: 'Outra Empresa', reseller_id: 'res-OTHER' };
+
+    const res = await POST(makeReq({ action: 'exit', originalAccountId: 'foreign-acc' }));
+    expect(res.status).toBe(403);
+    const data = await res.json();
+    expect(data.error).toContain('vinculadas à sua revenda');
+    expect(mocks.profileUpdate).not.toHaveBeenCalled();
+  });
+
+  it('allows exit for reseller super_admin returning to an account within their reseller', async () => {
+    mocks.platRole = null;
+    mocks.resMember = { role: 'super_admin', reseller_id: 'res-1' };
+    mocks.accountRow = { id: 'orig-acc', name: 'Empresa Cliente', reseller_id: 'res-1' };
+
+    const res = await POST(makeReq({ action: 'exit', originalAccountId: 'orig-acc' }));
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.success).toBe(true);
+    expect(mocks.profileUpdate).toHaveBeenCalledWith('user-1', {
+      account_id: 'orig-acc',
+      account_role: 'owner',
+    });
+  });
 });
 

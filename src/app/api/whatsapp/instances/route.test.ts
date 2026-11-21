@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
     email: string;
   } | null,
   accountId: '463f5450-aacd-4b35-98a1-da442c8e2814',
+  role: 'admin' as string,
   maxChannels: 3,
   channels: [] as ChannelRow[],
   wahaSessionsState: new Map<
@@ -113,7 +114,12 @@ vi.mock('@supabase/supabase-js', () => ({
           select: () => ({
             or: () => ({
               maybeSingle: async () => ({
-                data: state.user ? { account_id: state.accountId } : null,
+                data: state.user
+                  ? {
+                      account_id: state.accountId,
+                      account_role: state.role || 'admin',
+                    }
+                  : null,
               }),
             }),
           }),
@@ -206,6 +212,7 @@ import { GET, POST, PUT, DELETE } from './route';
 describe('/api/whatsapp/instances — Multi-Instance Named WAHA Sessions', () => {
   beforeEach(() => {
     state.user = { id: 'user-1', email: 'admin@wootech.com.br' };
+    state.role = 'admin';
     state.maxChannels = 3;
     state.channels = [];
     state.wahaSessionsState.clear();
@@ -389,6 +396,32 @@ describe('/api/whatsapp/instances — Multi-Instance Named WAHA Sessions', () =>
     expect(state.channels[0].id).toBe(i2.id);
     expect(state.wahaSessionsState.has(i1.sessionId)).toBe(false);
     expect(state.wahaSessionsState.has(i2.sessionId)).toBe(true);
+  });
+
+  it('rejects POST from viewer with 403', async () => {
+    state.role = 'viewer';
+    const res = await POST(
+      new NextRequest('http://localhost:2109/api/whatsapp/instances', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'Nova Linha' }),
+      })
+    );
+    expect(res.status).toBe(403);
+    const json = await res.json();
+    expect(json.success).toBe(false);
+  });
+
+  it('rejects DELETE from agent with 403', async () => {
+    state.role = 'agent';
+    const res = await DELETE(
+      new NextRequest(
+        'http://localhost:2109/api/whatsapp/instances?id=some-id',
+        { method: 'DELETE' }
+      )
+    );
+    expect(res.status).toBe(403);
+    const json = await res.json();
+    expect(json.success).toBe(false);
   });
 });
 

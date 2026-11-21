@@ -1,5 +1,39 @@
 # DEV/WORKLOG.md — o que mudou
 
+## 2026-11-21 — Diagnóstico da Falha no CI (Run #109, Commit 80e602f) e Higienização de Warnings
+
+- **Causa Raiz da Falha no CI**:
+  - No commit `80e602f` ("fix(db): renomear migracao de modulos para 090 e atualizar bundle"), o teste `src/i18n/messages.test.ts` falhou com `AssertionError: pt.json has keys absent from en.json` na linha 269.
+  - Cinco chaves (`Sidebar.resellerBranding`, `Sidebar.resellerClients`, `Sidebar.resellerDomain`, `Sidebar.resellerInfrastructure`, `Sidebar.resellerOverview`) haviam sido inseridas em `messages/pt.json` no commit `26d0cdb`, mas ainda não existiam nos catálogos `en.json`, `es.json` e `ko.json`.
+  - Essa disparidade foi corrigida no commit `5e02e4e` ("fix: completar traducoes do menu da revenda"), restaurando 100% da paridade do i18n (validado com 10/10 testes passando em `src/i18n/messages.test.ts`).
+- **Resolução de Avisos e Erros de Lint do Workflow**:
+  - `src/app/(auth)/forgot-password/page.tsx`: removidas variáveis não utilizadas `response` e `err`.
+  - `scripts/validate-whitelabel.mjs`: removida a função `restGet` não utilizada.
+  - `scripts/typebot-whitelabel/rebrand.js`: alterado `let original` para `const original`; adicionado `eslint-disable` para imports CommonJS.
+  - `scripts/setup_test_users.cjs`: alteradas variáveis `accRes` e `resRes` para `const`; adicionado `eslint-disable` para imports CommonJS.
+  - `src/app/(dashboard)/modules/[module]/page.tsx` e `src/app/api/verticals/[module]/records/route.ts`: corrigido o erro `@next/next/no-assign-module-variable` renomeando a variável atribuída de `module` para `verticalModule`.
+- **Verificação**:
+  - `npm test src/i18n/messages.test.ts`: 10/10 testes aprovados.
+  - `npx eslint "src/app/(auth)/forgot-password/page.tsx" "src/app/(dashboard)/modules/[module]/page.tsx" "src/app/api/verticals/[module]/records/route.ts"`: 0 erros, 0 warnings.
+  - `npm run typecheck` (`tsc --noEmit`): 100% aprovado sem erros de tipos.
+
+
+## 2026-11-21 — Auditoria Defensiva de Segurança, Correções no Código e Matriz LGPD/GDPR
+
+- **Auditoria & Correções Defensivas**:
+  - **SEC-001 (Crítica - Account Takeover / Impersonation Exit)**: corrigida falha em `src/app/api/account/impersonate/route.ts` onde administradores de revenda podiam saltar para contas de terceiros no exit; adicionada validação de `reseller_id` e saneamento de papel.
+  - **SEC-002 (Alta - Cross-Tenant IDOR WAHA Media)**: corrigido em `src/app/api/whatsapp/media/waha/[...path]/route.ts` para verificar propriedade da instância de WhatsApp e filtrar busca de fallback de mensagens por `account_id`.
+  - **SEC-003 (Alta - Broken Authorization WAHA Instances)**: implementado bloqueio RBAC em `src/app/api/whatsapp/instances/route.ts` para impedir criação/alteração por `viewer` e restringir exclusão para `admin`/`owner`.
+  - **SEC-004 (Média - Data Loss Prevention em Bulk Delete)**: restringida a exclusão em massa global de conversas em `src/app/api/inbox/conversations/bulk-delete/route.ts` para exigir permissão de administrador ou proprietário.
+  - Ajustados pequenos detalhes de tipagem no Voicebox (`agent-templates-tab.tsx`) e Woodesk Engine (`inbound.ts`).
+- **Verificação**:
+  - `npx tsc --noEmit`: 100% aprovado com 0 erros.
+  - Testes automatizados focados: 24 testes unitários e de integração verdes (`impersonate`, `instances`, `bulk-delete`, `webhooks/waha`).
+  - Suíte completa do projeto: 1.737 testes passando.
+- **Documentação**:
+  - Gerado o relatório detalhado e matriz regulatória em `DEV/SECURITY_AUDIT_2026-11-21.md`.
+
+
 ## 2026-11-21 — Primeira fatia da integração Voicebox no WooChat
 
 - Criada a migração aditiva `093_voicebox_woochat.sql` com configuração por conta e política de voz por agente (`voice_enabled`, perfil, modo e velocidade).

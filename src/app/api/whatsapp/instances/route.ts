@@ -20,10 +20,16 @@ async function identity() {
   if (!user) return null;
   const { data } = await admin()
     .from('profiles')
-    .select('account_id')
+    .select('account_id, account_role')
     .or(`id.eq.${user.id},user_id.eq.${user.id}`)
     .maybeSingle();
-  return data?.account_id ? { user, accountId: data.account_id } : null;
+  return data?.account_id
+    ? {
+        user,
+        accountId: data.account_id,
+        role: (data.account_role as string) || 'admin',
+      }
+    : null;
 }
 
 function sessionName(accountId: string, displayName?: string) {
@@ -215,6 +221,12 @@ export async function POST(request: NextRequest) {
   if (!current) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  if (current.role === 'viewer') {
+    return NextResponse.json(
+      { success: false, error: 'Apenas administradores e operadores podem criar instâncias do WhatsApp.' },
+      { status: 403 }
+    );
+  }
   const body = await request.json().catch(() => ({}));
   const displayName =
     typeof body?.name === 'string' ? body.name.trim().slice(0, 80) : '';
@@ -311,6 +323,12 @@ export async function PUT(request: NextRequest) {
   const current = await identity();
   if (!current) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  if (current.role === 'viewer') {
+    return NextResponse.json(
+      { success: false, error: 'Apenas administradores e operadores podem modificar instâncias do WhatsApp.' },
+      { status: 403 }
+    );
   }
   const body = await request.json().catch(() => ({}));
   const action = body?.action === 'disconnect' ? 'disconnect' : 'reconnect';
@@ -414,6 +432,12 @@ export async function DELETE(request: NextRequest) {
   const current = await identity();
   if (!current) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  if (current.role === 'viewer' || current.role === 'agent') {
+    return NextResponse.json(
+      { success: false, error: 'Apenas administradores podem excluir instâncias do WhatsApp.' },
+      { status: 403 }
+    );
   }
   const id = new URL(request.url).searchParams.get('id');
   const sessionId = new URL(request.url).searchParams.get('sessionId');

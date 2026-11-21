@@ -22,9 +22,35 @@ export async function GET(
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  // Resolve caller account to enforce tenant boundary
+  const { data: profile } = await admin()
+    .from('profiles')
+    .select('account_id')
+    .or(`id.eq.${user.id},user_id.eq.${user.id}`)
+    .maybeSingle();
+
+  if (!profile?.account_id) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
   const { path } = await context.params;
   if (!Array.isArray(path) || path.length === 0) {
     return NextResponse.json({ error: 'Invalid media path' }, { status: 400 });
+  }
+
+  // If path includes a session identifier (e.g. account_<id>_...), verify account ownership
+  const sessionCandidate = path.length > 1 ? path[0] : null;
+  if (sessionCandidate && sessionCandidate.startsWith('account_')) {
+    const { data: channel } = await admin()
+      .from('whatsapp_channels')
+      .select('id')
+      .eq('account_id', profile.account_id)
+      .eq('phone_number_id', sessionCandidate)
+      .maybeSingle();
+
+    if (!channel) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
   }
 
   const relativePath = path.map((segment) => encodeURIComponent(segment)).join('/');
@@ -41,12 +67,14 @@ export async function GET(
   } catch {
     // Fallback: if WAHA cleaned up its ephemeral /tmp file, check if the message
     // metadata in Supabase has an embedded base64 jpegThumbnail.
+    // Strictly scoped to the caller's account_id to prevent cross-tenant disclosure.
     const fileName = path[path.length - 1] || '';
     const msgKeyPrefix = fileName.split('.')[0];
     if (msgKeyPrefix) {
       const { data: msg } = await admin()
         .from('messages')
         .select('metadata')
+        .eq('account_id', profile.account_id)
         .ilike('message_id', `%${msgKeyPrefix}%`)
         .limit(1)
         .maybeSingle();

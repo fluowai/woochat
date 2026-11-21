@@ -157,13 +157,34 @@ export async function POST(request: Request) {
     // Action: EXIT TENANT ACCOUNT (RETURN TO MANAGEMENT)
     if (action === "exit") {
       const originalAccountId = body?.originalAccountId;
-      const originalAccountRole = body?.originalAccountRole || "owner";
+      const rawRole = body?.originalAccountRole;
+      const originalAccountRole =
+        rawRole === "admin" || rawRole === "owner" ? rawRole : "owner";
 
       if (!originalAccountId) {
         return NextResponse.json(
           { error: "ID da conta original não fornecido." },
           { status: 400 }
         );
+      }
+
+      // If caller is reseller super_admin (not mega_admin), verify original account belongs to their reseller
+      if (!isMegaAdmin && isSuperAdmin) {
+        const { data: targetAccountCheck } = await adminDb
+          .from("accounts")
+          .select("id, reseller_id")
+          .eq("id", originalAccountId)
+          .maybeSingle();
+
+        if (
+          !targetAccountCheck ||
+          targetAccountCheck.reseller_id !== resMember.reseller_id
+        ) {
+          return NextResponse.json(
+            { error: "Você só pode retornar para contas vinculadas à sua revenda." },
+            { status: 403 }
+          );
+        }
       }
 
       const { error: restoreErr } = await adminDb

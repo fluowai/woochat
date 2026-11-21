@@ -66,6 +66,14 @@ export async function POST(request: Request) {
           targetIds = (owned || []).map((r) => String(r.id));
         }
       } else {
+        // Accidental data loss prevention: deleting ALL conversations in an account requires admin/owner or mega_admin
+        if (ctx.role !== 'admin' && ctx.role !== 'owner' && !isMegaAdmin) {
+          return NextResponse.json(
+            { error: 'Apenas administradores podem excluir todas as conversas da conta.' },
+            { status: 403 }
+          );
+        }
+
         const query = db
           .from('conversations')
           .select('id')

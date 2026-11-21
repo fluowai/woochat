@@ -21,10 +21,9 @@ function db() {
 function authorized(request: NextRequest) {
   const expected = process.env.WAHA_WEBHOOK_SECRET;
   if (!expected) return process.env.NODE_ENV !== 'production';
-  return (
-    request.headers.get('x-waha-webhook-secret') === expected ||
-    request.nextUrl.searchParams.get('secret') === expected
-  );
+  // Keep the shared secret out of URLs: query strings are commonly copied to
+  // access logs, proxy traces, browser history, and monitoring tools.
+  return request.headers.get('x-waha-webhook-secret') === expected;
 }
 
 function resolveContentType(
