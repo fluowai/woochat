@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/use-auth';
 import type {
@@ -14,12 +15,9 @@ import {
   ShieldCheck,
   Clock,
   Briefcase,
-  Palette,
   Wand2,
   ArrowRight,
   KeyRound,
-  Globe,
-  Settings2,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import {
@@ -39,6 +37,7 @@ import { CreateCompanyDialog } from '@/components/reseller/create-company-dialog
 export default function ResellerPortalPage() {
   const t = useTranslations('Reseller.page');
   const { user, enterTenant } = useAuth();
+  const searchParams = useSearchParams();
 
   const [loading, setLoading] = useState(true);
   const [partner, setPartner] = useState<{
@@ -117,12 +116,10 @@ export default function ResellerPortalPage() {
   const isSuperAdmin = partner.membership.role === 'super_admin';
   const needsOnboarding =
     isSuperAdmin && partner.reseller.branding?.onboarding_completed === false;
-
-  const navItems = [
-    { value: 'overview', label: 'Visão geral', description: 'Clientes e status', icon: Building },
-    { value: 'branding', label: 'Identidade visual', description: 'Logo, cores e marca', icon: Palette },
-    { value: 'infra', label: 'Infraestrutura', description: 'Supabase e armazenamento', icon: ShieldCheck },
-  ];
+  const requestedSection = searchParams.get('section');
+  const activeSection = requestedSection === 'branding' || requestedSection === 'infra'
+    ? requestedSection
+    : 'overview';
 
   return (
     <div className="space-y-8 p-6">
@@ -182,37 +179,12 @@ export default function ResellerPortalPage() {
         </div>
       )}
 
-      {/* Reseller workspace navigation */}
-      <Tabs defaultValue="overview" className="space-y-6">
-        <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:items-start">
-          <aside className="rounded-xl border border-border bg-card p-2 lg:sticky lg:top-6">
-            <div className="px-3 pb-3 pt-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Gestão da revenda</p>
-              <p className="mt-1 text-xs text-muted-foreground">Administre sua operação white-label.</p>
-            </div>
-            <TabsList className="flex h-auto w-full flex-col items-stretch gap-1 bg-transparent p-0">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <TabsTrigger key={item.value} value={item.value} className="h-auto justify-start gap-3 rounded-lg px-3 py-2.5 text-left data-active:bg-primary/10 data-active:text-primary">
-                    <Icon className="size-4 shrink-0" />
-                    <span className="min-w-0"><span className="block text-sm font-medium">{item.label}</span><span className="block truncate text-xs font-normal text-muted-foreground">{item.description}</span></span>
-                  </TabsTrigger>
-                );
-              })}
-            </TabsList>
-            <Link href="/reseller/onboarding" className="mt-1 flex items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-muted">
-              <Globe className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0"><span className="block text-sm font-medium text-foreground">Domínio e implantação</span><span className="block truncate text-xs text-muted-foreground">DNS, SSL e checklist</span></span>
-            </Link>
-            <div className="mt-3 border-t border-border pt-3">
-              <Link href="/settings" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-                <Settings2 className="size-4" /> Configurações
-              </Link>
-            </div>
-          </aside>
-
-          <div className="min-w-0">
+      <Tabs value={activeSection} className="space-y-6">
+        <TabsList className="sr-only">
+          <TabsTrigger value="overview">Visão geral</TabsTrigger>
+          <TabsTrigger value="branding">Identidade visual</TabsTrigger>
+          <TabsTrigger value="infra">Infraestrutura</TabsTrigger>
+        </TabsList>
 
         {/* Tab 1: Overview */}
         <TabsContent value="overview" className="space-y-6">
@@ -329,8 +301,6 @@ export default function ResellerPortalPage() {
         <TabsContent value="infra">
           <InfraPanel canEdit={isSuperAdmin} />
         </TabsContent>
-          </div>
-        </div>
       </Tabs>
     </div>
   );

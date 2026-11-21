@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
@@ -25,6 +25,7 @@ import {
   LayoutDashboard,
   LogOut,
   MessageSquare,
+  Palette,
   PhoneCall,
   Radio,
   Settings,
@@ -127,6 +128,7 @@ export function Sidebar({
 }: SidebarProps) {
   const t = useTranslations("Sidebar");
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const {
     profile,
     profileLoading,
@@ -180,7 +182,11 @@ export function Sidebar({
 
     // 2. Super Admin in reseller context
     if (isSuperAdmin && effectiveContext === "reseller" && !impersonation.isImpersonating) {
-      items.push({ href: "/reseller", labelKey: "reseller", icon: Building2 });
+      items.push({ href: "/reseller?section=overview", labelKey: "resellerOverview", icon: LayoutDashboard });
+      items.push({ href: "/reseller?section=clients", labelKey: "resellerClients", icon: Users });
+      items.push({ href: "/reseller?section=branding", labelKey: "resellerBranding", icon: Palette });
+      items.push({ href: "/reseller/onboarding", labelKey: "resellerDomain", icon: Globe });
+      items.push({ href: "/reseller?section=infra", labelKey: "resellerInfrastructure", icon: ShieldCheck });
       return items;
     }
 
@@ -430,9 +436,12 @@ export function Sidebar({
               const isRootAdmin = item.href === "/admin";
               const isRootReseller = item.href === "/reseller";
 
+              const [itemPath, itemQuery] = item.href.split("?");
+              const itemSection = new URLSearchParams(itemQuery).get("section");
+              const currentSection = searchParams.get("section") || "overview";
               const isActive =
-                pathname === item.href ||
-                (!isRootDashboard && !isRootAdmin && !isRootPlatform && !isRootReseller && pathname.startsWith(item.href));
+                (itemPath === "/reseller" && pathname === "/reseller" && (!itemSection || itemSection === currentSection)) ||
+                (!itemSection && (pathname === itemPath || (!isRootDashboard && !isRootAdmin && !isRootPlatform && !isRootReseller && pathname.startsWith(itemPath))));
 
               const showUnreadDot =
                 item.href === "/inbox" && totalUnread > 0 && !isActive;
