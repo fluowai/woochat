@@ -2,6 +2,17 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-21 — Catálogo inicial de módulos verticais
+
+- **Objetivo**: reduzir o ruído de funcionalidades genéricas e preparar o Woodesk para experiências específicas por nicho, preservando o CRM, Inbox, IA e automações como núcleo comum.
+- **Implementado**:
+  - Adicionados os segmentos `advocacia`, `clinicas` e `automotivo` em `src/lib/segments/`, cada um com etapas de funil, campos, origens e motivos de perda próprios.
+  - Atualizado o registro SaaS de módulos com `legal_services` e `automotive`.
+  - Criada a migração aditiva `supabase/migrations/091_vertical_modules.sql`, habilitando os novos módulos para planos não-starter sem alterar contas existentes.
+  - Mantidos os segmentos e módulos legados para compatibilidade.
+- **Próximo passo**: criar as telas de domínio de cada vertical, começando pelo cadastro de imóveis do ImobIA e depois replicando o padrão para processos/consultas, pacientes/agendamentos e veículos/ordens de serviço.
+- **Verificação**: testes de segmentos executados com 26 testes aprovados; typecheck em execução no momento do registro.
+
 ## 2026-11-21 — Correção de Integração n8n, Resolução de Erros 500 no Google Meu Negócio e Chaves i18n
 
 - **Contexto & Diagnóstico**:

@@ -319,3 +319,10 @@ Evolução de testes:
 | Build Webpack | ⚠️ iniciou a compilação otimizada, mas ficou sem saída por vários minutos no Windows e foi interrompido |
 | Integridade do diff | ✅ `git diff --check` |
 
+# Verificação — Módulos verticais
+
+## 2026-11-21
+
+- `npx vitest run src/lib/segments/segments.test.ts src/lib/segments/seeding.test.ts` — 2 arquivos, 26 testes aprovados.
+- `npm run typecheck` — executado; resultado deve ser confirmado antes da publicação desta etapa.
+- Migração `091_vertical_modules.sql` — aditiva e idempotente; não aplicada automaticamente em produção.
