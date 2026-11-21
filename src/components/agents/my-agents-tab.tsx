@@ -18,7 +18,6 @@ import {
   AlertCircle,
   GitBranch,
   MessageSquare,
-  Instagram,
   Clock,
   Briefcase,
   Layers,
@@ -67,6 +66,16 @@ export interface FlowItem {
   status: string;
   trigger_type: string;
   description?: string | null;
+}
+
+function InstagramIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+      <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+    </svg>
+  );
 }
 
 export interface AgentPreset {
@@ -661,7 +670,7 @@ export function MyAgentsTab({ onGoToTemplates, onGoToPlayground }: MyAgentsTabPr
                         </Badge>
                         {agent.supported_channels?.includes('instagram') && (
                           <Badge variant="secondary" className="text-[10px] gap-1 px-1.5 py-0 font-normal">
-                            <Instagram className="h-2.5 w-2.5" />
+                            <InstagramIcon className="h-2.5 w-2.5" />
                             Instagram
                           </Badge>
                         )}
@@ -902,7 +911,7 @@ export function MyAgentsTab({ onGoToTemplates, onGoToPlayground }: MyAgentsTabPr
 
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">Fluxo de Entrada / Triagem Vinculado</Label>
-                <Select value={selectedFlowId} onValueChange={setSelectedFlowId}>
+                <Select value={selectedFlowId} onValueChange={(val) => setSelectedFlowId(val || 'none')}>
                   <SelectTrigger className="h-9 text-xs">
                     <SelectValue placeholder="Selecione um fluxo..." />
                   </SelectTrigger>
@@ -969,7 +978,7 @@ export function MyAgentsTab({ onGoToTemplates, onGoToPlayground }: MyAgentsTabPr
                       : 'border-border/60'
                   }`}
                 >
-                  <Instagram className="h-4 w-4 text-pink-500" />
+                  <InstagramIcon className="h-4 w-4 text-pink-500" />
                   <div className="text-xs">
                     <span className="font-semibold block">Instagram Direct</span>
                     <span className="text-[10px] text-muted-foreground">Meta Graph API</span>

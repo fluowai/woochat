@@ -415,7 +415,7 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
             {onGoToPlayground && (
               <Button
                 variant="outline"
-                onClick={onGoToPlayground}
+                onClick={() => onGoToPlayground()}
                 className="gap-2"
               >
                 <Play className="h-4 w-4" />

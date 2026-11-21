@@ -1,5 +1,31 @@
 # DEV/WORKLOG.md — o que mudou
 
+## 2026-11-21 — Correção dos Funis de Tarô (IA) e Assessoria B2B, i18n de Nós de Voz e Tipagem Estrita
+
+- **Contexto & Demanda**:
+  - Usuário reportou 13 erros de validação ao gerar funil de consulta de Tarô (violações de limites de botões do WhatsApp, títulos com mais de 20 caracteres e condição quebrada), além de solicitar que a consulta fosse feita diretamente pela IA.
+  - Correção na IA de geração de funis para distinguir demanda B2B (ex: assessoria de marketing para imobiliárias) de venda B2C (venda de apartamentos).
+  - Resolução do erro de console `MISSING_MESSAGE: Flows.builder.nodes.send_voice.label (pt)`.
+  - Correções de tipagem e compilação do TypeScript (`tsc --noEmit`) em componentes de agentes e provedores.
+- **Implementações**:
+  1. *Funil Especializado de Consulta de Tarô por IA (`src/app/api/flows/ai-generate/route.ts`)*:
+     - Removida a colisão que gerava fluxo médico para pedidos de "consulta".
+     - Implementado o gerador `buildTarotFlow`: estrutura completa em 6 fases (abertura com aviso legal de entretenimento, seleção de tema em lista interativa `send_list`, pergunta opcional, seleção de plano de 3 ou 5 cartas com botões de até 20 caracteres, checkout Pix e nó `ai_chat` que atua como Mestra de Tarô tirando cartas do baralho de 78 arcanos e gerando a leitura acolhedora em tempo real).
+     - Adicionado `normalizeGeneratedNodes`: garante que qualquer nó de botões seja limitado a no máximo 3 botões e títulos truncados em até 20 caracteres para respeitar os limites do WhatsApp Meta.
+  2. *Funil de Assessoria de Marketing B2B (`src/app/api/flows/ai-generate/route.ts`)*:
+     - Implementado `buildMarketingAgencyFlow`: identifica solicitações de marketing/assessoria/tráfego e qualifica o gestor da imobiliária (porte da equipe de corretores, investimento mensal em anúncios, principais gargalos) direcionando para o estrategista humano sênior.
+  3. *Internacionalização do Nó `send_voice` (`messages/*.json`)*:
+     - Adicionada chave `send_voice` em `messages/pt.json`, `en.json`, `es.json` e `ko.json` sob `steps` e `Flows.builder.nodes` (rótulo: "Áudio de voz", descrição: "Envia um áudio gravado como nota de voz no WhatsApp").
+  4. *Tipagem e Correções de Compilação*:
+     - `src/components/agents/my-agents-tab.tsx`: substituído ícone ausente `Instagram` do lucide-react por componente SVG dedicado `InstagramIcon`; ajustado `onValueChange` do seletor de fluxo para lidar com `string | null`.
+     - `src/components/agents/agent-templates-tab.tsx`: corrigido manipulador `onClick={() => onGoToPlayground()}` evitando incompatibilidade de tipos de evento do mouse.
+     - `src/lib/whatsapp/providers/types.ts`: adicionado método opcional `stopTyping` na interface `WhatsAppProvider`.
+     - `src/app/api/webchat/message/route.ts`: adicionada checagem defensiva para estreitamento de tipos de `conversationId` e `contactId`.
+- **Validação**:
+  - `npx vitest run src/app/api/flows/ai-generate/route.test.ts`: 3/3 testes aprovados.
+  - `npx vitest run src/lib/flows`: 136/136 testes aprovados (100% verde).
+  - `npx tsc --noEmit`: compilação TypeScript limpa com 0 erros.
+
 ## 2026-11-21 — Central de Agentes ("Meus Agentes"), Vínculo Multi-Instância & Fluxos, Omnichannel Webchat e Human Pacing ("Digitando...")
 
 - **Contexto & Demanda**:
