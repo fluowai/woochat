@@ -1926,7 +1926,8 @@
       "segment": "Sales segment",
       "members": "Team members",
       "api": "API keys",
-      "n8n": "n8n"
+      "n8n": "n8n",
+      "google-business": "Google Business Profile"
     },
     "groups": {
       "account": "Account",
@@ -2197,7 +2198,9 @@
       "connectionDesc": "The URL of your n8n instance and the API key you created in n8n (Settings → n8n API → Create an API key).",
       "baseUrlLabel": "Instance URL",
       "baseUrlHint": "The base address of your n8n instance, e.g. https://n8n.example.com",
+      "baseUrlRequired": "The instance URL is required",
       "apiKeyLabel": "API key",
+      "apiKeyRequired": "The API key is required",
       "apiKeyHint": "Created in n8n under Settings → n8n API. It is stored encrypted and is never returned.",
       "webhookBaseUrlLabel": "Webhook URL",
       "webhookBaseUrlHint": "Only fill this in if n8n serves webhooks from a different address (the WEBHOOK_URL variable).",

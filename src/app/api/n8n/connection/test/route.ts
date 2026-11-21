@@ -106,13 +106,46 @@ export async function POST(request: Request) {
         message: t('n8n.testSuccess'),
       });
     } catch (err) {
-      const message =
-        err instanceof N8nError ? err.message : t('n8n.testFailed');
+      let message: string;
+      let status: number;
+
+      if (err instanceof N8nError) {
+        switch (err.code) {
+          case 'unauthorized':
+            message = t('n8n.invalidApiKey');
+            status = 400;
+            break;
+          case 'forbidden':
+            message = t('n8n.apiKeyForbidden');
+            status = 400;
+            break;
+          case 'not_found':
+          case 'bad_request':
+            message = t('n8n.notAnN8nInstance');
+            status = 400;
+            break;
+          case 'timeout':
+            message = err.message || t('n8n.testFailed');
+            status = 504;
+            break;
+          case 'network':
+            message = err.message || t('n8n.testFailed');
+            status = 502;
+            break;
+          default:
+            message = err.message || t('n8n.testFailed');
+            status = err.status >= 400 && err.status < 500 ? 400 : 502;
+            break;
+        }
+      } else {
+        message = err instanceof Error ? err.message : t('n8n.testFailed');
+        status = 500;
+      }
+
       const row = await loadConnectionRow(ctx.supabase, ctx.accountId);
       if (row && row.base_url === baseUrl) {
         await markConnectionVerified(ctx.supabase, ctx.accountId, message);
       }
-      const status = err instanceof N8nError && err.status === 401 ? 400 : 502;
       return NextResponse.json({ error: message }, { status });
     }
   } catch (err) {

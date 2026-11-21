@@ -1926,7 +1926,8 @@
       "segment": "영업 세그먼트",
       "members": "팀원",
       "api": "API 키",
-      "n8n": "n8n"
+      "n8n": "n8n",
+      "google-business": "Google 비즈니스"
     },
     "groups": {
       "account": "계정",
@@ -2197,7 +2198,9 @@
       "connectionDesc": "n8n 인스턴스 URL과 n8n에서 만든 API 키(설정 → n8n API → API 키 만들기)입니다.",
       "baseUrlLabel": "인스턴스 URL",
       "baseUrlHint": "n8n 인스턴스의 기본 주소입니다. 예: https://n8n.example.com",
+      "baseUrlRequired": "인스턴스 URL은 필수입니다",
       "apiKeyLabel": "API 키",
+      "apiKeyRequired": "API 키는 필수입니다",
       "apiKeyHint": "n8n의 설정 → n8n API에서 만듭니다. 암호화되어 저장되며 다시 표시되지 않습니다.",
       "webhookBaseUrlLabel": "웹훅 URL",
       "webhookBaseUrlHint": "n8n이 웹훅을 다른 주소에서 제공할 때만 입력하세요(WEBHOOK_URL 변수).",
