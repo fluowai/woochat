@@ -7,7 +7,7 @@ const RELATIVE_FILE = join('.woodesk', 'license', 'last-seen.json');
 let writeQueue: Promise<void> = Promise.resolve();
 
 function storePath(): string {
-  return join(process.cwd(), RELATIVE_FILE);
+  return process.env.WOODESK_LICENSE_STATE_FILE || join(process.cwd(), RELATIVE_FILE);
 }
 
 type LastSeenStore = Record<string, string>;

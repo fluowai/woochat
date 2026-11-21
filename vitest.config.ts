@@ -10,6 +10,7 @@ export default defineConfig({
     alias: { "@app-messages": fileURLToPath(new URL("./messages/en.json", import.meta.url)) },
   },
   test: {
+    globalSetup: "./src/lib/licensing/test-state-setup.ts",
     environment: "node",
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     // Dummy secrets — encryption.ts / webhook-signature.ts read these

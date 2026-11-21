@@ -472,6 +472,7 @@ export interface FlowRunRow {
     | "paused_by_agent"
     | "failed";
   current_node_key: string | null;
+  waiting_form_session_id?: string | null;
   last_prompt_message_id: string | null;
   vars: Record<string, unknown>;
   reprompt_count: number;

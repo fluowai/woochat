@@ -1,43 +1,54 @@
-import { NextRequest } from 'next/server';
-import { getWaCallsBaseUrl } from '@/lib/calls/wacalls-events';
+import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
+import { requireRole, toErrorResponse } from "@/lib/auth/account";
+import { getWaCallsBaseUrl } from "@/lib/calls/wacalls-events";
+import { accountSessionPrefix, listAccountSessions, WaCallsError } from "@/lib/calls/wacalls-sessions";
 
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
-/**
- * GET /api/woocalls/events
- * Streams real-time Server-Sent Events (SSE) from the isolated WaCalls engine
- * to the browser client (for instant QR code updates, call state, and pairing events).
- */
-export async function GET(req: NextRequest) {
-  const baseUrl = getWaCallsBaseUrl();
-  const clientId = req.nextUrl.searchParams.get('clientId') || `crm-browser-${Date.now()}`;
-
+export async function GET(request: NextRequest) {
   try {
-    const upstream = await fetch(`${baseUrl}/api/events?clientId=${encodeURIComponent(clientId)}`, {
-      headers: { Accept: 'text/event-stream' },
-      cache: 'no-store',
+    const { accountId } = await requireRole("admin");
+    const prefix = await accountSessionPrefix(accountId, request.headers.get("host") ?? request.nextUrl.host);
+    const allowed = new Set((await listAccountSessions(prefix)).map((session) => session.id));
+    const upstream = await fetch(`${getWaCallsBaseUrl()}/api/events?clientId=woodesk-${randomUUID()}`, {
+      headers: { Accept: "text/event-stream" },
+      cache: "no-store",
+      signal: request.signal,
     });
+    if (!upstream.ok || !upstream.body) throw new WaCallsError(502, "Eventos de chamadas indisponíveis.");
 
-    if (!upstream.ok || !upstream.body) {
-      return new Response(JSON.stringify({ error: 'WaCalls events unavailable' }), {
-        status: 502,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-
-    return new Response(upstream.body, {
-      headers: {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache, no-transform',
-        Connection: 'keep-alive',
-      },
+    let buffer = "";
+    const encoder = new TextEncoder();
+    const filtered = upstream.body.pipeThrough(new TextDecoderStream()).pipeThrough(
+      new TransformStream<string, Uint8Array>({
+        transform(chunk, controller) {
+          buffer += chunk;
+          const lines = buffer.split(/\r?\n/);
+          buffer = lines.pop() ?? "";
+          for (const line of lines) {
+            if (!line.startsWith("data:")) continue;
+            try {
+              const event = JSON.parse(line.slice(5));
+              if (!event || !allowed.has(event.sessionId)) continue;
+              if (event.type === "session-qr" || event.type === "auth-state") {
+                const notice = { type: event.type, sessionId: event.sessionId, qr: Boolean(event.qr), paired: event.paired === true };
+                controller.enqueue(encoder.encode(`data: ${JSON.stringify(notice)}\n\n`));
+              }
+            } catch {
+              // Ignore malformed events from the upstream stream.
+            }
+          }
+        },
+      }),
+    );
+    return new Response(filtered, {
+      headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform" },
     });
-  } catch (err) {
-    return new Response(JSON.stringify({ error: 'Failed to connect to WaCalls event stream' }), {
-      status: 502,
-      headers: { 'Content-Type': 'application/json' },
-    });
+  } catch (error) {
+    if (error instanceof WaCallsError) return NextResponse.json({ error: error.message }, { status: error.status });
+    if (error instanceof TypeError) return NextResponse.json({ error: "Eventos de chamadas indisponíveis." }, { status: 502 });
+    return toErrorResponse(error);
   }
 }
-

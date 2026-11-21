@@ -2,6 +2,9 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+- [2026-11-20] Correções da auditoria funcional · isolamento do WooCalls, configuração de revenda resolvida no servidor, submissão e retomada de formulários protegidas contra concorrência, estado de licença fora do versionamento, versão mínima do Node e metadados do MCP. A função de estado da conexão WAHA foi movida para a biblioteca compartilhada para cumprir o contrato de rotas do Next.js.
+- [2026-11-20] Auditoria funcional do WACRM · inventário das telas e handlers, execução da suíte e registro de correções prioritárias e lacunas de homologação · [Relatório da auditoria](AUDITORIA_FUNCIONAL_WACRM_2026-11-20.md).
+
 ## 2026-11-20 — Sincronização de package-lock.json e Atualização Direta de @types/node & prettier (Dependabot #1719430739)
 
 - **Contexto & Diagnóstico**:

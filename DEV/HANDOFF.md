@@ -2,6 +2,9 @@
 
 ## Estado atual
 
+- **Correções da auditoria funcional**: aplicar a migração `088_flow_form_resume.sql` antes de publicar o app atualizado. O WooCalls passou a exigir vínculo da linha com a conta. Linhas legadas sem vínculo precisam ser pareadas novamente por um administrador. O acesso direto ao motor no Portainer requer uma rede privada ou VPN autorizada em `WACALLS_TRUSTED_CIDRS`. Se uma retomada de formulário exigir revisão, confira o histórico da execução e continue o atendimento sem repetir efeitos externos já executados.
+- **Auditoria funcional de 2026-11-20**: 1.711 testes automatizados passaram. O [relatório da auditoria](AUDITORIA_FUNCIONAL_WACRM_2026-11-20.md) documenta as correções prioritárias de autorização, sessões WooCalls e retomada de formulários, além dos fluxos que precisam de homologação integrada.
+
 - **Micro-Flows Webview para WAHA (Formulários Dinâmicos via Link Inteligente)**:
   - Implementação completa da solução mobile-first para coleta de dados estruturados em canais WAHA (QR Code / WhatsApp Web) e Meta Cloud API sem risco de banimento.
   - **Migração 087 (`087_flow_form_sessions.sql`)**: tabela `flow_form_sessions` com expiração de 24 horas, isolamento RLS multi-tenant e índices para consultas por token seguro `sec_...`. Empacotado no bundle `000_FULL_DATABASE_SETUP.sql`.

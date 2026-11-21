@@ -1,5 +1,24 @@
 # DEV/VERIFY.md — verificação
 
+## Correções da auditoria funcional (2026-11-20)
+
+- Suíte completa com 176 arquivos e 1.733 testes aprovados em nova passagem com três workers. O teste de tradução que excedeu o tempo na primeira passagem também passou no grupo de 199 regressões.
+- TypeScript aprovado. Lint completo com 0 erros e 340 avisos. Lint final dos arquivos alterados com 0 erros.
+- Depois de mover a função de estado WAHA para a biblioteca compartilhada, os 15 testes das rotas de instâncias e webhook passaram.
+- Build de produção aprovado. A etapa de geração terminou em 150/150. O pós-build removeu apenas a cópia do estado de licença do pacote standalone e preservou o arquivo local.
+- Servidor standalone aprovado em 9 verificações HTTP com Supabase simulado localmente. O envio válido concluiu o fluxo e a repetição retornou 409. Respostas nulas retornaram 400, campos obrigatórios ausentes 422 e tokens inexistentes 404. Sessões e eventos do WooCalls retornaram 401 sem autenticação.
+- Migração 088 aplicada e reaplicada em PostgreSQL local. Verificados o vínculo da sessão legada mais recente, o bloqueio de leitura direta por usuário autenticado e a exclusividade da gravação e da retomada.
+- Bundle SQL consistente com 84 migrações. Manifesto e lockfile declaram a mesma versão mínima do Node.js.
+- Os dois YAMLs do Portainer foram analisados localmente. Ambos ligam a rota direta do WaCalls ao middleware de redes autorizadas, com loopback como padrão, e mantêm o motor na rede interna sem publicar porta. A verificação de tráfego no Traefik depende da implantação. [Documentação do IPAllowList](https://doc.traefik.io/traefik/reference/routing-configuration/http/middlewares/ipallowlist/)
+- MCP compilado e versão 0.1.1 confirmada por stdio. O estado local da licença permaneceu intacto.
+
+## Auditoria funcional do WACRM (2026-11-20)
+
+- Suíte principal com 176 arquivos e 1.711 testes aprovados.
+- TypeScript e build aprovados. Lint com 0 erros e 345 avisos.
+- Verificação básica das 46 páginas, oito verificações no Edge e 11 ferramentas MCP testadas contra uma API local simulada. Dois casos de validação do formulário público falharam em HTTP.
+- Escopo, resultados e lacunas de homologação no [relatório da auditoria](AUDITORIA_FUNCIONAL_WACRM_2026-11-20.md).
+
 ## Micro-Flows Webview para WAHA (Formulários Dinâmicos via Link Inteligente) (2026-11-20)
 
 | Gate | Comando | Resultado |
@@ -258,3 +277,7 @@ Evolução de testes:
 | Lint | ⚠️ ESLint ficou sem saída por mais de 60s no Windows |
 | Typecheck | ⚠️ `tsc --noEmit` ficou sem saída por mais de 30s no Windows |
 | Revisão de diff | ✅ sem alterações fora do fluxo de canais, quota e documentação |
+
+## Aplicação no Supabase (2026-11-21)
+
+- Migrações 087 e 088 executadas na mesma transação. Registro da 088 confirmado após o commit no banco. As quatro colunas, a chave estrangeira, a restrição de estado e o RLS foram verificados.

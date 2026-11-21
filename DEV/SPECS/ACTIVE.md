@@ -5,6 +5,8 @@ Atualizado: 2026-10-12.
 
 ## Objetivo
 
+A rodada de correções da [auditoria funcional](../AUDITORIA_FUNCIONAL_WACRM_2026-11-20.md) inclui autorização do WooCalls por conta, resolução de revenda no servidor e retomada segura dos formulários públicos. A migração 088 deve preceder a publicação do app.
+
 Transformar o fork `wacrm-main` no produto comercial **Woodesk Comercial** (Wootech):
 CRM de atendimento, automação e vendas por WhatsApp com IA, operável em três
 modalidades independentes — **SaaS direto**, **revenda normal** e **revenda

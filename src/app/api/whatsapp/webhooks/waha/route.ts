@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { handleIncomingLeadReply } from '@/lib/cadences/stop-on-reply';
-import { toConnectionState } from '@/app/api/whatsapp/instances/route';
+import { toConnectionState } from '@/lib/whatsapp/providers/waha-connection-state';
 import { wahaSessions } from '@/lib/whatsapp/providers/waha-provider';
 import { extensionForMime } from '@/lib/media/filename';
 import { ensureContactAvatar } from '@/lib/whatsapp/avatar';

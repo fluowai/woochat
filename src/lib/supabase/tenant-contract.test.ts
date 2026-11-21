@@ -9,6 +9,12 @@ import {
 
 const captured: Array<{ url: string; key: string }> = [];
 
+vi.mock('@/lib/tenancy/tenant-resolver', () => ({
+  resolveSupabaseConnection: async (host: string) => host === 'reseller.example.com'
+    ? { url: 'https://tenant.supabase.co', anonKey: 'tenant-anon-key' }
+    : { url: process.env.NEXT_PUBLIC_SUPABASE_URL, anonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY },
+}));
+
 vi.mock('@supabase/ssr', () => ({
   createBrowserClient: (url: string, key: string) => {
     captured.push({ url, key });
@@ -48,8 +54,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('server factory — x-tenant-* headers', () => {
-  it('falls back to env when tenant headers are absent', async () => {
+describe('server factory — trusted host resolution', () => {
+  it('falls back to env when there is no reseller host', async () => {
     await createServerFactory();
 
     expect(captured).toEqual([
@@ -57,9 +63,8 @@ describe('server factory — x-tenant-* headers', () => {
     ]);
   });
 
-  it('uses the tenant headers when present', async () => {
-    headerState.values.set(TENANT_HEADER_SUPABASE_URL, 'https://tenant.supabase.co');
-    headerState.values.set(TENANT_HEADER_ANON_KEY, 'tenant-anon-key');
+  it('uses the reseller resolved by host', async () => {
+    headerState.values.set('host', 'reseller.example.com');
 
     await createServerFactory();
 
@@ -68,9 +73,9 @@ describe('server factory — x-tenant-* headers', () => {
     ]);
   });
 
-  it('ignores empty tenant headers', async () => {
-    headerState.values.set(TENANT_HEADER_SUPABASE_URL, '');
-    headerState.values.set(TENANT_HEADER_ANON_KEY, '');
+  it('ignores untrusted tenant headers even outside the proxy matcher', async () => {
+    headerState.values.set(TENANT_HEADER_SUPABASE_URL, 'https://untrusted.invalid');
+    headerState.values.set(TENANT_HEADER_ANON_KEY, 'untrusted');
 
     await createServerFactory();
 

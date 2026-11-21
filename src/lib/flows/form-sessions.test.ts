@@ -3,7 +3,9 @@ import {
   generateSessionToken,
   createFormSession,
   getFormSessionByToken,
+  processFormResume,
   submitFormSession,
+  type FormSessionRow,
 } from './form-sessions';
 import * as adminClientModule from './admin-client';
 
@@ -125,7 +127,7 @@ describe('form-sessions', () => {
       expect(res?.brand.primaryColor).toBe('#FF6A00');
     });
 
-    it('marca como expirado quando a data de expiração passou', async () => {
+    it('exibe a expiração sem alterar o banco durante o GET', async () => {
       const pastDate = new Date(Date.now() - 3600000).toISOString();
       const mockUpdate = vi.fn().mockReturnValue({
         eq: vi.fn().mockResolvedValue({ error: null }),
@@ -163,17 +165,18 @@ describe('form-sessions', () => {
 
       const res = await getFormSessionByToken('sec_exp');
       expect(res?.status).toBe('expired');
-      expect(mockUpdate).toHaveBeenCalledWith({ status: 'expired' });
+      expect(mockUpdate).not.toHaveBeenCalled();
     });
   });
 
   describe('submitFormSession', () => {
     it('valida campos obrigatórios e atualiza para submitted', async () => {
       const futureDate = new Date(Date.now() + 3600000).toISOString();
-      const mockUpdate = vi.fn().mockReturnValue({
-        eq: vi.fn().mockReturnValue({
-          select: vi.fn().mockReturnValue({
-            single: vi.fn().mockResolvedValue({
+      const updateQuery = {
+        eq: vi.fn().mockReturnThis(),
+        gt: vi.fn().mockReturnThis(),
+        select: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({
               data: {
                 id: 'sess_1',
                 token: 'sec_sub',
@@ -181,10 +184,9 @@ describe('form-sessions', () => {
                 answers: { nome: 'João da Silva' },
               },
               error: null,
-            }),
-          }),
         }),
-      });
+      };
+      const mockUpdate = vi.fn().mockReturnValue(updateQuery);
 
       mockDb.from.mockReturnValue({
         select: vi.fn().mockReturnValue({
@@ -206,6 +208,8 @@ describe('form-sessions', () => {
 
       const res = await submitFormSession('sec_sub', { nome: 'João da Silva' });
       expect(res.session.status).toBe('submitted');
+      expect(updateQuery.eq).toHaveBeenCalledWith('status', 'pending');
+      expect(updateQuery.gt).toHaveBeenCalledWith('expires_at', expect.any(String));
       expect(mockUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           status: 'submitted',
@@ -237,5 +241,130 @@ describe('form-sessions', () => {
         'O campo "Seu E-mail" é obrigatório.'
       );
     });
+  });
+});
+
+describe('guardas da sessão e retomada', () => {
+  const pending = (): FormSessionRow => ({
+    id: 'form-1',
+    token: 'sec_test',
+    account_id: 'account-1',
+    flow_run_id: 'run-1',
+    node_key: 'form',
+    title: 'Cadastro',
+    submit_label: 'Enviar',
+    schema: [{ id: 'email', label: 'E-mail', type: 'email', required: true }],
+    status: 'pending',
+    expires_at: '2099-01-01T00:00:00.000Z',
+    created_at: '2026-01-01T00:00:00.000Z',
+  });
+
+  function fakeDatabase(session = pending()) {
+    let row = { ...session };
+    const updateRecords: Partial<FormSessionRow>[] = [];
+    const db = {
+      from() {
+        let patch: Partial<FormSessionRow> | undefined;
+        const filters: Array<() => boolean> = [];
+        const query = {
+          eq(key: keyof FormSessionRow, value: unknown) {
+            filters.push(() => row[key] === value);
+            return query;
+          },
+          gt(key: keyof FormSessionRow, value: string) {
+            filters.push(() => String(row[key]) > value);
+            return query;
+          },
+          lt(key: keyof FormSessionRow, value: string) {
+            filters.push(() => Boolean(row[key]) && String(row[key]) < value);
+            return query;
+          },
+          select: () => query,
+          update(value: Partial<FormSessionRow>) {
+            patch = value;
+            return query;
+          },
+          async maybeSingle() {
+            if (!filters.every((filter) => filter())) return { data: null, error: null };
+            if (patch) {
+              row = { ...row, ...patch };
+              updateRecords.push(patch);
+            }
+            return { data: { ...row }, error: null };
+          },
+        };
+        return query;
+      },
+    } as unknown as ReturnType<typeof adminClientModule.supabaseAdmin>;
+    vi.spyOn(adminClientModule, 'supabaseAdmin').mockReturnValue(db);
+    return { db, updateRecords, expire: () => { row.expires_at = '2020-01-01T00:00:00Z'; } };
+  }
+
+  it('persiste apenas uma resposta quando dois envios concorrem', async () => {
+    const { updateRecords } = fakeDatabase();
+    const [first, second] = await Promise.all([
+      submitFormSession('sec_test', { email: 'a@example.com' }),
+      submitFormSession('sec_test', { email: 'b@example.com' }),
+    ]);
+    expect(first.answers).toEqual(second.answers);
+    expect(updateRecords.filter((record) => record.status === 'submitted')).toHaveLength(1);
+  });
+
+  it('rejeita a submissão quando a sessão expira entre leitura e gravação', async () => {
+    const { expire, updateRecords } = fakeDatabase();
+    const submission = submitFormSession('sec_test', { email: 'a@example.com' });
+    expire();
+    await expect(submission).rejects.toMatchObject({ status: 410 });
+    expect(updateRecords).toHaveLength(0);
+  });
+
+  it.each([{ email: 'inválido' }, { email: ['a@example.com'] }, { email: 'a@example.com', extra: true }])(
+    'rejeita valores fora do schema (%j)',
+    async (answers) => {
+      const { updateRecords } = fakeDatabase();
+      await expect(submitFormSession('sec_test', answers)).rejects.toMatchObject({ status: 422 });
+      expect(updateRecords).toHaveLength(0);
+    },
+  );
+
+  it('reserva a retomada uma única vez mesmo com dois pedidos simultâneos', async () => {
+    const session = { ...pending(), status: 'submitted', resume_state: 'queued' } as const;
+    const { db, updateRecords } = fakeDatabase(session);
+    const resume = vi.fn(async (begin: () => Promise<void>) => {
+      await begin();
+      return { resumed: true };
+    });
+    const attempts = await Promise.allSettled([
+      processFormResume(db, session, resume),
+      processFormResume(db, session, resume),
+    ]);
+    expect(attempts.map((item) => item.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(resume).toHaveBeenCalledOnce();
+    expect(updateRecords.at(-1)?.resume_state).toBe('completed');
+  });
+
+  it('volta à fila em falha anterior ao avanço e tenta novamente com as respostas salvas', async () => {
+    const session = { ...pending(), status: 'submitted', resume_state: 'queued', answers: { email: 'saved@example.com' } } as const;
+    const { db, updateRecords } = fakeDatabase(session);
+    await expect(processFormResume(db, session, async () => ({ resumed: false }))).rejects.toMatchObject({ status: 503 });
+    expect(updateRecords.at(-1)?.resume_state).toBe('queued');
+    const retry = await submitFormSession(session.token, { email: 'discarded@example.com' });
+    expect(retry.answers).toEqual(session.answers);
+    await processFormResume(db, retry.session, async (begin) => {
+      await begin();
+      return { resumed: true };
+    });
+    expect(updateRecords.at(-1)?.resume_state).toBe('completed');
+  });
+
+  it('impede repetição automática quando o avanço pode ter produzido efeitos', async () => {
+    const session = { ...pending(), status: 'submitted', resume_state: 'queued' } as const;
+    const { db, updateRecords } = fakeDatabase(session);
+    await expect(processFormResume(db, session, async (begin) => {
+      await begin();
+      throw new Error('falha depois do avanço');
+    })).rejects.toMatchObject({ status: 503 });
+    expect(updateRecords.at(-1)?.resume_state).toBe('review');
+    await expect(submitFormSession(session.token, {})).rejects.toMatchObject({ status: 503 });
   });
 });
