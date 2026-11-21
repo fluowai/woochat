@@ -365,3 +365,12 @@ Evolução de testes:
 - `npm test` ✅ — 178 arquivos / 1.746 testes.
 - `npm run build` ⚠️ — o processo encerrou com código 1 durante a compilação otimizada, sem mensagem adicional no stream; investigar em ambiente de publicação antes do go-live.
 
+# 2026-11-21 — PIX / AbacatePay
+
+| Verificação | Resultado |
+|---|---|
+| `git diff --check` | ✅ aprovado |
+| `npm run typecheck` | ⚠️ iniciado, sem saída no runner Windows; não declarado aprovado |
+| ESLint direcionado | ⚠️ sem saída no runner Windows; não declarado aprovado |
+| Teste real do webhook | ⏳ depende de credenciais e payload do ambiente AbacatePay |
+| Migração Supabase | ⏳ criada, ainda não aplicada |

@@ -2,6 +2,10 @@
 
 ## Estado atual
 
+### PIX em funis — 2026-11-21
+
+Foi criada a primeira integração real de PIX para o nó `payment`, usando AbacatePay no servidor. A cobrança guarda `flow_run_id`, `account_id`, contato, valor, link e copia-e-cola; o webhook `POST /api/payments/webhooks/abacatepay` atualiza o pagamento e avança o fluxo quando o status chega como pago. Antes de publicar, configurar as variáveis do provedor, aplicar `095_pix_payments.sql`, regenerar o bundle completo de migrações e confirmar o formato do payload recebido no ambiente contratado. A UI do builder ainda mantém o campo de link manual como fallback; o QR visual por imagem deve ser conectado depois de confirmar se o provedor entrega URL pública de QR ou apenas payload textual.
+
 - **Correções da auditoria funcional**: aplicar a migração `088_flow_form_resume.sql` antes de publicar o app atualizado. O WooCalls passou a exigir vínculo da linha com a conta. Linhas legadas sem vínculo precisam ser pareadas novamente por um administrador. O acesso direto ao motor no Portainer requer uma rede privada ou VPN autorizada em `WACALLS_TRUSTED_CIDRS`. Se uma retomada de formulário exigir revisão, confira o histórico da execução e continue o atendimento sem repetir efeitos externos já executados.
 - **Auditoria funcional de 2026-11-20**: 1.711 testes automatizados passaram. O [relatório da auditoria](AUDITORIA_FUNCIONAL_WACRM_2026-11-20.md) documenta as correções prioritárias de autorização, sessões WooCalls e retomada de formulários, além dos fluxos que precisam de homologação integrada.
 

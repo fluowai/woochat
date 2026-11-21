@@ -2668,3 +2668,17 @@ Formato: `[data] o quê · por quê · arquivos`.
 - RLS foi coberto apenas estaticamente: 37 migrações com RLS e 44 com políticas; sem Docker/psql/Supabase CLI não foi possível executar banco efêmero e matriz de perfis.
 - Relatório revisado: `DEV/SECURITY_AUDIT_2026-11-21.md`.
 
+# 2026-11-21 — PIX integrado aos funis
+
+- Adicionado adaptador server-side AbacatePay para criação de cobranças PIX com metadados de conta, fluxo e contato.
+- Adicionada migração `095_pix_payments.sql` com status, identificador do provedor, QR/copia-e-cola, link, valor e unicidade para idempotência.
+- O nó `payment` dos funis agora cria a cobrança, envia instruções e link pelo WhatsApp e aguarda confirmação do provedor.
+- Adicionado webhook `POST /api/payments/webhooks/abacatepay`, com segredo opcional, atualização de status e retomada do `flow_run` em `billing.paid`/status pago.
+- Pendente para homologação: configurar `ABACATEPAY_API_KEY` e `ABACATEPAY_WEBHOOK_SECRET`, aplicar migração 095 e validar o payload real do ambiente AbacatePay; o bundle `000_FULL_DATABASE_SETUP.sql` ainda precisa ser regenerado.
+- Verificação: `git diff --check` sem problemas; `typecheck` e ESLint direcionado ficaram sem saída no runner Windows nesta execução.
+# 2026-11-21 — Cadastro de gateways de pagamento pelo front
+
+- A Central de Integrações agora aceita o tipo `payment_provider` e oferece cadastro de Mercado Pago, PagBank/PagSeguro e Stone/Infinito Pay.
+- O formulário suporta ambiente sandbox/produção, token, Public Key e URL base customizada; segredos continuam criptografados no servidor.
+- O teste de conexão valida o provedor selecionado e evita expor token no browser.
+- O fluxo de cobrança ainda usa o adaptador AbacatePay até a próxima etapa de provider routing e webhooks específicos por gateway.

@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   Loader2,
   Plus,
+  CreditCard,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -60,6 +61,31 @@ interface ProviderCardSpec {
 }
 
 const PROVIDER_SPECS: ProviderCardSpec[] = [
+  {
+    type: 'payment_provider',
+    name: 'Pagamentos PIX e Checkout',
+    category: 'Pagamentos',
+    icon: CreditCard,
+    description: 'Conecte Mercado Pago, PagBank/PagSeguro ou Stone/Infinito Pay para gerar PIX, QR Code, copia e cola e receber webhooks de confirmação nos funis.',
+    fields: [
+      {
+        key: 'provider', label: 'Provedor', type: 'select', required: true,
+        options: [
+          { label: 'Mercado Pago (recomendado para testes)', value: 'mercadopago' },
+          { label: 'PagBank / PagSeguro', value: 'pagbank' },
+          { label: 'Stone / Infinito Pay', value: 'stone_infinity_pay' },
+        ], defaultValue: 'mercadopago',
+      },
+      {
+        key: 'environment', label: 'Ambiente', type: 'select',
+        options: [{ label: 'Sandbox / Teste', value: 'sandbox' }, { label: 'Produção', value: 'production' }], defaultValue: 'sandbox',
+        helperText: 'Para Mercado Pago, use um Access Token de teste APP_USR criado na conta de teste do painel Developers.',
+      },
+      { key: 'accessToken', label: 'Access Token / Token da API', type: 'password', required: true, placeholder: 'APP_USR-... (Mercado Pago) ou token do provedor' },
+      { key: 'publicKey', label: 'Public Key (opcional)', type: 'password', placeholder: 'Somente se o checkout do provedor exigir' },
+      { key: 'baseUrl', label: 'URL Base Stone/Infinito Pay', type: 'text', placeholder: 'https://api.seu-provedor.com.br', helperText: 'Preencha apenas para Stone/Infinito Pay, conforme o contrato da sua conta.' },
+    ],
+  },
   {
     type: 'google_places',
     name: 'Motor de Prospecção WooChat Leads',

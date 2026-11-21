@@ -50,6 +50,7 @@ import { removeContactTag } from "@/lib/contacts/tag-write";
 import { loadAiConfig } from "@/lib/ai/config";
 import { generateReply } from "@/lib/ai/generate";
 import { logAiUsage } from "@/lib/ai/usage";
+import { createPixBilling } from "@/lib/payments/abacatepay";
 import {
   type AiChatNodeConfig,
   type CollectInputNodeConfig,
@@ -963,6 +964,51 @@ async function advanceFromNodeKey(
       }
       currentKey = cfg.next_node_key;
       continue;
+    }
+    if (node.node_type === "payment") {
+      const cfg = node.config as { text?: string; amount?: number; currency?: string; payment_link_url?: string; var_key?: string; next_node_key?: string };
+      try {
+        const amountCents = Math.round(Number(cfg.amount ?? 0) * 100);
+        const { data: contact } = await db.from("contacts").select("name,email,phone").eq("id", run.contact_id!).maybeSingle();
+        const billing = cfg.payment_link_url
+          ? { checkoutUrl: interpolateVars(cfg.payment_link_url, run.vars), qrCodeText: null, qrCodeUrl: null, providerBillingId: null, status: "PENDING" }
+          : await createPixBilling({
+              amountCents,
+              description: interpolateVars(cfg.text || "Pagamento", run.vars).slice(0, 120),
+              customer: contact ? { name: contact.name, email: contact.email, cellphone: contact.phone } : undefined,
+              metadata: { account_id: run.account_id, flow_run_id: run.id, contact_id: run.contact_id ?? "" },
+            });
+        if (billing.providerBillingId) {
+          await db.from("pix_payments").insert({
+            account_id: run.account_id,
+            flow_run_id: run.id,
+            contact_id: run.contact_id,
+            provider: "abacatepay",
+            provider_billing_id: billing.providerBillingId,
+            status: billing.status,
+            amount_cents: amountCents,
+            currency: "BRL",
+            checkout_url: billing.checkoutUrl,
+            qr_code_text: billing.qrCodeText,
+            qr_code_url: billing.qrCodeUrl,
+            metadata: { node_key: node.node_key },
+          });
+        }
+        const paymentText = [
+          interpolateVars(cfg.text || "Para continuar, realize o pagamento via PIX:", run.vars),
+          billing.qrCodeText ? `\nPIX copia e cola:\n${billing.qrCodeText}` : "",
+          billing.checkoutUrl ? `\nLink para pagamento: ${billing.checkoutUrl}` : "",
+          "\nAssim que o pagamento for confirmado, eu continuo seu atendimento automaticamente.",
+        ].join("");
+        await engineSendText({ accountId: run.account_id, userId: run.user_id, conversationId: run.conversation_id!, contactId: run.contact_id!, text: paymentText });
+      } catch (err) {
+        await logEvent(db, run.id, "error", node.node_key, { reason: "payment_creation_failed", detail: err instanceof Error ? err.message : String(err) });
+        await endRun(db, run.id, "failed", "payment_creation_failed");
+        return { outcome: "completed" };
+      }
+      const advanced = await advanceCurrentNodeKey(db, run.id, run.current_node_key, node.node_key);
+      if (!advanced) await logEvent(db, run.id, "error", node.node_key, { reason: "lost_race_during_payment" });
+      return { outcome: "advanced" };
     }
     if (
       node.node_type === "collect_input" ||

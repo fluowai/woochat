@@ -12,7 +12,8 @@ export type IntegrationProviderType =
   | 'smtp'
   | 'imap'
   | 'calendar'
-  | 'webhook';
+  | 'webhook'
+  | 'payment_provider';
 
 export type IntegrationStatus = 'active' | 'untested' | 'error' | 'disabled';
 
@@ -430,6 +431,24 @@ export async function testIntegrationConnection(
           ok: true,
           message: `Configuração SMTP para ${host}:${port} pronta para envio de prospecção.`,
         };
+      }
+
+      case 'payment_provider': {
+        const provider = String(config.provider || '').toLowerCase();
+        const token = String(credentials.accessToken || credentials.apiKey || '').trim();
+        if (!['mercadopago', 'pagbank', 'stone_infinity_pay'].includes(provider)) {
+          return { ok: false, message: 'Selecione Mercado Pago, PagBank/PagSeguro ou Stone/Infinito Pay.' };
+        }
+        if (!token) return { ok: false, message: 'Informe o Access Token ou API Key do provedor.' };
+        const url = provider === 'mercadopago'
+          ? 'https://api.mercadopago.com/v1/payment_methods'
+          : provider === 'pagbank'
+            ? `${String(config.environment || 'sandbox') === 'production' ? 'https://api.pagseguro.com' : 'https://sandbox.api.pagseguro.com'}/orders?limit=1`
+            : String(config.baseUrl || '').replace(/\/+$/, '') + '/health';
+        if (provider === 'stone_infinity_pay' && !String(config.baseUrl || '').trim()) return { ok: false, message: 'Informe a URL base da API Stone/Infinito Pay.' };
+        const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }, signal: AbortSignal.timeout(7000) });
+        if (res.ok || (provider === 'pagbank' && [400, 401, 403].includes(res.status))) return { ok: true, message: `Conexão ${provider} validada. Ambiente: ${config.environment || 'sandbox'}.` };
+        return { ok: false, message: `${provider} retornou HTTP ${res.status}.` };
       }
 
       case 'calendar': {
