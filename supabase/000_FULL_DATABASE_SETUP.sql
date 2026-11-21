@@ -1,7 +1,7 @@
 -- ============================================================
 -- WOODESK COMERCIAL (WOOTECH) — SETUP COMPLETO DE BANCO DE DADOS
--- Gerado a partir das migrações 001 a 050
--- Pode ser executado diretamente no SQL Editor do Supabase
+-- Gerado a partir das migrações 001 a 069+
+-- Pode ser colado e executado diretamente no SQL Editor do Supabase
 -- ============================================================
 
 -- ------------------------------------------------------------
@@ -8781,9 +8781,39 @@ DROP POLICY IF EXISTS account_members_manage_form_sessions ON flow_form_sessions
 
 
 -- ------------------------------------------------------------
--- MIGRATION: 088_plan_modules.sql
+-- MIGRATION: 089_agent_instance_binding.sql
 -- ------------------------------------------------------------
--- 088_plan_modules
+-- ============================================================
+-- 089_agent_instance_binding.sql
+--
+-- Woodesk / WooChat — Vinculação de Agentes de IA a Instâncias do WhatsApp
+-- Permite associar agentes a instâncias específicas (whatsapp_channels)
+-- ou deixá-los globais (todas as instâncias), com ativação individual.
+--
+-- Idempotente, não-destrutiva e compatível com RLS.
+-- ============================================================
+
+-- 1. Colunas em ai_agent_presets
+ALTER TABLE public.ai_agent_presets
+  ADD COLUMN IF NOT EXISTS whatsapp_channel_id UUID REFERENCES public.whatsapp_channels(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true;
+
+-- 2. Coluna em whatsapp_channels para consulta direta do agente da instância
+ALTER TABLE public.whatsapp_channels
+  ADD COLUMN IF NOT EXISTS ai_agent_id UUID REFERENCES public.ai_agent_presets(id) ON DELETE SET NULL;
+
+-- 3. Índices para performance em consultas de mensagens inbound
+CREATE INDEX IF NOT EXISTS idx_ai_agent_presets_channel
+  ON public.ai_agent_presets(account_id, whatsapp_channel_id);
+
+CREATE INDEX IF NOT EXISTS idx_whatsapp_channels_agent
+  ON public.whatsapp_channels(account_id, ai_agent_id);
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 090_plan_modules.sql
+-- ------------------------------------------------------------
+-- 090_plan_modules
 -- Additive, idempotent feature entitlements for SaaS plans.
 
 CREATE TABLE IF NOT EXISTS modules (
@@ -8859,36 +8889,6 @@ SELECT p.id, m.id,
   END
 FROM plans p CROSS JOIN modules m
 ON CONFLICT (plan_id, module_id) DO NOTHING;
-
-
--- ------------------------------------------------------------
--- MIGRATION: 089_agent_instance_binding.sql
--- ------------------------------------------------------------
--- ============================================================
--- 089_agent_instance_binding.sql
---
--- Woodesk / WooChat — Vinculação de Agentes de IA a Instâncias do WhatsApp
--- Permite associar agentes a instâncias específicas (whatsapp_channels)
--- ou deixá-los globais (todas as instâncias), com ativação individual.
---
--- Idempotente, não-destrutiva e compatível com RLS.
--- ============================================================
-
--- 1. Colunas em ai_agent_presets
-ALTER TABLE public.ai_agent_presets
-  ADD COLUMN IF NOT EXISTS whatsapp_channel_id UUID REFERENCES public.whatsapp_channels(id) ON DELETE SET NULL,
-  ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true;
-
--- 2. Coluna em whatsapp_channels para consulta direta do agente da instância
-ALTER TABLE public.whatsapp_channels
-  ADD COLUMN IF NOT EXISTS ai_agent_id UUID REFERENCES public.ai_agent_presets(id) ON DELETE SET NULL;
-
--- 3. Índices para performance em consultas de mensagens inbound
-CREATE INDEX IF NOT EXISTS idx_ai_agent_presets_channel
-  ON public.ai_agent_presets(account_id, whatsapp_channel_id);
-
-CREATE INDEX IF NOT EXISTS idx_whatsapp_channels_agent
-  ON public.whatsapp_channels(account_id, ai_agent_id);
 
 
 -- ------------------------------------------------------------
@@ -9072,6 +9072,14 @@ BEGIN
   THEN
     RAISE EXCEPTION
       'the n8n credential columns are readable by anon/authenticated — migration 057 did not apply';
+  END IF;
+
+  -- 090 adds the plan modules entitlements.
+  IF to_regclass('public.modules') IS NULL THEN
+    RAISE EXCEPTION 'public.modules is missing — migration 090 did not apply';
+  END IF;
+  IF to_regclass('public.plan_modules') IS NULL THEN
+    RAISE EXCEPTION 'public.plan_modules is missing — migration 090 did not apply';
   END IF;
 
   RAISE NOTICE 'schema verification passed';

@@ -1,4 +1,4 @@
--- 088_plan_modules
+-- 090_plan_modules
 -- Additive, idempotent feature entitlements for SaaS plans.
 
 CREATE TABLE IF NOT EXISTS modules (

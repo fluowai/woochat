@@ -178,6 +178,14 @@ BEGIN
       'the n8n credential columns are readable by anon/authenticated — migration 057 did not apply';
   END IF;
 
+  -- 090 adds the plan modules entitlements.
+  IF to_regclass('public.modules') IS NULL THEN
+    RAISE EXCEPTION 'public.modules is missing — migration 090 did not apply';
+  END IF;
+  IF to_regclass('public.plan_modules') IS NULL THEN
+    RAISE EXCEPTION 'public.plan_modules is missing — migration 090 did not apply';
+  END IF;
+
   RAISE NOTICE 'schema verification passed';
 END
 $$;

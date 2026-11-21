@@ -2498,10 +2498,11 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Verificação: typecheck aprovado, ESLint aprovado com warnings preexistentes e testes focados de presets/instâncias — 2 arquivos / 7 testes aprovados.
 # 2026-11-21 — Módulos por plano no Mega Admin
 
-- Criada a migração aditiva `088_plan_modules.sql` com catálogo de módulos e relação plano–módulo, preservando contas legadas.
+- Criada a migração aditiva `090_plan_modules.sql` (renumerada de 088 para evitar colisão com `088_flow_form_resume.sql` e conflito de chave primária em `schema_migrations` na CI) com catálogo de módulos e relação plano–módulo, preservando contas legadas.
 - Criados `src/lib/saas/modules.ts` e testes para resolução, fallback legado e bloqueio de recurso não contratado.
 - Adicionadas as rotas administrativas `/api/platform/modules` e `/api/platform/plans/[id]/modules`, além da tela `/platform/modules`.
 - Protegidos no backend os recursos de IA, cadências e Radar CNPJ; quotas existentes continuam sendo aplicadas separadamente.
+- Adicionadas asserções em `supabase/ci/verify-schema.sql` para checagem de integridade das tabelas `modules` e `plan_modules`.
 - Bundle `supabase/000_FULL_DATABASE_SETUP.sql` regenerado com 86 migrações.
 - Verificação: 177 arquivos / 1.737 testes aprovados; typecheck aprovado; ESLint sem erros e três warnings preexistentes em cadências; build Webpack interrompido após longa ausência de saída no Windows.
 

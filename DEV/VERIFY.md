@@ -309,6 +309,8 @@ Evolução de testes:
 
 | Gate | Resultado |
 |---|---|
+| Correção CI / Migrações | ✅ Renumerada migração para `090_plan_modules.sql` resolvendo colisão com `088_flow_form_resume.sql` |
+| Verificação de esquema | ✅ Adicionadas asserções de `modules` e `plan_modules` em `supabase/ci/verify-schema.sql` |
 | Testes direcionados | ✅ `modules.test.ts` + APIs de plataforma/Radar — 4 arquivos / 15 testes |
 | Suíte completa | ✅ 177 arquivos / 1.737 testes |
 | Typecheck | ✅ `npm run typecheck` |
