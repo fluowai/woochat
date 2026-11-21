@@ -20,6 +20,7 @@ export default function AgentsPage() {
   const { accountRole } = useAuth();
   const canViewUsage = accountRole ? canEditSettings(accountRole) : false;
   const [tab, setTab] = useState<Tab>('my_agents');
+  const [playgroundAgentId, setPlaygroundAgentId] = useState<string | undefined>();
   const [decided, setDecided] = useState(false);
   const [configInfo, setConfigInfo] = useState<{
     configured: boolean;
@@ -136,7 +137,7 @@ export default function AgentsPage() {
           <TabsContent value="my_agents" className="mt-4">
             <MyAgentsTab
               onGoToTemplates={() => setTab('templates')}
-              onGoToPlayground={() => setTab('playground')}
+              onGoToPlayground={(agentId) => { setPlaygroundAgentId(agentId); setTab('playground'); }}
             />
           </TabsContent>
 
@@ -145,12 +146,12 @@ export default function AgentsPage() {
               onActivateSuccess={() => {
                 setTab('my_agents');
               }}
-              onGoToPlayground={() => setTab('playground')}
+              onGoToPlayground={(agentId) => { setPlaygroundAgentId(agentId); setTab('playground'); }}
             />
           </TabsContent>
 
           <TabsContent value="playground" className="mt-4">
-            <AiPlayground onGoToSetup={() => setTab('setup')} />
+            <AiPlayground initialAgentId={playgroundAgentId} onGoToSetup={() => setTab('setup')} />
           </TabsContent>
 
           <TabsContent value="sdr" className="mt-4">

@@ -1047,6 +1047,7 @@
         "send_buttons": "Enviar botões",
         "send_list": "Enviar lista",
         "send_template": "Enviar modelo",
+        "send_voice": "Áudio de voz",
         "add_tag": "Adicionar tag",
         "remove_tag": "Remover tag",
         "assign_conversation": "Atribuir conversa",
@@ -1400,6 +1401,10 @@
         "send_media": {
           "label": "Enviar mídia",
           "blurb": "Envia uma imagem, vídeo, áudio ou documento"
+        },
+        "send_voice": {
+          "label": "Áudio de voz",
+          "blurb": "Envia um áudio gravado como nota de voz no WhatsApp"
         },
         "embed": {
           "label": "Incorporar Web",

@@ -2627,6 +2627,12 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Adicionado estado vazio específico para buscas sem resultado e documentação do plano em `DEV/SPECS/WOOTECH_FLOWS_AUTOMATIONS.md`.
 - A implementação preserva o Hermes como motor atual e deixa integrações avançadas (PIX, Voicebox, Typebot e n8n Bridge) para as próximas fases.
 
+## 2026-11-21 — Playground por agente
+
+- O Playground passou a carregar os agentes salvos da conta e permite selecionar qual persona será testada.
+- A API valida o agente por `account_id` e usa o prompt, pitch, objeções e regras de handoff do agente selecionado; sem seleção, mantém o fallback global.
+- Verificação: `git diff --check` aprovado; typecheck e ESLint ficaram sem saída por tempo prolongado no runner Windows.
+
 # 2026-11-21 — Adendo de auditoria defensiva e transição segura do webhook WAHA
 
 - Revisão atual confirmada em `d92deab`; worktree limpo no início da continuação.

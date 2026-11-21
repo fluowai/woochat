@@ -1047,6 +1047,7 @@
         "send_buttons": "버튼 보내기",
         "send_list": "목록 보내기",
         "send_template": "템플릿 보내기",
+        "send_voice": "음성 메모",
         "add_tag": "태그 추가",
         "remove_tag": "태그 제거",
         "assign_conversation": "대화 담당자 지정",
@@ -1400,6 +1401,10 @@
         "send_media": {
           "label": "미디어 보내기",
           "blurb": "이미지, 동영상, 문서를 보냅니다"
+        },
+        "send_voice": {
+          "label": "음성 메모",
+          "blurb": "WhatsApp에 녹음된 음성 메모를 전송합니다"
         },
         "embed": {
           "label": "웹 임베드",

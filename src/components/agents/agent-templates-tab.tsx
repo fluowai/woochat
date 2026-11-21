@@ -57,7 +57,7 @@ interface WhatsAppChannel {
 
 interface AgentTemplatesTabProps {
   onActivateSuccess?: () => void;
-  onGoToPlayground?: () => void;
+  onGoToPlayground?: (agentId?: string) => void;
 }
 
 export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: AgentTemplatesTabProps) {

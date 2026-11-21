@@ -97,6 +97,7 @@ export interface WhatsAppProvider {
   sendInteractiveList(args: SendInteractiveListArgs): Promise<MetaSendResult>;
   sendReaction(args: SendReactionMessageArgs): Promise<void>;
   sendTypingIndicator(args: SendTypingIndicatorArgs): Promise<void>;
+  stopTyping?(sessionName: string, recipient: string): Promise<void>;
   getMediaUrl(
     args: GetMediaUrlArgs,
   ): Promise<{ url: string; mimeType: string; fileSize: number | null }>;

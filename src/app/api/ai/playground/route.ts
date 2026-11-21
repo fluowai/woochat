@@ -14,6 +14,14 @@ const t = getT('Api')
 // Keep the tested transcript bounded, mirroring the live context window.
 const MAX_TURNS = 20
 
+interface SelectedAgent {
+  name: string
+  system_prompt: string
+  company_pitch: string | null
+  objection_playbook: Array<{ objection: string; response: string }> | null
+  handoff_rules: { booking_url?: string; min_bant_score?: number } | null
+}
+
 /**
  * POST /api/ai/playground  (agent+)
  *
@@ -30,6 +38,7 @@ export async function POST(request: Request) {
 
     const body = await request.json().catch(() => null)
     const rawMessages = Array.isArray(body?.messages) ? body.messages : null
+    const requestedAgentId = typeof body?.agent_id === 'string' ? body.agent_id.trim() : ''
     if (!rawMessages) {
       return NextResponse.json({ error: t('ai.messagesRequired') }, { status: 400 })
     }
@@ -72,6 +81,22 @@ export async function POST(request: Request) {
       )
     }
 
+    // O Playground deve testar a persona salva, e não apenas o prompt global.
+    // O filtro por account_id evita que um ID de outra conta seja usado.
+    let selectedAgent: SelectedAgent | null = null
+    if (requestedAgentId) {
+      const { data } = await supabase
+        .from('ai_agent_presets')
+        .select('id, name, system_prompt, company_pitch, objection_playbook, handoff_rules, is_active')
+        .eq('id', requestedAgentId)
+        .eq('account_id', accountId)
+        .maybeSingle()
+      if (!data) {
+        return NextResponse.json({ error: 'Agente selecionado não encontrado.' }, { status: 404 })
+      }
+      selectedAgent = data
+    }
+
     // Check if SDR agent is active for this tenant
     let sdrContext:
       | {
@@ -104,6 +129,16 @@ export async function POST(request: Request) {
       // Best-effort SDR config
     }
 
+    if (selectedAgent) {
+      sdrContext = {
+        agentName: selectedAgent.name,
+        companyPitch: selectedAgent.company_pitch || undefined,
+        objections: selectedAgent.objection_playbook || [],
+        bookingUrl: selectedAgent.handoff_rules?.booking_url,
+        minBantScore: selectedAgent.handoff_rules?.min_bant_score,
+      }
+    }
+
     const knowledge = await retrieveKnowledge(
       supabase,
       accountId,
@@ -111,7 +146,7 @@ export async function POST(request: Request) {
       latestUserMessage(messages),
     )
     const systemPrompt = buildSystemPrompt({
-      userPrompt: config.systemPrompt,
+      userPrompt: selectedAgent?.system_prompt || config.systemPrompt,
       mode: 'auto_reply',
       knowledge,
       sdrContext,

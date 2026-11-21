@@ -55,7 +55,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     if ('whatsapp_channel_ids' in body && Array.isArray(body.whatsapp_channel_ids)) {
       nextChannelIds = body.whatsapp_channel_ids.filter((chId: any) => typeof chId === 'string' && chId.trim());
       updates.whatsapp_channel_ids = nextChannelIds;
-      updates.whatsapp_channel_id = nextChannelIds[0] || null;
+      updates.whatsapp_channel_id = (nextChannelIds && nextChannelIds[0]) || null;
     } else if ('whatsapp_channel_id' in body) {
       const raw = body.whatsapp_channel_id;
       const single = raw && raw !== 'all' ? String(raw).trim() : null;

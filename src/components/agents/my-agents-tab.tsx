@@ -108,7 +108,7 @@ export interface AgentPreset {
 
 interface MyAgentsTabProps {
   onGoToTemplates: () => void;
-  onGoToPlayground: () => void;
+  onGoToPlayground: (agentId?: string) => void;
 }
 
 const COMMON_EMOJIS = ['🤖', '👩‍💼', '👨‍💼', '👩‍⚕️', '👨‍⚕️', '⚖️', '🏢', '🏠', '🚗', '🛍️', '💡', '🎯'];
@@ -691,7 +691,7 @@ export function MyAgentsTab({ onGoToTemplates, onGoToPlayground }: MyAgentsTabPr
                       <Button
                         variant="secondary"
                         size="sm"
-                        onClick={onGoToPlayground}
+                        onClick={() => onGoToPlayground(agent.id)}
                         className="h-8 text-xs gap-1"
                         title="Testar no Playground"
                       >

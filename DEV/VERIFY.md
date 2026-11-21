@@ -351,6 +351,14 @@ Evolução de testes:
 
 ## 2026-11-21 — Wootech Flows
 
+## 2026-11-21 — Playground por agente
+
+| Verificação | Resultado |
+|---|---|
+| `git diff --check` | ✅ aprovado |
+| Typecheck | ⚠️ runner Windows sem saída por tempo prolongado; interrompido |
+| ESLint direcionado | ⚠️ runner Windows sem saída por tempo prolongado; interrompido |
+
 - `npm run typecheck` ✅
 - `npm run lint -- --no-warn-ignored` ✅
 - Escopo alterado: painel da aba `src/app/(dashboard)/automations/page.tsx` e documentação do plano.

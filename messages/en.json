@@ -1047,6 +1047,7 @@
         "send_buttons": "Send Buttons",
         "send_list": "Send List",
         "send_template": "Send Template",
+        "send_voice": "Voice Note",
         "add_tag": "Add Tag",
         "remove_tag": "Remove Tag",
         "assign_conversation": "Assign Conversation",
@@ -1400,6 +1401,10 @@
         "send_media": {
           "label": "Send media",
           "blurb": "Sends an image, video, or document"
+        },
+        "send_voice": {
+          "label": "Voice note",
+          "blurb": "Sends a recorded audio note on WhatsApp"
         },
         "embed": {
           "label": "Embed Web",

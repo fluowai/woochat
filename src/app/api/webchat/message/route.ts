@@ -101,6 +101,10 @@ export async function POST(request: Request) {
       conversationId = newConv.id;
     }
 
+    if (!conversationId || !contactId) {
+      throw new Error('Falha ao identificar contexto do visitante no webchat');
+    }
+
     // 3. Registra a mensagem inbound do visitante
     await db.from('messages').insert({
       account_id: accountId,
