@@ -323,7 +323,10 @@ export async function n8nRequest<T = unknown>(
 ): Promise<T> {
   const url = apiUrl(credentials.baseUrl, options.path, options.query);
 
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'User-Agent': 'Woodesk-CRM/0.8.0 (n8n-client)',
+  };
   if (!options.anonymous) {
     headers['X-N8N-API-KEY'] = credentials.apiKey;
   }
@@ -368,8 +371,7 @@ export async function n8nRequest<T = unknown>(
 
   if (!res.ok) {
     const message =
-      extractErrorMessage(parsed) ??
-      (text ? text.slice(0, 300) : `n8n responded with ${res.status}`);
+      extractErrorMessage(parsed) ?? cleanResponseText(text, res.status);
     throw new N8nError(statusToCode(res.status), message, res.status);
   }
 
@@ -506,7 +508,10 @@ export async function callWebhook(
   const url = webhookUrl(root, options.path);
   const method = options.method ?? 'POST';
 
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'User-Agent': 'Woodesk-CRM/0.8.0 (n8n-client)',
+  };
   if (options.headers) Object.assign(headers, options.headers);
 
   let target = url;
@@ -543,8 +548,7 @@ export async function callWebhook(
   const body = await res.text().catch(() => '');
   if (!res.ok) {
     const message =
-      extractErrorMessage(safeJson(body)) ??
-      (body ? body.slice(0, 300) : `n8n webhook responded with ${res.status}`);
+      extractErrorMessage(safeJson(body)) ?? cleanResponseText(body, res.status);
     throw new N8nError(statusToCode(res.status), message, res.status);
   }
   return { status: res.status, body };

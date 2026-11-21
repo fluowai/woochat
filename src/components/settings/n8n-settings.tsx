@@ -224,6 +224,14 @@ export function N8nSettings() {
   }, [accountId, loadAll]);
 
   const handleTest = async () => {
+    if (!baseUrl.trim()) {
+      toast.error(t('baseUrlRequired'));
+      return;
+    }
+    if (!connection && (!apiKey.trim() || !keyEdited)) {
+      toast.error(t('apiKeyRequired'));
+      return;
+    }
     setTesting(true);
     try {
       const res = await fetch('/api/n8n/connection/test', {
@@ -235,7 +243,7 @@ export function N8nSettings() {
         }),
       });
       const payload = await res.json().catch(() => ({}));
-      if (res.ok) toast.success(t('testSuccess'));
+      if (res.ok) toast.success(payload.message || t('testSuccess'));
       else toast.error(payload.error || t('testFailed'));
     } catch {
       toast.error(t('testFailed'));

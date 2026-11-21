@@ -78,18 +78,23 @@ export function GoogleBusinessTab() {
         fetch('/api/google-business/config'),
       ]);
 
-      const locsData = await locsRes.json();
-      const catsData = await catsRes.json();
-      const cfgData = await cfgRes.json();
-
-      if (locsData.locations) setLocations(locsData.locations);
-      if (catsData.categories) setCategories(catsData.categories);
-      if (cfgData.config) {
-        setConfig(cfgData.config);
-        setBusinessName(cfgData.config.business_name || '');
-        setMainPlaceId(cfgData.config.main_place_id || '');
-        setReviewLink(cfgData.config.review_link || '');
-        setAutoReview(Boolean(cfgData.config.auto_review_request));
+      if (locsRes.ok) {
+        const locsData = await locsRes.json().catch(() => ({}));
+        if (locsData.locations) setLocations(locsData.locations);
+      }
+      if (catsRes.ok) {
+        const catsData = await catsRes.json().catch(() => ({}));
+        if (catsData.categories) setCategories(catsData.categories);
+      }
+      if (cfgRes.ok) {
+        const cfgData = await cfgRes.json().catch(() => ({}));
+        if (cfgData.config) {
+          setConfig(cfgData.config);
+          setBusinessName(cfgData.config.business_name || '');
+          setMainPlaceId(cfgData.config.main_place_id || '');
+          setReviewLink(cfgData.config.review_link || '');
+          setAutoReview(Boolean(cfgData.config.auto_review_request));
+        }
       }
     } catch {
       toast.error('Erro ao carregar dados do Google Meu Negócio.');
