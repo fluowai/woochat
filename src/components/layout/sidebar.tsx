@@ -12,6 +12,7 @@ import {
   Activity,
   ArrowLeft,
   Bell,
+  Boxes,
   Bot,
   Building2,
   ClipboardList,
@@ -205,6 +206,7 @@ export function Sidebar({
     items.push({ href: "/tasks", labelKey: "tasks", icon: ClipboardList });
     items.push({ href: "/pipelines", labelKey: "pipelines", icon: GitBranch });
     items.push({ href: "/calls", labelKey: "calls", icon: PhoneCall });
+    items.push({ href: "/modules", labelKey: "modules", icon: Boxes });
 
     // 5. Channels, Automations & Flows (Admin da Empresa)
     if (canManageMembers || canEditSettings) {

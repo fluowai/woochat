@@ -9,11 +9,14 @@ import {
 } from './index';
 
 describe('segment registry', () => {
-  it('lists the four planned segments', () => {
+  it('lists the supported vertical segments', () => {
     expect(listSegments().map((s) => s.id)).toEqual([
       'imobiliarias',
       'home_care',
       'servicos',
+      'advocacia',
+      'clinicas',
+      'automotivo',
       'generico',
     ]);
   });

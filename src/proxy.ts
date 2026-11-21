@@ -38,6 +38,7 @@ const PROTECTED_PATHS = [
   '/reseller',
   '/calls',
   '/channels',
+  '/modules',
 ];
 
 function isLicenseExempt(pathname: string): boolean {

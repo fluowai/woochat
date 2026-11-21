@@ -13,6 +13,18 @@ Formato: `[data] o quê · por quê · arquivos`.
 - **Próximo passo**: criar as telas de domínio de cada vertical, começando pelo cadastro de imóveis do ImobIA e depois replicando o padrão para processos/consultas, pacientes/agendamentos e veículos/ordens de serviço.
 - **Verificação**: testes de segmentos executados com 26 testes aprovados; typecheck em execução no momento do registro.
 
+## 2026-11-21 — MVP operacional dos módulos verticais
+
+- **Implementado**:
+  - Central `/modules` com acesso aos módulos ImobIA, ClínicaIA, AdvogadoIA e AutoIA.
+  - Páginas `/modules/imob`, `/modules/clinica`, `/modules/advocacia` e `/modules/auto` com cadastro e listagem de registros.
+  - Contrato compartilhado em `src/lib/verticals/catalog.ts`, permitindo evoluir cada nicho sem duplicar autenticação, navegação e layout.
+  - API tenant-scoped `GET/POST /api/verticals/[module]/records`.
+  - Migração `092_vertical_records.sql` com RLS e índice por conta/módulo.
+  - Rota `/modules` incluída na proteção de sessão do proxy e na navegação principal.
+- **Banco**: migrações 091 e 092 aplicadas com sucesso no Supabase; `verify-schema.sql` passou.
+- **Verificação**: suíte completa com 177 arquivos e 1.738 testes aprovados; testes focados do proxy/segmentos com 43 testes aprovados; build compilou com sucesso, mas a etapa interna de TypeScript ficou presa nesta máquina e foi interrompida após não emitir diagnóstico.
+
 ## 2026-11-21 — Correção de Integração n8n, Resolução de Erros 500 no Google Meu Negócio e Chaves i18n
 
 - **Contexto & Diagnóstico**:

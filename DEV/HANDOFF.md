@@ -90,6 +90,12 @@
 4. **Configurar Agendador Cron HTTP** para chamar `/api/automations/cron` e `/api/flows/cron` a cada minuto.
 # Próximo contexto — WAHA
 
+## Módulos verticais — próximo passo
+
+- O MVP está disponível em `/modules`, com cadastro genérico tenant-scoped para ImobIA, ClínicaIA, AdvogadoIA e AutoIA.
+- As migrações `091_vertical_modules.sql` e `092_vertical_records.sql` já foram aplicadas no Supabase.
+- Próxima evolução recomendada: substituir progressivamente `vertical_records.data` por tabelas de domínio (por exemplo, `properties` para imóveis e `legal_cases` para advocacia), mantendo o contrato da central e migrando os dados sem quebrar o MVP.
+
 O código ativo não deve mais depender de WhatsMeow/WooHub/WA-AKG. O próximo trabalho é revisar e aprovar `DEV/SPECS/WAHA_MIGRATION_PLAN.md` antes de implementar o provider WAHA.
 # Handoff — WAHA implementado
 

@@ -20,6 +20,8 @@ export const MODULE_CODES = [
   'medical_clinic',
   'construction_store',
   'barbershop',
+  'legal_services',
+  'automotive',
 ] as const;
 
 export type ModuleCode = (typeof MODULE_CODES)[number];

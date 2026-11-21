@@ -9,12 +9,22 @@
 // Adding Home Care / serviços later = add a definition here.
 // ============================================================
 
-export type SegmentId = 'imobiliarias' | 'home_care' | 'servicos' | 'generico';
+export type SegmentId =
+  | 'imobiliarias'
+  | 'home_care'
+  | 'servicos'
+  | 'advocacia'
+  | 'clinicas'
+  | 'automotivo'
+  | 'generico';
 
 export const SEGMENT_IDS: readonly SegmentId[] = [
   'imobiliarias',
   'home_care',
   'servicos',
+  'advocacia',
+  'clinicas',
+  'automotivo',
   'generico',
 ];
 

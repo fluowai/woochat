@@ -8892,6 +8892,63 @@ ON CONFLICT (plan_id, module_id) DO NOTHING;
 
 
 -- ------------------------------------------------------------
+-- MIGRATION: 091_vertical_modules.sql
+-- ------------------------------------------------------------
+-- 091_vertical_modules
+-- Adds the first vertical modules without changing existing account data.
+
+INSERT INTO modules (code, name, description, category, is_active, is_core, sort_order)
+VALUES
+  ('legal_services', 'Módulo jurídico', 'Triagem de demandas, consultas, prazos e contratação para escritórios.', 'vertical', TRUE, FALSE, 240),
+  ('automotive', 'Módulo automotivo', 'Clientes, veículos, orçamentos, serviços e revisões.', 'vertical', TRUE, FALSE, 250)
+ON CONFLICT (code) DO UPDATE SET
+  name = EXCLUDED.name,
+  description = EXCLUDED.description,
+  category = EXCLUDED.category,
+  is_active = EXCLUDED.is_active,
+  sort_order = EXCLUDED.sort_order,
+  updated_at = NOW();
+
+INSERT INTO plan_modules (plan_id, module_id, enabled)
+SELECT p.id, m.id, (p.code <> 'starter')
+FROM plans p
+JOIN modules m ON m.code IN ('legal_services', 'automotive')
+ON CONFLICT (plan_id, module_id) DO NOTHING;
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 092_vertical_records.sql
+-- ------------------------------------------------------------
+-- 092_vertical_records
+-- Generic tenant-scoped records for the first vertical MVP. Domain-specific
+-- tables can be introduced later without changing the module contract.
+
+CREATE TABLE IF NOT EXISTS vertical_records (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  module_code TEXT NOT NULL CHECK (module_code IN ('real_estate', 'medical_clinic', 'legal_services', 'automotive')),
+  title TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  data JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_vertical_records_account_module
+  ON vertical_records(account_id, module_code, created_at DESC);
+
+ALTER TABLE vertical_records ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS vertical_records_member_select ON vertical_records;
+DROP POLICY IF EXISTS vertical_records_member_insert ON vertical_records;
+DROP POLICY IF EXISTS vertical_records_member_update ON vertical_records;
+DROP POLICY IF EXISTS vertical_records_member_delete ON vertical_records;
+CREATE POLICY vertical_records_member_select ON vertical_records FOR SELECT USING (is_account_member(account_id));
+CREATE POLICY vertical_records_member_insert ON vertical_records FOR INSERT WITH CHECK (is_account_member(account_id, 'agent'));
+CREATE POLICY vertical_records_member_update ON vertical_records FOR UPDATE USING (is_account_member(account_id, 'agent')) WITH CHECK (is_account_member(account_id, 'agent'));
+CREATE POLICY vertical_records_member_delete ON vertical_records FOR DELETE USING (is_account_member(account_id, 'admin'));
+
+
+-- ------------------------------------------------------------
 -- VERIFICAÇÃO FINAL DE ESQUEMA (CI ASSERTIONS)
 -- ------------------------------------------------------------
 -- Post-migration assertions for the CI job in

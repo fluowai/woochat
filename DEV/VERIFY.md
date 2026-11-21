@@ -321,8 +321,22 @@ Evolução de testes:
 
 # Verificação — Módulos verticais
 
+# Auditoria defensiva — 2026-11-21
+
+- Correção do webhook WAHA: segredo removido da query string e aceito somente em `x-waha-webhook-secret`.
+- `git diff --check` sem problemas.
+- Testes, lint e typecheck iniciados; Vitest ficou sem conclusão no Windows e os gates globais não tiveram saída final nesta execução. Ver [relatório da auditoria](SECURITY_AUDIT_2026-11-21.md).
+
 ## 2026-11-21
 
 - `npx vitest run src/lib/segments/segments.test.ts src/lib/segments/seeding.test.ts` — 2 arquivos, 26 testes aprovados.
 - `npm run typecheck` — executado; resultado deve ser confirmado antes da publicação desta etapa.
 - Migração `091_vertical_modules.sql` — aditiva e idempotente; não aplicada automaticamente em produção.
+
+## 2026-11-21 — MVP operacional
+
+- `npm test` — 177 arquivos / 1.738 testes aprovados.
+- `npx vitest run src/proxy.test.ts src/lib/segments/segments.test.ts` — 43 testes aprovados.
+- `npm run db:migrate` — migrações 091 e 092 aplicadas; `verify-schema.sql` passou.
+- `npm run build` — compilação Webpack aprovada; o processo parou na etapa `Running TypeScript` após longa ausência de saída nesta máquina.
+- `git diff --check` — aprovado.

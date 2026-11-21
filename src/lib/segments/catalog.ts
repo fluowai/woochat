@@ -123,6 +123,83 @@ export const servicos: SegmentDefinition = {
   origins: ['WhatsApp', 'Indicação', 'Site', 'Meta Ads', 'Google', 'Outro'],
 };
 
+/** Escritórios de advocacia — triagem, consulta e contratação. */
+export const advocacia: SegmentDefinition = {
+  id: 'advocacia',
+  name: 'Advocacia',
+  pipelineName: 'Funil jurídico',
+  stages: [
+    { key: 'novo_contato', name: 'Novo contato', color: BLUE },
+    { key: 'triagem', name: 'Triagem', color: INDIGO },
+    { key: 'consulta_agendada', name: 'Consulta agendada', color: VIOLET },
+    { key: 'proposta', name: 'Proposta enviada', color: AMBER },
+    { key: 'contratado', name: 'Contratado', color: GREEN, isWon: true },
+    { key: 'perdido', name: 'Não contratado', color: RED, isLost: true },
+  ],
+  fields: [
+    { key: 'area_juridica', name: 'Área jurídica', type: 'select', options: ['Cível', 'Trabalhista', 'Família', 'Empresarial', 'Previdenciária', 'Criminal', 'Outra'] },
+    { key: 'tipo_demanda', name: 'Tipo de demanda', type: 'text' },
+    { key: 'urgencia', name: 'Urgência', type: 'select', options: ['Baixa', 'Média', 'Alta'] },
+    { key: 'consulta_agendada_em', name: 'Consulta agendada em', type: 'date' },
+    { key: 'advogado_responsavel', name: 'Advogado responsável', type: 'user' },
+    { key: 'proxima_acao', name: 'Próxima ação', type: 'text' },
+  ],
+  lossReasons: ['Sem urgência', 'Honorários', 'Sem retorno', 'Fora da área', 'Outro'],
+  origins: ['WhatsApp', 'Google', 'Indicação', 'Site', 'Instagram', 'Outro'],
+};
+
+/** Clínicas e consultórios — captação, agendamento e retorno. */
+export const clinicas: SegmentDefinition = {
+  id: 'clinicas',
+  name: 'Clínicas e consultórios',
+  pipelineName: 'Funil de pacientes',
+  stages: [
+    { key: 'novo_lead', name: 'Novo contato', color: BLUE },
+    { key: 'triagem', name: 'Triagem', color: INDIGO },
+    { key: 'agendamento', name: 'Agendamento', color: VIOLET },
+    { key: 'confirmado', name: 'Consulta confirmada', color: AMBER },
+    { key: 'realizado', name: 'Atendimento realizado', color: TEAL },
+    { key: 'recorrente', name: 'Retorno/recorrência', color: GREEN, isWon: true },
+    { key: 'perdido', name: 'Sem agendamento', color: RED, isLost: true },
+  ],
+  fields: [
+    { key: 'especialidade', name: 'Especialidade', type: 'text' },
+    { key: 'procedimento_interesse', name: 'Procedimento de interesse', type: 'text' },
+    { key: 'profissional', name: 'Profissional', type: 'user' },
+    { key: 'data_agendamento', name: 'Data do agendamento', type: 'date' },
+    { key: 'origem', name: 'Origem', type: 'select' },
+    { key: 'proxima_acao', name: 'Próxima ação', type: 'text' },
+  ],
+  lossReasons: ['Preço', 'Sem agenda', 'Sem retorno', 'Desistiu', 'Outro'],
+  origins: ['WhatsApp', 'Google', 'Instagram', 'Indicação', 'Site', 'Outro'],
+};
+
+/** Oficinas e serviços automotivos — orçamento, aprovação e revisão. */
+export const automotivo: SegmentDefinition = {
+  id: 'automotivo',
+  name: 'Automotivo',
+  pipelineName: 'Funil automotivo',
+  stages: [
+    { key: 'novo_contato', name: 'Novo contato', color: BLUE },
+    { key: 'diagnostico', name: 'Diagnóstico', color: INDIGO },
+    { key: 'orcamento', name: 'Orçamento enviado', color: AMBER },
+    { key: 'aprovado', name: 'Serviço aprovado', color: VIOLET },
+    { key: 'em_execucao', name: 'Em execução', color: TEAL },
+    { key: 'concluido', name: 'Concluído', color: GREEN, isWon: true },
+    { key: 'perdido', name: 'Não aprovado', color: RED, isLost: true },
+  ],
+  fields: [
+    { key: 'placa', name: 'Placa', type: 'text' },
+    { key: 'veiculo', name: 'Veículo', type: 'text' },
+    { key: 'servico', name: 'Serviço solicitado', type: 'text' },
+    { key: 'valor_orcamento', name: 'Valor do orçamento', type: 'currency' },
+    { key: 'data_entrega', name: 'Data prevista de entrega', type: 'date' },
+    { key: 'proxima_acao', name: 'Próxima ação', type: 'text' },
+  ],
+  lossReasons: ['Preço', 'Sem retorno', 'Prazo', 'Fez em outro local', 'Outro'],
+  origins: ['WhatsApp', 'Google', 'Indicação', 'Instagram', 'Site', 'Outro'],
+};
+
 /** Generic — the neutral fallback for any business. */
 export const generico: SegmentDefinition = {
   id: 'generico',
@@ -148,5 +225,8 @@ export const SEGMENT_DEFINITIONS: Record<SegmentDefinition['id'], SegmentDefinit
   imobiliarias,
   home_care: homeCare,
   servicos,
+  advocacia,
+  clinicas,
+  automotivo,
   generico,
 };
