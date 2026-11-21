@@ -11,6 +11,209 @@ interface AiGenerateFlowRequest {
 }
 
 /**
+ * Funil Especializado de Assessoria de Marketing & Tráfego B2B (Especial para Imobiliárias, Clínicas ou Negócios)
+ * Qualifica o DONO / GESTOR da empresa (ex: Imobiliária) para contratação de serviços de marketing.
+ * NUNCA confunde prestação de serviço de marketing com a venda do produto final (ex: venda de apartamentos).
+ */
+function buildMarketingAgencyFlow(prompt: string): {
+  name: string;
+  trigger_config: { keywords: string[]; match_type: 'contains' };
+  nodes: BuilderNode[];
+} {
+  const p = prompt.toLowerCase();
+  const isRealEstate = p.includes('imob') || p.includes('imóvel') || p.includes('imovel') || p.includes('corret');
+  const isHealth = p.includes('clínic') || p.includes('clinic') || p.includes('médic') || p.includes('medic') || p.includes('odonto');
+
+  const segmentTitle = isRealEstate
+    ? 'Mercado Imobiliário'
+    : isHealth
+    ? 'Saúde & Clínicas'
+    : 'Negócios & Empresas';
+
+  const flowName = isRealEstate
+    ? 'Assessoria de Marketing Imobiliário (IA)'
+    : isHealth
+    ? 'Assessoria de Marketing para Clínicas (IA)'
+    : 'Qualificação - Assessoria de Marketing (IA)';
+
+  return {
+    name: flowName,
+    trigger_config: {
+      keywords: isRealEstate
+        ? ['marketing', 'assessoria', 'imobiliaria', 'leads', 'vendas']
+        : ['marketing', 'assessoria', 'agencia', 'consultoria', 'crescimento'],
+      match_type: 'contains',
+    },
+    nodes: [
+      {
+        node_key: 'start',
+        node_type: 'start',
+        position_x: 60,
+        position_y: 180,
+        config: { next_node_key: 'msg_boas_vindas' },
+      },
+      {
+        node_key: 'msg_boas_vindas',
+        node_type: 'send_message',
+        position_x: 360,
+        position_y: 180,
+        config: {
+          text: `Olá! Bem-vindo(a) à nossa Assessoria de Marketing Especializada no ${segmentTitle} 🚀\n\nAjudamos gestores e equipes a gerarem um fluxo previsível de leads qualificados e acelerarem suas vendas todos os meses.\n\nPara entendermos se o seu negócio tem o perfil para nossa assessoria, vamos fazer um diagnóstico rápido de 1 minuto.`,
+          next_node_key: 'btn_inicio',
+        },
+      },
+      {
+        node_key: 'btn_inicio',
+        node_type: 'send_buttons',
+        position_x: 680,
+        position_y: 180,
+        config: {
+          text: 'Como você deseja começar?',
+          buttons: [
+            { reply_id: 'btn_escalar', title: 'Quero Escalar', next_node_key: 'input_nome_empresa' },
+            { reply_id: 'btn_como_funciona', title: 'Como Funciona', next_node_key: 'msg_como_funciona' },
+            { reply_id: 'btn_falar_especialista', title: 'Falar com Equipe', next_node_key: 'handoff_especialista' },
+          ],
+        },
+      },
+      {
+        node_key: 'msg_como_funciona',
+        node_type: 'send_message',
+        position_x: 980,
+        position_y: 380,
+        config: {
+          text: '📈 *Nossa Metodologia de Aceleração:*\n\n1️⃣ **Tráfego Hiper-Segmentado:** Captação de clientes com real poder de compra.\n2️⃣ **Atendimento Rápido via WhatsApp:** Funis automáticos para engajar leads em menos de 2 minutos.\n3️⃣ **Treinamento Comercial:** Estruturação para seu time converter mais visitas em negócios fechados.',
+          next_node_key: 'btn_inicio',
+        },
+      },
+      {
+        node_key: 'input_nome_empresa',
+        node_type: 'collect_input',
+        position_x: 980,
+        position_y: 180,
+        config: {
+          prompt_text: isRealEstate
+            ? 'Excelente! Para começarmos, qual é o nome da sua Imobiliária ou imobiliária/equipe que você representa?'
+            : 'Excelente! Para começarmos, qual é o nome da sua empresa ou negócio?',
+          var_key: 'nome_empresa',
+          next_node_key: 'btn_porte_equipe',
+        },
+      },
+      {
+        node_key: 'btn_porte_equipe',
+        node_type: 'send_buttons',
+        position_x: 1280,
+        position_y: 180,
+        config: {
+          text: isRealEstate
+            ? 'Quantos corretores fazem parte da sua equipe hoje?'
+            : 'Qual é o tamanho atual da sua equipe comercial ou de corretores?',
+          buttons: [
+            { reply_id: 'porte_1_5', title: '1 a 5 corretores', next_node_key: 'btn_investimento_anuncios' },
+            { reply_id: 'porte_6_15', title: '6 a 15 corretores', next_node_key: 'btn_investimento_anuncios' },
+            { reply_id: 'porte_mais_15', title: '+15 corretores', next_node_key: 'btn_investimento_anuncios' },
+          ],
+        },
+      },
+      {
+        node_key: 'btn_investimento_anuncios',
+        node_type: 'send_buttons',
+        position_x: 1580,
+        position_y: 180,
+        config: {
+          text: 'Qual a faixa de investimento mensal da sua empresa em anúncios e marketing?',
+          buttons: [
+            { reply_id: 'invest_ate_2k', title: 'Até R$ 2.000/mês', next_node_key: 'lista_gargalos' },
+            { reply_id: 'invest_2k_5k', title: 'R$ 2k a R$ 5k/mês', next_node_key: 'lista_gargalos' },
+            { reply_id: 'invest_acima_5k', title: 'Acima de R$ 5k/mês', next_node_key: 'lista_gargalos' },
+          ],
+        },
+      },
+      {
+        node_key: 'lista_gargalos',
+        node_type: 'send_list',
+        position_x: 1880,
+        position_y: 180,
+        config: {
+          text: 'Qual é o principal desafio comercial do seu negócio hoje?',
+          button_label: 'Ver Desafios',
+          sections: [
+            {
+              title: 'Principais Gargalos',
+              rows: [
+                {
+                  reply_id: 'desafio_leads_frios',
+                  title: 'Leads Desqualificados',
+                  description: 'Muitos contatos curiosos que não compram e desmotivam a equipe',
+                  next_node_key: 'input_responsavel',
+                },
+                {
+                  reply_id: 'desafio_pouco_volume',
+                  title: 'Baixo Volume',
+                  description: 'Falta de leads diários para manter os corretores aquecidos',
+                  next_node_key: 'input_responsavel',
+                },
+                {
+                  reply_id: 'desafio_conversao',
+                  title: 'Taxa de Conversão',
+                  description: 'Dificuldade em transformar contatos em visitas e propostas',
+                  next_node_key: 'input_responsavel',
+                },
+                {
+                  reply_id: 'desafio_processo',
+                  title: 'Atendimento Lento',
+                  description: 'Sem automação de WhatsApp e CRM estruturado',
+                  next_node_key: 'input_responsavel',
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        node_key: 'input_responsavel',
+        node_type: 'collect_input',
+        position_x: 2180,
+        position_y: 180,
+        config: {
+          prompt_text: 'Perfeito! Com quem temos o prazer de falar? (Por favor, digite seu nome e cargo na imobiliária/empresa):',
+          var_key: 'nome_responsavel',
+          next_node_key: 'input_whatsapp_lead',
+        },
+      },
+      {
+        node_key: 'input_whatsapp_lead',
+        node_type: 'collect_phone',
+        position_x: 2480,
+        position_y: 180,
+        config: {
+          prompt_text: 'Qual o seu melhor WhatsApp direto para enviarmos o diagnóstico personalizado?',
+          var_key: 'whatsapp_responsavel',
+          next_node_key: 'msg_conclusao',
+        },
+      },
+      {
+        node_key: 'msg_conclusao',
+        node_type: 'send_message',
+        position_x: 2780,
+        position_y: 180,
+        config: {
+          text: 'Muito obrigado {{vars.nome_responsavel}}! Analisamos as informações da {{vars.nome_empresa}} e identificamos oportunidades imediatas para acelerar sua geração de novos clientes.\n\nUm dos nossos estrategistas seniores entrará em contato em instantes no seu WhatsApp para apresentar o diagnóstico personalizado.',
+          next_node_key: 'handoff_especialista',
+        },
+      },
+      {
+        node_key: 'handoff_especialista',
+        node_type: 'handoff',
+        position_x: 3080,
+        position_y: 180,
+        config: { note: `Lead B2B qualificado: Assessoria de Marketing (${segmentTitle})` },
+      },
+    ],
+  };
+}
+
+/**
  * Funil Especializado de Consulta de Tarô por IA
  * 100% aderente aos limites estritos do WhatsApp e Typebot:
  * - Botões: máximo 3 por mensagem, títulos com até 20 caracteres
@@ -30,7 +233,6 @@ function buildTarotFlow(prompt: string): {
       match_type: 'contains',
     },
     nodes: [
-      // 1. ABERTURA
       {
         node_key: 'start',
         node_type: 'start',
@@ -89,8 +291,6 @@ function buildTarotFlow(prompt: string): {
         position_y: 540,
         config: { note: 'Solicitação de suporte no Funil de Tarô' },
       },
-
-      // 2. CONSULTA & ESCOLHA DE TEMAS (Lista Interativa WhatsApp)
       {
         node_key: 'lista_temas',
         node_type: 'send_list',
@@ -184,8 +384,6 @@ function buildTarotFlow(prompt: string): {
           next_node_key: 'checkout_pix_5',
         },
       },
-
-      // 3. PAGAMENTO PIX
       {
         node_key: 'checkout_pix_3',
         node_type: 'payment',
@@ -228,8 +426,6 @@ function buildTarotFlow(prompt: string): {
           ],
         },
       },
-
-      // 4. CONSULTA REALIZADA PELA IA (Oráculo ao Vivo)
       {
         node_key: 'ai_consulta_taro',
         node_type: 'ai_chat',
@@ -257,8 +453,6 @@ INSTRUÇÕES DE EXECUÇÃO:
           next_node_key: 'msg_leitura_completa',
         },
       },
-
-      // 5. ENTREGA DA CONSULTA
       {
         node_key: 'msg_leitura_completa',
         node_type: 'send_message',
@@ -304,6 +498,9 @@ INSTRUÇÕES DE EXECUÇÃO:
   };
 }
 
+/**
+ * Funil B2C para Imobiliárias que vendem/alugam imóveis diretamente ao consumidor final.
+ */
 function buildRealEstateFlow(): {
   name: string;
   trigger_config: { keywords: string[]; match_type: 'contains' };
@@ -569,13 +766,39 @@ function buildFallbackFlow(prompt: string): {
     return buildTarotFlow(prompt);
   }
 
-  // 2. Imobiliária
-  const isRealEstate = p.includes('imob') || p.includes('imóvel') || p.includes('imovel') || p.includes('corret');
+  // 2. Assessoria de Marketing / Agência / Tráfego Pago / Consultoria B2B
+  // Tem prioridade absoluta sobre imobiliária e clínica quando o serviço for de marketing/consultoria
+  const isMarketingOrAgency =
+    p.includes('marketing') ||
+    p.includes('assessoria') ||
+    p.includes('agência') ||
+    p.includes('agencia') ||
+    p.includes('tráfego') ||
+    p.includes('trafego') ||
+    p.includes('anúncio') ||
+    p.includes('anuncio') ||
+    p.includes('publicidade') ||
+    p.includes('growth') ||
+    p.includes('social media') ||
+    p.includes('copywriting') ||
+    p.includes('consultoria b2b') ||
+    p.includes('software b2b') ||
+    p.includes('gestão de tráfego');
+
+  if (isMarketingOrAgency) {
+    return buildMarketingAgencyFlow(prompt);
+  }
+
+  // 3. Imobiliária B2C (apenas se NÃO for marketing/assessoria para imobiliárias)
+  const isRealEstate =
+    (p.includes('imob') || p.includes('imóvel') || p.includes('imovel') || p.includes('corret') || p.includes('apartamento')) &&
+    !isMarketingOrAgency;
+
   if (isRealEstate) {
     return buildRealEstateFlow();
   }
 
-  // 3. Clínica Médica / Saúde estrita (NÃO aciona por 'consulta' isolado)
+  // 4. Clínica Médica / Saúde B2C (apenas se NÃO for marketing/assessoria para clínicas)
   const isHealth =
     (p.includes('clínica médica') ||
       p.includes('clinica medica') ||
@@ -586,13 +809,74 @@ function buildFallbackFlow(prompt: string): {
       p.includes('dentista') ||
       p.includes('odontolog') ||
       p.includes('exame laboratorial')) &&
-    !isTarotOrEsoteric;
+    !isTarotOrEsoteric &&
+    !isMarketingOrAgency;
 
   if (isHealth) {
     return buildHealthFlow();
   }
 
   return buildUniversalSalesFlow(prompt);
+}
+
+/**
+ * Normaliza e sanitiza nós gerados pela IA para garantir que nunca quebrem
+ * as regras de validação estritas do WhatsApp (Meta) e da arquitetura do WACRM.
+ */
+function normalizeGeneratedNodes(nodes: BuilderNode[]): BuilderNode[] {
+  if (!Array.isArray(nodes)) return [];
+
+  const knownKeys = new Set(nodes.map((n) => n.node_key));
+
+  return nodes.map((node, idx) => {
+    const config = { ...node.config };
+
+    // 1. Corrige campos de texto genéricos (message/body -> text)
+    if (node.node_type === 'send_message') {
+      config.text = String(config.text || config.message || config.body || 'Mensagem do assistente').trim();
+    }
+
+    // 2. Corrige inputs (prompt_text, var_key)
+    if (
+      node.node_type === 'collect_input' ||
+      node.node_type === 'collect_number' ||
+      node.node_type === 'collect_email' ||
+      node.node_type === 'collect_phone' ||
+      node.node_type === 'collect_date'
+    ) {
+      config.prompt_text = String(config.prompt_text || config.text || config.message || 'Por favor, informe:').trim();
+      const rawVar = String(config.var_key || `var_${node.node_key}`).trim();
+      config.var_key = /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(rawVar) ? rawVar : `var_${idx}`;
+    }
+
+    // 3. Sanitiza botões para respeitar o limite estrito do WhatsApp:
+    // - Máximo 3 botões
+    // - Título com no máximo 20 caracteres
+    if (node.node_type === 'send_buttons') {
+      config.text = String(config.text || config.message || 'Selecione uma opção:').trim();
+      const rawButtons = Array.isArray(config.buttons) ? (config.buttons as any[]) : [];
+      config.buttons = rawButtons.slice(0, 3).map((b, bIdx) => {
+        const rawTitle = String(b.title || `Opção ${bIdx + 1}`).trim();
+        const safeTitle = rawTitle.length > 20 ? rawTitle.slice(0, 20) : rawTitle;
+        return {
+          reply_id: String(b.reply_id || `btn_${node.node_key}_${bIdx}`).trim(),
+          title: safeTitle,
+          next_node_key: b.next_node_key && knownKeys.has(b.next_node_key) ? b.next_node_key : undefined,
+        };
+      });
+    }
+
+    // 4. Coordenadas padrão para o visual canvas
+    const position_x = typeof node.position_x === 'number' ? node.position_x : 60 + idx * 300;
+    const position_y = typeof node.position_y === 'number' ? node.position_y : 180;
+
+    return {
+      ...node,
+      position_x,
+      position_y,
+      config,
+    };
+  });
 }
 
 /**
@@ -682,11 +966,15 @@ export async function POST(request: Request) {
     const systemPrompt = `Você é um arquiteto sênior especialista em automação e funis de WhatsApp e Typebot para o CRM WACRM.
 Sua missão é criar a estrutura lógica completa de um funil em formato JSON.
 
-REGRAS CRÍTICAS DE VALIDAÇÃO (WHATSAPP META & TYPEBOT):
-1. 'send_buttons' DEVE TER NO MÁXIMO 3 BOTÕES! Nunca crie 4 botões em send_buttons. Se houver 4 ou mais opções, use OBRIGATORIAMENTE 'send_list' com 'sections' e 'rows'.
-2. O TÍTULO DE QUALQUER BOTÃO DEVE TER NO MÁXIMO 20 CARACTERES! Exemplo: "Tiragem 3 Cartas" (16 chars), "Liberar Consulta" (16 chars).
-3. Toda 'condition' DEVE conter 'subject': 'var', 'subject_key', 'operator', 'value', 'true_next', 'false_next'.
-4. PARA CONSULTAS (Tarô, Astrologia, Especialistas): A CONSULTA DEVE SER FEITA DIRETAMENTE PELA IA usando o nó 'ai_chat'! O nó 'ai_chat' deve conter um 'system_prompt' profundo com o papel do especialista e 'save_to_var', seguido de um nó 'send_message' exibindo a resposta ao usuário.
+REGRAS CRÍTICAS DE COMPREENSÃO DE NICHO (B2B vs B2C):
+1. ATENÇÃO MÁXIMA A ASSESSORIAS E SERVIÇOS B2B:
+   - Se o usuário pedir um funil para "assessoria de marketing para imobiliárias", "agência de tráfego para corretores", "consultoria para clínicas", "software para advogados", o negócio atendido é a ASSESSORIA/AGÊNCIA que quer atrair e qualificar DONOS/GESTORES dessas empresas para contratarem seus serviços!
+   - NUNCA crie um funil de venda de imóveis ("comprar ou alugar apartamento") quando o usuário pedir assessoria de marketing para imobiliárias! Pergunte: nome da imobiliária, quantidade de corretores na equipe, verba mensal em anúncios, principal gargalo comercial e agendamento de diagnóstico!
+2. NUNCA classifique como clínica médica algo que seja esotérico, espiritual, oráculo ou tarô! "Consulta de tarô" é leitura de cartas / entretenimento / autoconhecimento!
+3. REGRAS CRÍTICAS DE VALIDAÇÃO (WHATSAPP META & TYPEBOT):
+   - 'send_buttons' DEVE TER NO MÁXIMO 3 BOTÕES! Se houver 4 ou mais opções, use 'send_list' com 'sections' e 'rows'.
+   - O TÍTULO DE QUALQUER BOTÃO DEVE TER NO MÁXIMO 20 CARACTERES! (Limite estrito da API do WhatsApp). Ex: "Tiragem 3 Cartas", "Falar Consultor".
+   - Toda 'condition' DEVE conter 'subject': 'var', 'subject_key', 'operator', 'value', 'true_next', 'false_next'.
 
 ESTRUTURA DO JSON DE RESPOSTA:
 {
@@ -715,14 +1003,15 @@ Responda EXCLUSIVAMENTE o objeto JSON, sem nenhum texto introdutório ou cercas 
       const parsed = extractJsonFromText(generated.text) as any;
 
       if (parsed && Array.isArray(parsed.nodes) && parsed.nodes.length >= 2) {
+        const normalizedNodes = normalizeGeneratedNodes(parsed.nodes);
         const typebotJson = exportToTypebot(
           { name: parsed.name || 'Funil Gerado por IA', trigger_config: parsed.trigger_config },
-          parsed.nodes
+          normalizedNodes
         );
         return NextResponse.json({
           name: parsed.name || 'Funil Gerado por IA',
           trigger_config: parsed.trigger_config || { keywords: ['oi', 'ola'], match_type: 'contains' },
-          nodes: parsed.nodes,
+          nodes: normalizedNodes,
           typebot_json: typebotJson,
         });
       }

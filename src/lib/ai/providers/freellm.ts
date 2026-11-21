@@ -152,7 +152,7 @@ export async function generateFreeLlm(args: FreeLlmArgs): Promise<ProviderResult
     includeTools: boolean = enableTools,
   ): Promise<OpenAiStyleResponse> => {
     let res: Response
-    const perAttemptTimeout = Math.min(timeoutMs, 12000)
+    const perAttemptTimeout = Math.min(timeoutMs, 25000)
     try {
       const body: Record<string, unknown> = {
         model: attemptModel || 'auto',

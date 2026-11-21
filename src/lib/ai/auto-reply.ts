@@ -101,7 +101,7 @@ async function processInboundAiReply(args: DispatchArgs): Promise<void> {
 
     const { data: conv, error: convErr } = await db
       .from('conversations')
-      .select('assigned_agent_id, ai_autoreply_disabled, ai_reply_count')
+      .select('assigned_agent_id, ai_autoreply_disabled, ai_reply_count, channel_id')
       .eq('id', conversationId)
       .maybeSingle()
     if (convErr || !conv) return
@@ -136,7 +136,80 @@ async function processInboundAiReply(args: DispatchArgs): Promise<void> {
       latestUserMessage(messages),
     )
 
-    // Check if SDR agent is active for this tenant
+    // Check if an AI agent is bound specifically to this WhatsApp instance / channel
+    let activeAgentPreset: {
+      name: string
+      system_prompt: string
+      company_pitch?: string | null
+      objection_playbook?: Array<{ objection: string; response: string }>
+      handoff_rules?: {
+        min_bant_score?: number
+        auto_offer_meeting?: boolean
+        booking_url?: string
+      }
+    } | null = null
+
+    try {
+      if (conv.channel_id) {
+        // 1. Direct match on ai_agent_presets with whatsapp_channel_id
+        const { data: channelAgent } = await db
+          .from('ai_agent_presets')
+          .select('name, system_prompt, company_pitch, objection_playbook, handoff_rules')
+          .eq('account_id', accountId)
+          .eq('whatsapp_channel_id', conv.channel_id)
+          .eq('is_active', true)
+          .order('updated_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+
+        if (channelAgent) {
+          activeAgentPreset = channelAgent
+        } else {
+          // 2. Match on whatsapp_channels.ai_agent_id
+          const { data: ch } = await db
+            .from('whatsapp_channels')
+            .select('ai_agent_id')
+            .eq('id', conv.channel_id)
+            .maybeSingle()
+
+          if (ch?.ai_agent_id) {
+            const { data: linkedAgent } = await db
+              .from('ai_agent_presets')
+              .select('name, system_prompt, company_pitch, objection_playbook, handoff_rules')
+              .eq('id', ch.ai_agent_id)
+              .eq('account_id', accountId)
+              .eq('is_active', true)
+              .maybeSingle()
+
+            if (linkedAgent) {
+              activeAgentPreset = linkedAgent
+            }
+          }
+        }
+      }
+
+      // 3. Fallback: global active agent preset (not restricted to any single channel)
+      if (!activeAgentPreset) {
+        const { data: globalAgent } = await db
+          .from('ai_agent_presets')
+          .select('name, system_prompt, company_pitch, objection_playbook, handoff_rules')
+          .eq('account_id', accountId)
+          .is('whatsapp_channel_id', null)
+          .eq('is_active', true)
+          .order('is_favorite', { ascending: false })
+          .order('updated_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+
+        if (globalAgent) {
+          activeAgentPreset = globalAgent
+        }
+      }
+    } catch (agentLookupErr) {
+      console.warn('[ai auto-reply] agent preset lookup failed, falling back:', agentLookupErr)
+    }
+
+    // Resolve SDR persona and objection context
     let sdrContext:
       | {
           agentName?: string
@@ -147,25 +220,35 @@ async function processInboundAiReply(args: DispatchArgs): Promise<void> {
         }
       | undefined
 
-    try {
-      const { data: sdrData } = await db
-        .from('sdr_configurations')
-        .select('*')
-        .eq('account_id', accountId)
-        .eq('is_active', true)
-        .maybeSingle()
-
-      if (sdrData) {
-        sdrContext = {
-          agentName: sdrData.agent_name,
-          companyPitch: sdrData.company_pitch,
-          objections: sdrData.objection_playbook || [],
-          bookingUrl: sdrData.handoff_rules?.booking_url,
-          minBantScore: sdrData.handoff_rules?.min_bant_score,
-        }
+    if (activeAgentPreset) {
+      sdrContext = {
+        agentName: activeAgentPreset.name,
+        companyPitch: activeAgentPreset.company_pitch || undefined,
+        objections: activeAgentPreset.objection_playbook || [],
+        bookingUrl: activeAgentPreset.handoff_rules?.booking_url,
+        minBantScore: activeAgentPreset.handoff_rules?.min_bant_score,
       }
-    } catch {
-      // Best-effort SDR config lookup
+    } else {
+      try {
+        const { data: sdrData } = await db
+          .from('sdr_configurations')
+          .select('*')
+          .eq('account_id', accountId)
+          .eq('is_active', true)
+          .maybeSingle()
+
+        if (sdrData) {
+          sdrContext = {
+            agentName: sdrData.agent_name,
+            companyPitch: sdrData.company_pitch,
+            objections: sdrData.objection_playbook || [],
+            bookingUrl: sdrData.handoff_rules?.booking_url,
+            minBantScore: sdrData.handoff_rules?.min_bant_score,
+          }
+        }
+      } catch {
+        // Best-effort SDR config lookup
+      }
     }
 
     // Check if this contact replied to a recent campaign with a dedicated replyAgent
@@ -210,8 +293,13 @@ async function processInboundAiReply(args: DispatchArgs): Promise<void> {
       // Best-effort campaign agent resolution
     }
 
+    const effectiveUserPrompt =
+      campaignPromptOverride ||
+      activeAgentPreset?.system_prompt ||
+      config.systemPrompt
+
     const systemPrompt = buildSystemPrompt({
-      userPrompt: campaignPromptOverride || config.systemPrompt,
+      userPrompt: effectiveUserPrompt,
       mode: 'auto_reply',
       knowledge,
       sdrContext,

@@ -153,8 +153,9 @@ export function apiUrl(
   path: string,
   query?: Record<string, string | number | boolean | undefined | null>
 ): string {
+  const root = baseUrl.replace(/\/+$/, '');
   const suffix = path.startsWith('/') ? path : `/${path}`;
-  const url = new URL(`${baseUrl}/api/${N8N_API_VERSION}${suffix}`);
+  const url = new URL(`${root}/api/${N8N_API_VERSION}${suffix}`);
   if (query) {
     for (const [key, value] of Object.entries(query)) {
       if (value === undefined || value === null || value === '') continue;
@@ -286,6 +287,19 @@ function extractErrorMessage(body: unknown): string | null {
     if (typeof value === 'string' && value.trim()) return value.trim();
   }
   return null;
+}
+
+/** Clean up response text, extracting HTML title if a proxy or web server returned an error page. */
+function cleanResponseText(text: string, status: number): string {
+  const trimmed = text.trim();
+  if (trimmed.startsWith('<')) {
+    const titleMatch = trimmed.match(/<title>([^<]+)<\/title>/i);
+    if (titleMatch && titleMatch[1].trim()) {
+      return titleMatch[1].trim();
+    }
+    return `n8n server responded with status ${status}`;
+  }
+  return trimmed ? trimmed.slice(0, 300) : `n8n responded with status ${status}`;
 }
 
 /** Map an HTTP status onto a stable error code. */

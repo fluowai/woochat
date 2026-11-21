@@ -1926,7 +1926,8 @@
       "segment": "Segmento de vendas",
       "members": "Membros da equipe",
       "api": "Chaves de API",
-      "n8n": "n8n"
+      "n8n": "n8n",
+      "google-business": "Google Meu Negócio"
     },
     "groups": {
       "account": "Conta",
@@ -2197,7 +2198,9 @@
       "connectionDesc": "O URL da sua instância n8n e a chave de API criada no n8n (Definições → n8n API → Criar chave de API).",
       "baseUrlLabel": "URL da instância",
       "baseUrlHint": "O endereço base da sua instância n8n, por exemplo https://n8n.suaempresa.com.br",
+      "baseUrlRequired": "O URL da instância é obrigatório",
       "apiKeyLabel": "Chave de API",
+      "apiKeyRequired": "A chave de API é obrigatória",
       "apiKeyHint": "Criada no n8n em Definições → n8n API. É guardada cifrada e nunca é devolvida.",
       "webhookBaseUrlLabel": "URL de webhooks",
       "webhookBaseUrlHint": "Preencha apenas se o n8n usar um endereço diferente para os webhooks (variável WEBHOOK_URL).",

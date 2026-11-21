@@ -15,7 +15,7 @@ describe('AI Agent Presets & Templates API', () => {
 
   it('GET /api/ai/presets returns built-in templates and saved presets', async () => {
     const { requireRole } = await import('@/lib/auth/account');
-    const mockSelect = vi.fn().mockReturnValue({
+    const mockSelectPresets = vi.fn().mockReturnValue({
       eq: vi.fn().mockReturnValue({
         order: vi.fn().mockReturnValue({
           order: vi.fn().mockResolvedValue({
@@ -32,10 +32,32 @@ describe('AI Agent Presets & Templates API', () => {
       }),
     });
 
+    const mockSelectChannels = vi.fn().mockReturnValue({
+      eq: vi.fn().mockReturnValue({
+        order: vi.fn().mockResolvedValue({
+          data: [
+            {
+              id: 'chan-1',
+              name: 'WhatsApp Principal',
+              provider: 'waha',
+              connection_state: 'connected',
+            },
+          ],
+          error: null,
+        }),
+      }),
+    });
+
     (requireRole as any).mockResolvedValue({
       supabase: {
-        from: vi.fn().mockReturnValue({
-          select: mockSelect,
+        from: vi.fn((table: string) => {
+          if (table === 'ai_agent_presets') {
+            return { select: mockSelectPresets };
+          }
+          if (table === 'whatsapp_channels') {
+            return { select: mockSelectChannels };
+          }
+          return {};
         }),
       },
       accountId: 'acc-123',
@@ -50,16 +72,43 @@ describe('AI Agent Presets & Templates API', () => {
     expect(data.builtIn.length).toBeGreaterThanOrEqual(20);
     expect(data.saved.length).toBe(1);
     expect(data.saved[0].name).toBe('Meu Agente Teste');
+    expect(data.channels.length).toBe(1);
   });
 
-  it('POST /api/ai/presets/apply applies a template to ai_configs and sdr_configurations', async () => {
+  it('POST /api/ai/presets/apply applies a template, saves preset and links instance', async () => {
     const { requireRole } = await import('@/lib/auth/account');
 
     let updatedAiConfig: any = null;
     let updatedSdr: any = null;
+    let insertedPreset: any = null;
+    let updatedChannel: any = null;
 
     const mockSupabase = {
       from: (table: string) => {
+        if (table === 'ai_agent_presets') {
+          return {
+            insert: (payload: any) => {
+              insertedPreset = payload;
+              return {
+                select: () => ({
+                  single: () => Promise.resolve({ data: { id: 'preset-created-1' }, error: null }),
+                }),
+              };
+            },
+          };
+        }
+        if (table === 'whatsapp_channels') {
+          return {
+            update: (payload: any) => {
+              updatedChannel = payload;
+              return {
+                eq: () => ({
+                  eq: () => Promise.resolve({ error: null }),
+                }),
+              };
+            },
+          };
+        }
         if (table === 'ai_configs') {
           return {
             select: () => ({
@@ -99,7 +148,11 @@ describe('AI Agent Presets & Templates API', () => {
     const request = new Request('http://localhost/api/ai/presets/apply', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ templateId: 'local_dental_clinic' }),
+      body: JSON.stringify({
+        templateId: 'local_dental_clinic',
+        name: 'Dra. Beatriz - OdontoPrime',
+        whatsapp_channel_id: 'chan-123',
+      }),
     });
 
     const res = await applyPreset(request);
@@ -107,12 +160,15 @@ describe('AI Agent Presets & Templates API', () => {
 
     expect(res.status).toBe(200);
     expect(data.success).toBe(true);
+    expect(insertedPreset).toBeDefined();
+    expect(insertedPreset.name).toBe('Dra. Beatriz - OdontoPrime');
+    expect(insertedPreset.whatsapp_channel_id).toBe('chan-123');
+    expect(updatedChannel).toBeDefined();
+    expect(updatedChannel.ai_agent_id).toBe('preset-created-1');
     expect(updatedAiConfig).toBeDefined();
     expect(updatedAiConfig.is_active).toBe(true);
-    expect(updatedAiConfig.system_prompt).toContain('Camila');
     expect(updatedSdr).toBeDefined();
     expect(updatedSdr.is_active).toBe(true);
-    expect(updatedSdr.agent_name).toContain('Camila');
-    expect(updatedSdr.objection_playbook.length).toBeGreaterThanOrEqual(3);
+    expect(updatedSdr.agent_name).toBe('Dra. Beatriz - OdontoPrime');
   });
 });

@@ -2,6 +2,50 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-21 — Nomeação Personalizada de Agentes de IA & Roteamento por Instância Conectada de WhatsApp
+
+- **Contexto & Demanda**:
+  - Ao selecionar um dos 24 modelos de agentes de alta performance ou ao gerar um agente com IA, o usuário agora personaliza o nome de exibição do agente (ex: *"Dra. Beatriz - OdontoPrime"*), seleciona a instância do WhatsApp conectada à qual ele responderá (ou *"Todas as instâncias - Global"*), e o agente é salvo imediatamente na biblioteca *"Meus Agentes"*.
+- **Implementações**:
+  1. *Banco de Dados (`supabase/migrations/089_agent_instance_binding.sql`)*:
+     - Adicionadas colunas `whatsapp_channel_id` e `is_active` em `ai_agent_presets`.
+     - Adicionada coluna `ai_agent_id` em `whatsapp_channels`.
+     - Criados índices `idx_ai_agent_presets_channel` e `idx_whatsapp_channels_agent`.
+  2. *Motor de IA Multi-Instância (`src/lib/ai/auto-reply.ts`)*:
+     - Inclusão do `channel_id` na busca da conversa.
+     - Detecção automática de agente ativo exclusivo para a instância da mensagem inbound (`ai_agent_presets.whatsapp_channel_id` ou `whatsapp_channels.ai_agent_id`).
+     - Resolução contextual da persona: utiliza o nome customizado do agente, seu `system_prompt`, `company_pitch`, playbook de quebra de objeções e link de agendamento no prompt de auto-reply.
+     - Fallback suave para agentes globais da conta caso a instância não tenha agente exclusivo.
+  3. *APIs de Presets & Ativação (`src/app/api/ai/presets/`)*:
+     - `route.ts`: Retorna saved presets com join de canais WhatsApp e lista de instâncias conectadas da conta; `POST` persiste a vinculação da instância.
+     - `apply/route.ts`: Aceita `name`, `whatsapp_channel_id`, `companyPitch` e `bookingUrl`. Salva em `ai_agent_presets`, vincula `whatsapp_channels.ai_agent_id` e ativa o auto-reply na conta.
+     - `[id]/route.ts`: Adicionado método `PATCH` para edição de nome, canal vinculado, toggle de ativação/pausa e limpeza de vínculo no `DELETE`.
+  4. *Interface do Usuário (`src/components/agents/agent-templates-tab.tsx`)*:
+     - Modal interativo "Configurar & Ativar Agente de IA" ao clicar em "Usar Modelo" em qualquer um dos 24 templates.
+     - Seletor de instâncias do WhatsApp exibindo status (online/offline), nome da instância, telefone e provedor (WAHA / Meta).
+     - Cards em "Meus Agentes Salvos" agora mostram badge da instância vinculada (`📱 [Instância]` ou `🌐 Global`), badge Ativo/Pausado, toggle de ativação rápida, botão de reatribuir instância e exclusão.
+     - Seletor de instância integrado no modal de geração com IA.
+- **Validação**:
+  - `npx tsc --noEmit`: 0 erros de tipagem.
+  - Vitest: 176 arquivos de teste e 1735 testes aprovados (100% verde).
+
+## 2026-11-21 — Correção de Ambiguidade B2B vs B2C: Funil de Assessoria de Marketing para Imobiliárias
+
+- **Diagnóstico da Falha**:
+  - Ao pedir um "funil para qualificar leads para assessoria de marketing para imobiliárias", o sistema gerava um funil de venda e locação de apartamentos ("Olá! Seja bem-vindo à nossa Imobiliária 🏢 / Comprar ou Alugar Imóvel / Qual seu orçamento?").
+  - Causa raiz: Na classificação em `src/app/api/flows/ai-generate/route.ts`, qualquer menção a `imob` ou `imóvel` caía diretamente em `isRealEstate`, que assumia que o cliente era uma imobiliária vendendo imóveis para pessoas físicas (B2C), ignorando que a oferta era de **prestação de serviços de marketing B2B PARA imobiliárias**.
+- **Solução Implementada**:
+  - `src/app/api/flows/ai-generate/route.ts`:
+    - Criado o classificador e gerador especializado `buildMarketingAgencyFlow`: identifica quando a demanda envolve `marketing`, `assessoria`, `agência`, `tráfego pago` ou `consultoria B2B`, mesmo quando direcionada ao nicho imobiliário ou de saúde.
+    - O funil gerado agora qualifica o **dono/gestor da imobiliária**: pergunta o nome da imobiliária, quantidade de corretores na equipe, verba mensal de anúncios, principais gargalos de vendas (leads desqualificados, pouco volume, falta de processo) e agenda sessão de diagnóstico com a assessoria.
+    - Priorização rígida: `isMarketingOrAgency` agora é checado **antes** de qualquer classificação B2C imobiliária ou de saúde, garantindo que `isRealEstate` e `isHealth` nunca capturem solicitações de assessoria/agência/tráfego.
+    - Sanitização e normalização automática (`normalizeGeneratedNodes`): mapeia campos como `config.message` para `config.text`/`prompt_text`, trunca títulos de botões para o limite estrito do WhatsApp (20 caracteres) e garante conformidade de 100% com o validador.
+    - `systemPrompt` da IA atualizado com diretrizes explícitas sobre diferenciação entre serviços B2B para empresas vs venda direta ao consumidor final.
+  - `src/lib/ai/providers/freellm.ts`:
+    - Aumentado o `perAttemptTimeout` de 12s para 25s, evitando que gerações complexas de JSON com múltiplos nós sofram timeout prematuro.
+  - Testes: Adicionados testes em `src/app/api/flows/ai-generate/route.test.ts` validando a geração correta do funil de assessoria de marketing sem nenhuma pergunta de compra/aluguel de apartamentos e com 0 erros de validação.
+
+
 - [2026-11-20] Correções da auditoria funcional · isolamento do WooCalls, configuração de revenda resolvida no servidor, submissão e retomada de formulários protegidas contra concorrência, estado de licença fora do versionamento, versão mínima do Node e metadados do MCP. A função de estado da conexão WAHA foi movida para a biblioteca compartilhada para cumprir o contrato de rotas do Next.js.
 - [2026-11-20] Auditoria funcional do WACRM · inventário das telas e handlers, execução da suíte e registro de correções prioritárias e lacunas de homologação · [Relatório da auditoria](AUDITORIA_FUNCIONAL_WACRM_2026-11-20.md).
 
