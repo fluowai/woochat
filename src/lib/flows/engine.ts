@@ -41,6 +41,7 @@ import {
   engineSendInteractiveButtons,
   engineSendInteractiveList,
   engineSendMedia,
+  engineSendVoice,
   engineSendText,
 } from "./meta-send";
 import { decideFallback, resolveFallbackPolicy } from "./fallback";
@@ -62,6 +63,7 @@ import {
   type SendButtonsNodeConfig,
   type SendListNodeConfig,
   type SendMediaNodeConfig,
+  type SendVoiceNodeConfig,
   type SendMessageNodeConfig,
   type SetTagNodeConfig,
   type StartNodeConfig,
@@ -211,6 +213,7 @@ export function isAutoAdvancing(node_type: string): boolean {
     node_type === "start" ||
     node_type === "send_message" ||
     node_type === "send_media" ||
+    node_type === "send_voice" ||
     node_type === "condition" ||
     node_type === "set_tag" ||
     node_type === "embed" ||
@@ -943,6 +946,19 @@ async function advanceFromNodeKey(
           detail: err instanceof Error ? err.message : String(err),
         });
         await endRun(db, run.id, "failed", "send_media_failed");
+        return { outcome: "completed" };
+      }
+      currentKey = cfg.next_node_key;
+      continue;
+    }
+    if (node.node_type === "send_voice") {
+      const cfg = node.config as unknown as SendVoiceNodeConfig;
+      try {
+        const result = await engineSendVoice({ accountId: run.account_id, userId: run.user_id, conversationId: run.conversation_id!, contactId: run.contact_id!, text: interpolateVars(cfg.text, run.vars), voiceProfileId: cfg.voice_profile_id, speed: cfg.speed });
+        await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "send_voice", whatsapp_message_id: result.whatsapp_message_id });
+      } catch (err) {
+        await logEvent(db, run.id, "error", node.node_key, { reason: "send_voice_failed", detail: err instanceof Error ? err.message : String(err) });
+        await endRun(db, run.id, "failed", "send_voice_failed");
         return { outcome: "completed" };
       }
       currentKey = cfg.next_node_key;

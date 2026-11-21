@@ -9,8 +9,10 @@ import { logAiUsage } from './usage'
 import { latestUserMessage } from './query'
 import {
   engineSendText,
+  engineSendMedia,
   loadAccountMetaCredentials,
 } from '@/lib/flows/meta-send'
+import { synthesizeSpeech } from '@/lib/voice/voicebox-client'
 import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
 
@@ -147,6 +149,10 @@ async function processInboundAiReply(args: DispatchArgs): Promise<void> {
         auto_offer_meeting?: boolean
         booking_url?: string
       }
+      voice_enabled?: boolean
+      voice_profile_id?: string | null
+      voice_reply_mode?: 'text' | 'voice' | 'text_and_voice'
+      voice_speed?: number | null
     } | null = null
 
     try {
@@ -154,7 +160,7 @@ async function processInboundAiReply(args: DispatchArgs): Promise<void> {
         // 1. Direct match on ai_agent_presets with whatsapp_channel_id
         const { data: channelAgent } = await db
           .from('ai_agent_presets')
-          .select('name, system_prompt, company_pitch, objection_playbook, handoff_rules')
+          .select('name, system_prompt, company_pitch, objection_playbook, handoff_rules, voice_enabled, voice_profile_id, voice_reply_mode, voice_speed')
           .eq('account_id', accountId)
           .eq('whatsapp_channel_id', conv.channel_id)
           .eq('is_active', true)
@@ -175,7 +181,7 @@ async function processInboundAiReply(args: DispatchArgs): Promise<void> {
           if (ch?.ai_agent_id) {
             const { data: linkedAgent } = await db
               .from('ai_agent_presets')
-              .select('name, system_prompt, company_pitch, objection_playbook, handoff_rules')
+              .select('name, system_prompt, company_pitch, objection_playbook, handoff_rules, voice_enabled, voice_profile_id, voice_reply_mode, voice_speed')
               .eq('id', ch.ai_agent_id)
               .eq('account_id', accountId)
               .eq('is_active', true)
@@ -192,7 +198,7 @@ async function processInboundAiReply(args: DispatchArgs): Promise<void> {
       if (!activeAgentPreset) {
         const { data: globalAgent } = await db
           .from('ai_agent_presets')
-          .select('name, system_prompt, company_pitch, objection_playbook, handoff_rules')
+          .select('name, system_prompt, company_pitch, objection_playbook, handoff_rules, voice_enabled, voice_profile_id, voice_reply_mode, voice_speed')
           .eq('account_id', accountId)
           .is('whatsapp_channel_id', null)
           .eq('is_active', true)
@@ -355,14 +361,35 @@ async function processInboundAiReply(args: DispatchArgs): Promise<void> {
     }
     if (claimed !== true) return
 
-    await engineSendText({
-      accountId,
-      userId: configOwnerUserId,
-      conversationId,
-      contactId,
-      text,
-      aiGenerated: true,
-    })
+    const { data: voiceConfig } = await db.from('voicebox_configs').select('enabled, default_voice_id, default_speed, fallback_to_text, max_chars').eq('account_id', accountId).maybeSingle()
+    const voiceMode = activeAgentPreset?.voice_enabled ? (activeAgentPreset.voice_reply_mode || 'voice') : 'text'
+    const shouldSpeak = Boolean(voiceConfig?.enabled && activeAgentPreset?.voice_enabled && voiceMode !== 'text')
+    let voiceSent = false
+
+    if (shouldSpeak && text.length <= (voiceConfig?.max_chars || 1200)) {
+      try {
+        const speech = await synthesizeSpeech(text, activeAgentPreset?.voice_profile_id || voiceConfig?.default_voice_id || 'woochat-consultant-pt')
+        const match = speech.audioUrl.match(/^data:([^;]+);base64,(.+)$/)
+        if (match) {
+          const path = `account-${accountId}/voicebox/${Date.now()}-${crypto.randomUUID()}.ogg`
+          const upload = await db.storage.from('chat-media').upload(path, Buffer.from(match[2], 'base64'), { contentType: match[1] || 'audio/ogg', upsert: false })
+          if (!upload.error) {
+            const { data: publicData } = db.storage.from('chat-media').getPublicUrl(path)
+            await engineSendMedia({ accountId, userId: configOwnerUserId, conversationId, contactId, kind: 'audio', link: publicData.publicUrl, aiGenerated: true })
+            voiceSent = true
+          }
+        } else if (/^https?:\/\//.test(speech.audioUrl)) {
+          await engineSendMedia({ accountId, userId: configOwnerUserId, conversationId, contactId, kind: 'audio', link: speech.audioUrl, aiGenerated: true })
+          voiceSent = true
+        }
+      } catch (voiceError) {
+        console.warn('[ai auto-reply] Voicebox failed; falling back to text:', voiceError)
+      }
+    }
+
+    if (!voiceSent || voiceMode === 'text_and_voice') {
+      await engineSendText({ accountId, userId: configOwnerUserId, conversationId, contactId, text, aiGenerated: true })
+    }
   } catch (err) {
     console.error('[ai auto-reply] dispatch failed:', err)
   }

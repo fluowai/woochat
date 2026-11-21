@@ -57,6 +57,9 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       nextChannelId = raw && raw !== 'all' ? String(raw).trim() : null;
       updates.whatsapp_channel_id = nextChannelId;
     }
+    for (const key of ['voice_enabled', 'voice_profile_id', 'voice_reply_mode', 'voice_speed'] as const) {
+      if (key in body) updates[key] = body[key];
+    }
 
     // Booking URL inside handoff_rules
     if (body.booking_url !== undefined) {

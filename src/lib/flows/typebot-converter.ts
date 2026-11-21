@@ -174,6 +174,11 @@ export function importFromTypebot(rawJson: unknown): {
         case 'image':
         case 'video':
         case 'audio': {
+          const wooChatVoice = (content as { woochat_voice?: { text?: string; voice_profile_id?: string; speed?: number } }).woochat_voice;
+          if (wooChatVoice) {
+            nodes.push({ node_key: nodeKey, node_type: 'send_voice', position_x: posX, position_y: posY, config: { text: String(wooChatVoice.text || ''), voice_profile_id: String(wooChatVoice.voice_profile_id || 'woochat-consultant-pt'), speed: Number(wooChatVoice.speed || 1), next_node_key: nextKey } });
+            break;
+          }
           const kind = blockType === 'audio' ? 'audio' : blockType === 'video' ? 'video' : 'image';
           const url = String(content.url || options.url || '');
           nodes.push({
@@ -554,6 +559,19 @@ export function exportToTypebot(
         content = {
           url: String(cfg.media_url || ''),
           caption: String(cfg.caption || ''),
+        };
+        break;
+      }
+      case 'send_voice': {
+        blockType = 'audio';
+        content = {
+          url: '',
+          caption: String(cfg.text || ''),
+          woochat_voice: {
+            text: String(cfg.text || ''),
+            voice_profile_id: String(cfg.voice_profile_id || 'woochat-consultant-pt'),
+            speed: Number(cfg.speed || 1),
+          },
         };
         break;
       }

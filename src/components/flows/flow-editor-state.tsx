@@ -169,6 +169,8 @@ export function defaultConfigFor(type: NodeType): Record<string, unknown> {
         filename: "",
         next_node_key: "",
       };
+    case "send_voice":
+      return { text: "", voice_profile_id: "woochat-consultant-pt", speed: 1, next_node_key: "" };
     case "collect_input":
       return {
         prompt_text: "",

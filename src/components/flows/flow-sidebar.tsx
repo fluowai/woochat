@@ -78,6 +78,15 @@ export const SIDEBAR_SECTIONS: {
         borderClass: 'hover:border-cyan-500/50',
       },
       {
+        type: 'send_voice',
+        label: 'Resposta por voz',
+        description: 'Converte texto em nota de voz WooChat pelo Voicebox',
+        icon: Headphones,
+        colorClass: 'text-orange-400',
+        bgClass: 'bg-orange-500/10',
+        borderClass: 'hover:border-orange-500/50',
+      },
+      {
         type: 'embed',
         label: 'Incorporar Web',
         description: 'Incorpora iFrame, página web ou player interativo',

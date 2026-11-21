@@ -303,6 +303,13 @@ function validateNode(
       }
       break;
     }
+    case "send_voice": {
+      const cfg = node.config as { text?: string; next_node_key?: string };
+      if (!cfg.text?.trim()) issues.push({ severity: "error", scope: "node", node_key: node.node_key, field: "text", message: "O texto da resposta por voz é obrigatório." });
+      if (!cfg.next_node_key) issues.push({ severity: "error", scope: "node", node_key: node.node_key, field: "next_node_key", message: "A próxima etapa da resposta por voz é obrigatória." });
+      else if (!knownKeys.has(cfg.next_node_key)) issues.push({ severity: "error", scope: "node", node_key: node.node_key, field: "next_node_key", message: `A próxima etapa ${cfg.next_node_key} não existe.` });
+      break;
+    }
 
     case "send_buttons": {
       const cfg = node.config as {
@@ -822,6 +829,7 @@ function outgoingEdges(node: NodeInput): string[] {
     case "start":
     case "send_message":
     case "send_media":
+    case "send_voice":
     case "collect_input":
     case "set_tag":
     case "embed":

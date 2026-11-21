@@ -29,6 +29,7 @@ import {
   GitFork,
   Globe,
   Hash,
+  Headphones,
   Inbox,
   Layers,
   ListChecks,
@@ -65,6 +66,7 @@ export type NodeType =
   | 'start'
   | 'send_message'
   | 'send_media'
+  | 'send_voice'
   | 'embed'
   | 'meta_flow'
   // Inputs
@@ -173,6 +175,12 @@ export const NODE_META: Record<
     slugSeed: 'Send media',
     icon: Paperclip,
     color: 'text-cyan-400',
+    category: 'messaging',
+  },
+  send_voice: {
+    slugSeed: 'Send voice',
+    icon: Headphones,
+    color: 'text-orange-400',
     category: 'messaging',
   },
   embed: {
@@ -368,6 +376,7 @@ const NODE_HUE: Record<NodeType, { l: number; c: number; h: number }> = {
   // Messaging
   send_message: { l: 0.6, c: 0.18, h: 293 }, // violet
   send_media: { l: 0.65, c: 0.12, h: 210 }, // sky
+  send_voice: { l: 0.68, c: 0.18, h: 42 }, // WooChat orange
   embed: { l: 0.63, c: 0.15, h: 240 }, // blue
   meta_flow: { l: 0.68, c: 0.22, h: 45 }, // BRAND PRIMARY ORANGE
 

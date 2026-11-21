@@ -17,6 +17,7 @@ import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity'
 import { assertConversationInAccount } from '@/lib/whatsapp/conversation-scope'
 import { wahaProvider } from '@/lib/whatsapp/providers/waha-provider'
 import { supabaseAdmin } from './admin-client'
+import { synthesizeSpeech } from '@/lib/voice/voicebox-client'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('LibErrors')
@@ -330,6 +331,7 @@ interface SendMediaEngineArgs {
   caption?: string
   /** Document-only; ignored by Meta for image/video. */
   filename?: string
+  aiGenerated?: boolean
 }
 
 /**
@@ -437,6 +439,7 @@ export async function engineSendMedia(
     content_text: args.caption ?? null,
     message_id: waMessageId,
     status: 'sent',
+    ai_generated: args.aiGenerated ?? false,
   })
   if (msgErr) {
     throw new Error(t('send.dbInsertFailed', { message: msgErr.message }))
@@ -453,6 +456,24 @@ export async function engineSendMedia(
     .eq('account_id', args.accountId)
 
   return { whatsapp_message_id: waMessageId }
+}
+
+export async function engineSendVoice(args: {
+  accountId: string; userId: string; conversationId: string; contactId: string;
+  text: string; voiceProfileId?: string; speed?: number;
+}): Promise<{ whatsapp_message_id: string }> {
+  const speech = await synthesizeSpeech(args.text, args.voiceProfileId || 'woochat-consultant-pt')
+  let link = speech.audioUrl
+  const match = link.match(/^data:([^;]+);base64,(.+)$/)
+  if (match) {
+    const path = `account-${args.accountId}/voicebox/${Date.now()}-${crypto.randomUUID()}.ogg`
+    const storage = supabaseAdmin().storage.from('chat-media')
+    const upload = await storage.upload(path, Buffer.from(match[2], 'base64'), { contentType: match[1] || 'audio/ogg', upsert: false })
+    if (upload.error) throw upload.error
+    link = storage.getPublicUrl(path).data.publicUrl
+  }
+  if (!/^https?:\/\//.test(link)) throw new Error('Voicebox did not return a public audio URL')
+  return engineSendMedia({ ...args, kind: 'audio', link })
 }
 
 interface SendInteractiveButtonsEngineArgs {

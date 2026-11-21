@@ -97,6 +97,13 @@ export interface SendMediaNodeConfig {
   next_node_key: string;
 }
 
+export interface SendVoiceNodeConfig {
+  text: string;
+  voice_profile_id?: string;
+  speed?: number;
+  next_node_key: string;
+}
+
 export interface HandoffNodeConfig {
   /** Optional internal note written to flow_run_events.payload.note. */
   note?: string;
@@ -367,6 +374,7 @@ export type FlowNodeConfig =
   | { node_type: "send_buttons"; config: SendButtonsNodeConfig }
   | { node_type: "send_list"; config: SendListNodeConfig }
   | { node_type: "send_media"; config: SendMediaNodeConfig }
+  | { node_type: "send_voice"; config: SendVoiceNodeConfig }
   | { node_type: "embed"; config: EmbedNodeConfig }
   | { node_type: "meta_flow"; config: MetaFlowNodeConfig }
   // Inputs

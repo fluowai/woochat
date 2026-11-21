@@ -23,6 +23,7 @@ import { N8nSettings } from '@/components/settings/n8n-settings';
 import { RoutingSettings } from '@/components/settings/routing-settings';
 import { IntegrationsTab } from '@/components/settings/integrations-tab';
 import { GoogleBusinessTab } from '@/components/settings/google-business-tab';
+import { VoiceboxSettings } from '@/components/settings/voicebox-settings';
 import {
   resolveSection,
   SECTION_META,
@@ -84,6 +85,7 @@ function SettingsPageInner() {
     appearance: <AppearancePanel />,
     whatsapp: <WhatsAppConfig />,
     'google-business': <GoogleBusinessTab />,
+    voicebox: <VoiceboxSettings />,
     integrations: <IntegrationsTab />,
     routing: <RoutingSettings />,
     templates: <TemplateManager />,

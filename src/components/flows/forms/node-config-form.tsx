@@ -132,6 +132,15 @@ export function NodeConfigForm({
         />
       );
 
+    case "send_voice":
+      return (
+        <>
+          <TextRow label="Texto para sintetizar" value={(cfg as { text?: string }).text ?? ""} onChange={(v) => onUpdateConfig({ text: v })} rows={3} />
+          <div className="grid grid-cols-2 gap-2"><div><label className="mb-1 block text-xs text-muted-foreground">Perfil de voz</label><Input value={(cfg as { voice_profile_id?: string }).voice_profile_id ?? "woochat-consultant-pt"} onChange={(e) => onUpdateConfig({ voice_profile_id: e.target.value })} /></div><div><label className="mb-1 block text-xs text-muted-foreground">Velocidade</label><Input type="number" min="0.5" max="2" step="0.05" value={(cfg as { speed?: number }).speed ?? 1} onChange={(e) => onUpdateConfig({ speed: Number(e.target.value) })} /></div></div>
+          <NextNodeRow value={(cfg as { next_node_key?: string }).next_node_key ?? ""} allNodes={allNodes} currentKey={node.node_key} onChange={(v) => onUpdateConfig({ next_node_key: v })} label={t("advancesTo")} />
+        </>
+      );
+
     case "collect_input":
       return (
         <>

@@ -69,6 +69,12 @@ export async function POST(request: Request) {
     const whatsappChannelId =
       rawChannelId && rawChannelId !== 'all' ? String(rawChannelId).trim() : null;
     const isActive = body?.is_active !== undefined ? Boolean(body?.is_active) : true;
+    const voiceEnabled = Boolean(body?.voice_enabled);
+    const voiceProfileId = typeof body?.voice_profile_id === 'string' ? body.voice_profile_id.trim() : null;
+    const voiceReplyMode = ['text', 'voice', 'text_and_voice'].includes(body?.voice_reply_mode)
+      ? body.voice_reply_mode
+      : (voiceEnabled ? 'voice' : 'text');
+    const voiceSpeed = typeof body?.voice_speed === 'number' ? body.voice_speed : null;
 
     if (!name || !systemPrompt) {
       return NextResponse.json(
@@ -98,6 +104,10 @@ export async function POST(request: Request) {
         is_favorite: Boolean(body?.is_favorite),
         whatsapp_channel_id: whatsappChannelId,
         is_active: isActive,
+        voice_enabled: voiceEnabled,
+        voice_profile_id: voiceProfileId,
+        voice_reply_mode: voiceReplyMode,
+        voice_speed: voiceSpeed,
       })
       .select('*, whatsapp_channel:whatsapp_channels(id, name, phone_number_id, provider, connection_state)')
       .single();

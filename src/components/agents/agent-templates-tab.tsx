@@ -73,6 +73,9 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
   const [targetChannelId, setTargetChannelId] = useState<string>('all');
   const [companyPitchInput, setCompanyPitchInput] = useState('');
   const [bookingUrlInput, setBookingUrlInput] = useState('');
+  const [voiceEnabledInput, setVoiceEnabledInput] = useState(false);
+  const [voiceProfileInput, setVoiceProfileInput] = useState('woochat-consultant-pt');
+  const [voiceReplyModeInput, setVoiceReplyModeInput] = useState('voice');
 
   // AI Generator State
   const [generatorOpen, setGeneratorOpen] = useState(false);
@@ -174,6 +177,9 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
     setCompanyPitchInput(preset.company_pitch || '');
     setBookingUrlInput(preset.handoff_rules?.booking_url || '');
     setTargetChannelId(preset.whatsapp_channel_id || 'all');
+    setVoiceEnabledInput(Boolean(preset.voice_enabled));
+    setVoiceProfileInput(preset.voice_profile_id || 'woochat-consultant-pt');
+    setVoiceReplyModeInput(preset.voice_reply_mode || 'voice');
   }
 
   // Confirma a ativação e vinculação da instância
@@ -192,6 +198,9 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
             whatsapp_channel_id: targetChannelId,
             companyPitch: companyPitchInput.trim(),
             bookingUrl: bookingUrlInput.trim(),
+            voice_enabled: voiceEnabledInput,
+            voice_profile_id: voiceProfileInput,
+            voice_reply_mode: voiceReplyModeInput,
           }
         : {
             presetId: configuringPreset.id,
@@ -199,6 +208,9 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
             whatsapp_channel_id: targetChannelId,
             companyPitch: companyPitchInput.trim(),
             bookingUrl: bookingUrlInput.trim(),
+            voice_enabled: voiceEnabledInput,
+            voice_profile_id: voiceProfileInput,
+            voice_reply_mode: voiceReplyModeInput,
           };
 
       const res = await fetch('/api/ai/presets/apply', {
@@ -864,6 +876,14 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
                 onChange={(e) => setBookingUrlInput(e.target.value)}
                 className="text-xs h-9"
               />
+            </div>
+
+            <div className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-3 space-y-3">
+              <div className="flex items-center justify-between">
+                <div><Label className="text-xs font-semibold">Responder por voz WooChat</Label><p className="text-[11px] text-muted-foreground">Síntese em português do Brasil usando o Voicebox.</p></div>
+                <input type="checkbox" checked={voiceEnabledInput} onChange={(e) => setVoiceEnabledInput(e.target.checked)} className="h-4 w-4 accent-orange-500" />
+              </div>
+              {voiceEnabledInput && <div className="grid gap-3 sm:grid-cols-2"><div><Label className="text-[11px]">Perfil de voz</Label><Select value={voiceProfileInput} onValueChange={(val) => setVoiceProfileInput(val ?? '')}><SelectTrigger className="mt-1 text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="woochat-consultant-pt">WooChat Consultor</SelectItem><SelectItem value="woochat-specialist-pt">WooChat Especialista</SelectItem><SelectItem value="cloned-agent-default">Voz personalizada</SelectItem></SelectContent></Select></div><div><Label className="text-[11px]">Formato</Label><Select value={voiceReplyModeInput} onValueChange={(val) => setVoiceReplyModeInput(val ?? '')}><SelectTrigger className="mt-1 text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="voice">Somente voz</SelectItem><SelectItem value="text_and_voice">Texto e voz</SelectItem></SelectContent></Select></div></div>}
             </div>
           </div>
 

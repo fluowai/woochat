@@ -27,6 +27,12 @@ export async function POST(request: Request) {
       rawChannelId && rawChannelId !== 'all' ? String(rawChannelId).trim() : null;
     const customPitch = typeof body?.companyPitch === 'string' ? body.companyPitch.trim() : null;
     const customBookingUrl = typeof body?.bookingUrl === 'string' ? body.bookingUrl.trim() : null;
+    const voiceEnabled = Boolean(body?.voice_enabled);
+    const voiceProfileId = typeof body?.voice_profile_id === 'string' ? body.voice_profile_id.trim() : null;
+    const voiceReplyMode = ['text', 'voice', 'text_and_voice'].includes(body?.voice_reply_mode)
+      ? body.voice_reply_mode
+      : (voiceEnabled ? 'voice' : 'text');
+    const voiceSpeed = typeof body?.voice_speed === 'number' ? body.voice_speed : null;
 
     let targetAgent: {
       name: string;
@@ -115,6 +121,10 @@ export async function POST(request: Request) {
           company_pitch: targetAgent.companyPitch,
           whatsapp_channel_id: whatsappChannelId,
           is_active: true,
+          voice_enabled: voiceEnabled,
+          voice_profile_id: voiceProfileId,
+          voice_reply_mode: voiceReplyMode,
+          voice_speed: voiceSpeed,
           updated_at: new Date().toISOString(),
           ...(customBookingUrl !== null
             ? {
@@ -152,6 +162,10 @@ export async function POST(request: Request) {
           sample_messages: targetAgent.sampleMessages || [],
           whatsapp_channel_id: whatsappChannelId,
           is_active: true,
+          voice_enabled: voiceEnabled,
+          voice_profile_id: voiceProfileId,
+          voice_reply_mode: voiceReplyMode,
+          voice_speed: voiceSpeed,
         })
         .select('id')
         .single();
