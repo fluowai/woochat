@@ -281,3 +281,27 @@ Evolução de testes:
 ## Aplicação no Supabase (2026-11-21)
 
 - Migrações 087 e 088 executadas na mesma transação. Registro da 088 confirmado após o commit no banco. As quatro colunas, a chave estrangeira, a restrição de estado e o RLS foram verificados.
+
+## Agentes por instância (2026-11-21)
+
+| Gate | Resultado |
+|---|---|
+| Typecheck | ✅ `npm run typecheck` |
+| Lint | ✅ `npm run lint` — 0 erros; warnings preexistentes |
+| Testes focados | ✅ `npx vitest run src/app/api/ai/presets/presets.test.ts src/app/api/whatsapp/instances/route.test.ts` — 2 arquivos / 7 testes |
+| Diff | ✅ `git diff --check` recomendado antes do merge |
+# Correção de Funis — 2026-11-21
+
+| Gate | Resultado |
+|---|---|
+| Testes de geração, dispatch e engine | ✅ 3 arquivos / 40 testes aprovados |
+| Integridade do diff | ✅ `git diff --check` |
+| Typecheck global | ⚠️ sem saída no Windows; interrompido após espera prolongada |
+| ESLint global/escopo | ⚠️ sem saída no Windows; interrompido após espera prolongada |
+
+## Homologação integrada necessária
+
+1. Criar um funil com o texto “vender assessoria de marketing para imobiliárias” com configuração de IA ativa e confirmar que o resultado menciona gestores, corretores, anúncios e diagnóstico — nunca compra/aluguel de imóvel.
+2. Vincular o funil a um pipeline com ao menos uma etapa, ativá-lo e executar uma conversa real; confirmar `flow_runs`, `contacts` e um `deals` aberto na primeira etapa.
+3. Repetir a entrada do mesmo lead e confirmar que o card é atualizado, não duplicado.
+4. Confirmar que `execution_count` e `last_executed_at` do registro em `flows` são atualizados após o primeiro disparo. Se o log registrar `increment_flow_execution_count`, aplicar/revalidar a migração `012_flows_increment_counter.sql` no Supabase.

@@ -928,6 +928,22 @@ function extractJsonFromText(text: string): Record<string, unknown> | null {
   return null;
 }
 
+/**
+ * The model can follow the JSON contract and still misunderstand the offer.
+ * Keep this guard deterministic: a B2B marketing request must never become a
+ * consumer property-sales funnel just because the model returned valid JSON.
+ */
+function isConsumerRealEstateMismatch(prompt: string, nodes: BuilderNode[]): boolean {
+  const request = prompt.toLowerCase();
+  const asksForMarketing = /(marketing|assessoria|agênc|agenc|tráfego|trafego|publicidade|social media|growth|consultoria)/i.test(request);
+  const asksForRealEstate = /(imob|imóv|imov|corret|apartamento|casa)/i.test(request);
+  if (!asksForMarketing || !asksForRealEstate) return false;
+
+  const generated = JSON.stringify(nodes).toLowerCase();
+  return /(comprar imóvel|comprar im[oó]vel|alugar im[oó]vel|venda de im[oó]veis|apartamento|orcamento_imovel|orçamento do imóvel)/i.test(generated)
+    && !/(assessoria|marketing|anúncio|anuncio|corretor(es)? na equipe|gargalo comercial)/i.test(generated);
+}
+
 export async function POST(request: Request) {
   try {
     const { supabase, accountId } = await requireRole('agent');
@@ -1002,7 +1018,7 @@ Responda EXCLUSIVAMENTE o objeto JSON, sem nenhum texto introdutório ou cercas 
 
       const parsed = extractJsonFromText(generated.text) as any;
 
-      if (parsed && Array.isArray(parsed.nodes) && parsed.nodes.length >= 2) {
+      if (parsed && Array.isArray(parsed.nodes) && parsed.nodes.length >= 2 && !isConsumerRealEstateMismatch(prompt, parsed.nodes)) {
         const normalizedNodes = normalizeGeneratedNodes(parsed.nodes);
         const typebotJson = exportToTypebot(
           { name: parsed.name || 'Funil Gerado por IA', trigger_config: parsed.trigger_config },
