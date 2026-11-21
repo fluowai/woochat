@@ -503,6 +503,10 @@ async function syncFlowRunToPipelineDeal(
       .maybeSingle();
 
     const triggerCfg = (flow?.trigger_config as Record<string, any>) || {};
+    // The toggle is explicit: legacy flows and the builder default to true.
+    // This prevents a flow linked to a pipeline from silently skipping CRM
+    // persistence while still allowing intentional chat-only flows.
+    if (triggerCfg.auto_create_deal === false && !specificConfig) return;
     let targetPipelineId = specificConfig?.pipeline_id || triggerCfg.pipeline_id;
     let targetStageId = specificConfig?.stage_id || triggerCfg.stage_id;
 
@@ -547,7 +551,7 @@ async function syncFlowRunToPipelineDeal(
     }
 
     // 4. Check if an open deal already exists for this contact in this pipeline (deduplicate)
-    const { data: existingDeal } = await db
+    const { data: existingDeal, error: existingDealError } = await db
       .from("deals")
       .select("id")
       .eq("account_id", run.account_id)
@@ -556,18 +560,24 @@ async function syncFlowRunToPipelineDeal(
       .eq("status", "open")
       .maybeSingle();
 
+    if (existingDealError) {
+      console.error("[flows] failed to inspect pipeline deal:", existingDealError.message);
+      return;
+    }
+
     if (existingDeal) {
       // Deal already exists for this contact in this pipeline — update notes with latest vars
       const notesParts = Object.entries(run.vars || {})
         .filter(([k]) => !k.startsWith("_"))
         .map(([k, v]) => `${k}: ${v}`);
       if (notesParts.length > 0) {
-        await db
+        const { error: updateError } = await db
           .from("deals")
           .update({
             notes: `Variáveis do funil "${flow?.name || "WhatsApp"}":\n` + notesParts.join("\n"),
           })
           .eq("id", existingDeal.id);
+        if (updateError) console.error("[flows] failed to update pipeline deal:", updateError.message);
       }
       return;
     }
@@ -601,7 +611,7 @@ async function syncFlowRunToPipelineDeal(
       : `Lead gerado pelo funil ${flow?.name || "WhatsApp"}`;
 
     // 7. Insert deal (create card in pipeline)
-    await db.from("deals").insert({
+    const { error: insertError } = await db.from("deals").insert({
       account_id: run.account_id,
       user_id: run.user_id,
       pipeline_id: targetPipelineId,
@@ -614,6 +624,9 @@ async function syncFlowRunToPipelineDeal(
       status: "open",
       notes,
     });
+    if (insertError) {
+      console.error("[flows] failed to create pipeline deal:", insertError.message);
+    }
   } catch (dealErr) {
     console.error("[flows] syncFlowRunToPipelineDeal error:", dealErr);
   }

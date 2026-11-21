@@ -2,6 +2,37 @@
 
 Formato: `[data] o quê · por quê · arquivos`.
 
+## 2026-11-21 — Correção de Integração n8n, Resolução de Erros 500 no Google Meu Negócio e Chaves i18n
+
+- **Contexto & Diagnóstico**:
+  - O usuário reportou no console do navegador:
+    1. `MISSING_MESSAGE: Settings.sections.google-business (pt)`
+    2. `/api/google-business/locations`, `/categories`, `/config` respondendo com status 500
+    3. `/api/n8n/connection/test` respondendo com status 502 (`test:1 Failed to load resource: the server responded with a status of 502 ()`)
+  - **Causas identificadas**:
+    1. A seção `google-business` constava em `SETTINGS_SECTIONS` de `settings-sections.ts`, mas a chave de tradução `Settings.sections.google-business` não havia sido adicionada nos arquivos de internacionalização (`messages/*.json`).
+    2. A migração `085_google_business_locations.sql` (que cria as tabelas `place_locations`, `place_categories` e `google_business_configs`) ainda não havia sido executada no banco de dados Supabase em produção, fazendo com que as consultas de API resultassem em erro de relação inexistente (500).
+    3. Na rota `/api/n8n/connection/test`, qualquer falha ao contatar a instância (URL incorreta, bloqueio de rede, chave de API inválida, redirecionamento HTTP/HTTPS 301/302 ou timeout) retornava diretamente código 502 com texto cru em inglês, em vez de classificar a falha com os códigos e mensagens traduzidas adequadas (400 para chave inválida, 400 para instância n8n inexistente, 504 para timeout, etc.). Além disso, `t('baseUrlRequired')` e `t('apiKeyRequired')` não estavam presentes em `Settings.n8n`.
+- **Implementações & Correções**:
+  1. *Internacionalização (`messages/pt.json`, `en.json`, `es.json`, `ko.json`)*:
+     - Adicionada a chave `"google-business"` em `Settings.sections` em todos os 4 idiomas (`pt: "Google Meu Negócio"`, `en: "Google Business Profile"`, `es: "Google Mi Negocio"`, `ko: "Google 비즈니스"`).
+     - Adicionadas as chaves `"baseUrlRequired"` e `"apiKeyRequired"` em `Settings.n8n` para todas as línguas.
+  2. *Banco de Dados Supabase (`scripts/migrate.mjs`)*:
+     - Executadas com sucesso as migrações pendentes no PostgreSQL (Supabase): `085_google_business_locations.sql`, `086_woodesk_engine_integration.sql` e `089_agent_instance_binding.sql`.
+     - Validada a criação íntegra de `place_locations`, `place_categories` e `google_business_configs` e reload do cache de esquema PostgREST.
+  3. *Cliente n8n & Endpoint de Teste (`src/lib/n8n/client.ts`, `src/app/api/n8n/connection/test/route.ts`)*:
+     - `apiUrl`: Adicionada sanitização rigorosa de trailing slashes no `baseUrl`.
+     - `n8nRequest` e `callWebhook`: Adicionado cabeçalho `User-Agent: 'Woodesk-CRM/0.8.0 (n8n-client)'` para evitar bloqueios de WAF / proxies reversos (como Cloudflare) em requisições de backend; adicionada função `cleanResponseText` para extrair mensagens limpas e títulos de páginas de erro em vez de HTML bruto.
+     - `POST /api/n8n/connection/test`: Mapeamento e classificação estruturada de erros (`unauthorized` -> 400 com `t('n8n.invalidApiKey')`, `forbidden` -> 400 com `t('n8n.apiKeyForbidden')`, `not_found`/`bad_request` -> 400 com `t('n8n.notAnN8nInstance')`, `timeout` -> 504, `network` -> 502), garantindo feedback amigável e preciso ao usuário.
+  4. *Componentes de Configuração (`src/components/settings/n8n-settings.tsx`, `google-business-tab.tsx`)*:
+     - `n8n-settings.tsx`: Validação no client antes do disparo do teste e mensagens de sucesso/erro integradas ao payload.
+     - `google-business-tab.tsx`: Checagem defensiva de `res.ok` no carregamento de filiais, categorias e configurações.
+- **Validação**:
+  - `npm test`: 176 arquivos / 1.735 testes aprovados (100% verde).
+  - `src/i18n/messages.test.ts`: Paridade total mantida entre inglês, português, espanhol e coreano.
+  - `npm run typecheck` (`tsc --noEmit`): 0 erros.
+  - `npm run lint` (`eslint`): 0 erros.
+
 ## 2026-11-21 — Nomeação Personalizada de Agentes de IA & Roteamento por Instância Conectada de WhatsApp
 
 - **Contexto & Demanda**:
@@ -2452,3 +2483,16 @@ Formato: `[data] o quê · por quê · arquivos`.
   - `src/lib/media/blob-cache.ts`: `normalizeMediaUrl` converte qualquer URL legada `http://localhost:3000/api/files/...` para `/api/whatsapp/media/waha/...`.
   - `src/lib/whatsapp/providers/waha-provider.ts` & `src/lib/whatsapp/send-message.ts`: resolução de JID canônico via `/api/contacts/check-exists` e fallback para os JIDs (`remoteJidAlt` / `@lid`) da última mensagem inbound da conversa.
   - Contato e imagem existentes no banco Supabase corrigidos imediatamente (`phone = 554888003260`, `name = Paulo`, imagem espelhada no `chat-media`).
+# 2026-11-21 — Funis: geração semântica, pipeline e métricas
+
+- Corrigida a geração por IA em `src/app/api/flows/ai-generate/route.ts`: respostas JSON semanticamente incompatíveis agora são rejeitadas quando o pedido é de marketing/assessoria B2B para imobiliárias e o modelo retorna venda de imóveis. O fallback determinístico preserva o nicho solicitado.
+- Fortalecida a sincronização de leads em `src/lib/flows/engine.ts`: `auto_create_deal: false` passa a ser respeitado, e falhas ao consultar, atualizar ou inserir cards no pipeline são registradas com contexto em vez de serem silenciosamente ignoradas.
+- Validação direcionada: `route.test.ts`, `dispatch.test.ts` e `engine.test.ts` — 3 arquivos / 40 testes aprovados; `git diff --check` sem problemas.
+- `tsc` e ESLint globais foram iniciados, mas ficaram sem saída no Windows e foram interrompidos conforme a limitação já registrada em `DEV/CONTEXT.md`; não foram declarados aprovados.
+
+# 2026-11-21 — Agentes: vínculo e reconexão por instância
+
+- A aba de agentes passou a exibir as instâncias WhatsApp em um painel próprio, com estado individual e ação de reconexão por `id`; nenhuma ação em uma instância dispara reconexão nas demais.
+- Os seletores de vínculo dos agentes agora oferecem somente instâncias conectadas, mantendo a opção Global explícita.
+- A aplicação de um agente limpa vínculos específicos anteriores antes de salvar o novo vínculo, evitando que o mesmo agente continue associado a instâncias antigas.
+- Verificação: typecheck aprovado, ESLint aprovado com warnings preexistentes e testes focados de presets/instâncias — 2 arquivos / 7 testes aprovados.
