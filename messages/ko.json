@@ -1933,7 +1933,8 @@
       "members": "팀원",
       "api": "API 키",
       "n8n": "n8n",
-      "google-business": "Google 비즈니스"
+      "google-business": "Google 비즈니스",
+      "voicebox": "WooChat 음성"
     },
     "groups": {
       "account": "계정",

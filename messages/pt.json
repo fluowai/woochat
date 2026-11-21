@@ -1933,7 +1933,8 @@
       "members": "Membros da equipe",
       "api": "Chaves de API",
       "n8n": "n8n",
-      "google-business": "Google Meu Negócio"
+      "google-business": "Google Meu Negócio",
+      "voicebox": "Voz WooChat"
     },
     "groups": {
       "account": "Conta",
