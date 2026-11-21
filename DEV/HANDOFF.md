@@ -100,3 +100,10 @@ O código ativo não deve mais depender de WhatsMeow/WooHub/WA-AKG. O próximo t
 # Handoff — WAHA implementado
 
 O servidor local está ativo em `http://127.0.0.1:2109`. Configure `WAHA_BASE_URL`, `WAHA_API_KEY`, `WAHA_WEBHOOK_SECRET` e `WAHA_WEBHOOK_URL` antes de parear uma sessão real. Para subir o engine local: `docker compose -f docker-compose.waha.yml up -d`.
+# Handoff — Prospecção com dados reais
+
+- A busca de mapas agora valida cidade e UF no endereço retornado e restringe “pizzaria/pizza” a resultados compatíveis com a categoria.
+- Teste direcionado verde: 7/7 em `src/lib/prospecting/google-maps.test.ts`.
+- Planilha de validação: `outputs/prospecting-validation-2026-11-21/pizzarias-sao-jose-sc-validacao.xlsx`.
+- Antes de campanhas, confirmar cada telefone no Google Maps/site oficial e consultar CNPJ quando houver intenção de importação no CRM.
+

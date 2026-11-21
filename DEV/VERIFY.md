@@ -340,3 +340,12 @@ Evolução de testes:
 - `npm run db:migrate` — migrações 091 e 092 aplicadas; `verify-schema.sql` passou.
 - `npm run build` — compilação Webpack aprovada; o processo parou na etapa `Running TypeScript` após longa ausência de saída nesta máquina.
 - `git diff --check` — aprovado.
+## 2026-11-21 — Prospecção real por cidade/UF
+
+| Verificação | Resultado |
+|---|---|
+| Teste direcionado | ✅ `npx vitest run src/lib/prospecting/google-maps.test.ts` — 1 arquivo / 7 testes |
+| Planilha | ✅ XLSX gerado e reaberto com 5 registros e cabeçalhos conferidos |
+| Typecheck global | ⚠️ sem saída por tempo prolongado no Windows; interrompido |
+| ESLint global/escopo | ⚠️ sem saída por tempo prolongado no Windows; interrompido |
+

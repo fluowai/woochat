@@ -131,6 +131,42 @@ describe('Prospecting Maps Service (gosom, Serper, OpenStreetMap)', () => {
     expect(res.places[0].website).toBe('https://padariacomtel.com.br');
   });
 
+  it('rejects OSM results outside the selected city/state and unrelated categories', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => [
+        {
+          osm_type: 'node', osm_id: 20, lat: '-27.6', lon: '-48.6',
+          name: 'Restaurante Qualquer',
+          display_name: 'Restaurante Qualquer, São José, Santa Catarina, Brasil',
+          address: { city: 'São José', state: 'Santa Catarina', state_code: 'SC' },
+          extratags: { amenity: 'restaurant' },
+        },
+        {
+          osm_type: 'node', osm_id: 21, lat: '-27.5', lon: '-48.5',
+          name: 'Pizzaria Fora da Cidade',
+          display_name: 'Pizzaria Fora da Cidade, Florianópolis, Santa Catarina, Brasil',
+          address: { city: 'Florianópolis', state: 'Santa Catarina', state_code: 'SC' },
+          extratags: { amenity: 'restaurant' },
+        },
+        {
+          osm_type: 'node', osm_id: 22, lat: '-27.6', lon: '-48.6',
+          name: 'Pizzaria São José',
+          display_name: 'Pizzaria São José, São José, Santa Catarina, Brasil',
+          address: { city: 'São José', state: 'Santa Catarina', state_code: 'SC' },
+          extratags: { amenity: 'restaurant', cuisine: 'pizza' },
+        },
+      ],
+    } as unknown as Response);
+
+    const res = await searchViaOpenStreetMap({
+      query: 'pizzaria', city: 'São José', state: 'SC',
+    });
+
+    expect(res.places.map((place) => place.name)).toEqual(['Pizzaria São José']);
+  });
+
   it('falls back to free OpenStreetMap automatically when no integration key is configured', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,

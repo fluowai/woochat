@@ -143,6 +143,15 @@ function extractOsmTagFilters(query: string): string[] {
   const tokens = normalized.split(/\s+/).filter((t) => t.length >= 3);
   const matched = new Set<string>();
 
+  // "pizzaria" is a specific intent. Do not broaden it to every restaurant
+  // in the city, otherwise the free provider returns unrelated businesses.
+  if (normalized.includes('pizza')) {
+    return [
+      '["name"~"pizza|pizzaria",i]',
+      '["cuisine"~"pizza",i]',
+    ];
+  }
+
   for (const rule of OSM_CATEGORY_RULES) {
     if (rule.keywords.some((kw) => normalized.includes(kw))) {
       for (const f of rule.filters) matched.add(f);
@@ -157,6 +166,76 @@ function extractOsmTagFilters(query: string): string[] {
   }
 
   return Array.from(matched);
+}
+
+function normalizedLocation(value: string): string {
+  return stripAccents(value).replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function matchesRequestedLocation(
+  item: Record<string, unknown>,
+  city?: string,
+  state?: string
+): boolean {
+  const address = (item.address as Record<string, unknown> | undefined) || {};
+  const haystack = normalizedLocation(
+    [
+      item.display_name,
+      address.city,
+      address.town,
+      address.village,
+      address.municipality,
+      address.county,
+      address.state,
+      address.state_code,
+    ]
+      .filter(Boolean)
+      .join(' ')
+  );
+  const wantedCity = normalizedLocation(city || '');
+  const wantedState = normalizedLocation(state || '');
+  const stateAliases: Record<string, string[]> = {
+    sc: ['santa catarina'],
+    'santa catarina': ['sc'],
+  };
+  const cityOk = !wantedCity || haystack.includes(wantedCity);
+  const stateOk =
+    !wantedState ||
+    haystack.includes(wantedState) ||
+    (stateAliases[wantedState] || []).some((alias) => haystack.includes(alias));
+  return cityOk && stateOk;
+}
+
+function matchesRequestedCategory(
+  item: Record<string, unknown>,
+  query: string
+): boolean {
+  const normalizedQuery = stripAccents(query);
+  if (!normalizedQuery.includes('pizza')) return true;
+  const extra = (item.extratags as Record<string, string> | undefined) || {};
+  const haystack = stripAccents(
+    [item.name, item.type, extra.cuisine, extra.amenity, extra.shop, item.display_name]
+      .filter(Boolean)
+      .join(' ')
+  );
+  return haystack.includes('pizza') || haystack.includes('pizzaria');
+}
+
+function filterPlacesByRequestedLocation(
+  response: SearchPlacesResponse,
+  options: SearchPlacesOptions
+): SearchPlacesResponse {
+  if (!options.city && !options.state) return response;
+  const city = normalizedLocation(options.city || '');
+  const state = normalizedLocation(options.state || '');
+  const aliases = state === 'sc' ? ['santa catarina'] : state === 'santa catarina' ? ['sc'] : [];
+  const places = response.places.filter((place) => {
+    const address = normalizedLocation(place.address);
+    const cityOk = !city || address.includes(city);
+    const stateOk = !state || address.includes(state) || aliases.some((alias) => address.includes(alias));
+    return cityOk && stateOk;
+  });
+  return { ...response, places };
 }
 
 /**
@@ -625,6 +704,8 @@ export async function searchViaOpenStreetMap(
       const items = (await res.json()) as Array<Record<string, unknown>>;
       if (Array.isArray(items) && items.length > 0) {
         const places: PlaceSearchResult[] = items
+          .filter((item) => matchesRequestedLocation(item, options.city, options.state))
+          .filter((item) => matchesRequestedCategory(item, options.query))
           .map((item, idx): PlaceSearchResult | null => {
             const extra = (item.extratags as Record<string, string>) || {};
             const lat = Number(item.lat);
@@ -964,16 +1045,18 @@ export async function searchPlacesForTenant(
       return searchViaScraperKit(options, {
         baseUrl: scraperKitUrl || String(cfg.baseUrl || process.env.SCRAPER_KIT_URL || '').trim(),
         apiKey: String(creds.apiKey || process.env.SCRAPER_KIT_API_KEY || '').trim() || undefined,
-      });
+      }).then((result) => filterPlacesByRequestedLocation(result, options));
     case 'gosom':
       return searchViaGosomScraper(options, {
         baseUrl: gosomUrl || String(cfg.baseUrl || process.env.GOSOM_SCRAPER_URL || '').trim(),
         apiKey: String(creds.apiKey || process.env.GOSOM_SCRAPER_API_KEY || '').trim() || undefined,
-      });
+      }).then((result) => filterPlacesByRequestedLocation(result, options));
     case 'serper':
-      return searchViaSerper(options, String(creds.apiKey || serperKey || '').trim());
+      return searchViaSerper(options, String(creds.apiKey || serperKey || '').trim())
+        .then((result) => filterPlacesByRequestedLocation(result, options));
     case 'google_places':
-      return searchViaLegacyGooglePlaces(options, googleKey);
+      return searchViaLegacyGooglePlaces(options, googleKey)
+        .then((result) => filterPlacesByRequestedLocation(result, options));
     case 'openstreetmap':
     default:
       return searchViaOpenStreetMap(options);

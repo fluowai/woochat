@@ -1,5 +1,13 @@
 # DEV/WORKLOG.md — o que mudou
 
+## 2026-11-21 — Primeira fatia da integração Voicebox no WooChat
+
+- Criada a migração aditiva `093_voicebox_woochat.sql` com configuração por conta e política de voz por agente (`voice_enabled`, perfil, modo e velocidade).
+- Criado o painel `Configurações › Voz WooChat` e a API tenant-scoped `/api/voice/config`, mantendo a chave do Voicebox exclusivamente no backend.
+- A configuração de agentes passou a aceitar resposta por voz em português brasileiro, com perfil WooChat e modo voz ou texto+voz.
+- O auto-reply agora tenta sintetizar a resposta com o Voicebox, publica o áudio no bucket `chat-media` e envia nota de voz pelo provider WhatsApp; se falhar, exceder o limite ou não houver configuração, mantém fallback para texto.
+- Verificação: `git diff --check` sem erros. `npm run typecheck` e ESLint foram iniciados, mas ficaram sem saída no limite operacional do ambiente Windows/OneDrive; ainda falta validar a migração no Supabase e homologar uma instância real do Voicebox/WAHA.
+
 Formato: `[data] o quê · por quê · arquivos`.
 
 ## 2026-11-21 — Catálogo inicial de módulos verticais
@@ -2529,3 +2537,19 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Bundle `supabase/000_FULL_DATABASE_SETUP.sql` regenerado com 86 migrações.
 - Verificação: 177 arquivos / 1.737 testes aprovados; typecheck aprovado; ESLint sem erros e três warnings preexistentes em cadências; build Webpack interrompido após longa ausência de saída no Windows.
 
+# 2026-11-21 — Prospecção: filtro real de cidade/UF e categoria
+
+- Corrigido `src/lib/prospecting/google-maps.ts` para rejeitar resultados cujo endereço não corresponda à cidade/UF solicitada, inclusive nos provedores configurados.
+- Corrigido o modo OpenStreetMap para não ampliar a busca de `pizzaria/pizza` para todos os restaurantes; a intenção passa a usar nome/cuisine específicos.
+- Adicionado teste de regressão com resultado de outra cidade e restaurante não relacionado; suíte direcionada passou com 7/7 testes.
+- Criada planilha de validação com cinco pizzarias públicas de São José–SC em `outputs/prospecting-validation-2026-11-21/`.
+- Typecheck e ESLint globais ficaram sem saída nesta execução do Windows e foram interrompidos; não foram declarados aprovados.
+
+
+## 2026-11-21 — Encaminhamento de mensagens recebidas ao Woodesk Engine
+
+- Criado `src/lib/engine/inbound.ts` para encaminhar mensagens Meta Cloud API e WAHA ao Engine somente quando a conta possui integração ativa e binding `whatsapp.inbound`.
+- O encaminhamento suporta filtro opcional por texto, inclui contexto do contato/conversa/canal e registra sucesso ou falha sem expor tokens.
+- Integrado aos webhooks oficiais e WAHA com tolerância a falhas: o atendimento nativo do WACRM continua funcionando se o Engine estiver indisponível ou sem binding.
+- Adicionados testes unitários do dispatcher. Testes do Engine: 10 aprovados; lint dos arquivos alterados: 0 erros.
+- `typecheck` ainda aponta erros preexistentes em `agent-templates-tab.tsx` e `flows/shared.tsx`, sem erros nos arquivos desta entrega.
