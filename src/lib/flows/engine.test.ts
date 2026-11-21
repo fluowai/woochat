@@ -93,12 +93,33 @@ import {
   isSuspending,
   isTerminal,
   evaluateConditionPredicate,
+  resumeFlowRunAfterFormSubmit,
 } from "./engine";
+import { supabaseAdmin } from "./admin-client";
 import type {
   engineSendInteractiveButtons,
   engineSendInteractiveList,
 } from "./meta-send";
 import type { ParsedInbound } from "./types";
+
+it("keeps an old form from advancing a newer session at the same node", async () => {
+  h.state.activeRuns = [{
+    id: "run-1", status: "active", account_id: "account-1", flow_id: "flow-1",
+    current_node_key: "form", waiting_form_session_id: "new-form",
+  }];
+  const beginAdvance = vi.fn(async () => {});
+  try {
+    const result = await resumeFlowRunAfterFormSubmit(supabaseAdmin(), {
+      id: "old-form", token: "old-token", account_id: "account-1", flow_run_id: "run-1",
+      flow_id: "flow-1", node_key: "form", title: "Formulário", submit_label: "Enviar",
+      schema: [], status: "submitted", expires_at: "2099-01-01", created_at: "2026-01-01",
+    }, {}, beginAdvance);
+    expect(result).toEqual({ resumed: false, stale: true });
+    expect(beginAdvance).not.toHaveBeenCalled();
+  } finally {
+    h.state.activeRuns = [];
+  }
+});
 
 describe("matchReplyId", () => {
   it("returns null for nodes without options", () => {

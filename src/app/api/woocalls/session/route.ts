@@ -1,297 +1,142 @@
-import { NextRequest, NextResponse } from 'next/server';
-import QRCode from 'qrcode';
-import { createClient as createServerClient } from '@/lib/supabase/server';
+import { NextRequest, NextResponse } from "next/server";
+import QRCode from "qrcode";
+import { requireRole, toErrorResponse } from "@/lib/auth/account";
+import { hasMinRole } from "@/lib/auth/roles";
+import { clearCachedQr, ensureWaCallsListener, getLatestCachedQr, waitForWaCallsQr } from "@/lib/calls/wacalls-events";
 import {
-  getWaCallsBaseUrl,
-  ensureWaCallsListener,
-  getLatestCachedQr,
-  waitForWaCallsQr,
-} from '@/lib/calls/wacalls-events';
+  accountSessionPrefix,
+  isSessionId,
+  listAccountSessions,
+  requestWaCalls,
+  WaCallsError,
+  type WaCallsSession,
+} from "@/lib/calls/wacalls-sessions";
 
-export const runtime = 'nodejs';
+export const runtime = "nodejs";
 
-async function getAuthenticatedUser(req: NextRequest) {
-  try {
-    const supabase = await createServerClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) return user;
-  } catch {}
-
-  const mockCookie = req.cookies.get('woodesk-mock-auth')?.value;
-  if (mockCookie) {
-    return {
-      id: 'mock-user-admin-01',
-      email: 'admin@woodesk.com',
-      user_metadata: { full_name: 'Administrador Wootech' },
-    };
+function replyToError(error: unknown) {
+  if (error instanceof WaCallsError) {
+    return NextResponse.json({ error: error.message }, { status: error.status });
   }
-
-  return null;
+  return toErrorResponse(error);
 }
 
-async function formatQrToDataUrl(rawQr: string): Promise<string> {
-  if (!rawQr) return '';
-  if (rawQr.startsWith('data:image/')) return rawQr;
-  if (rawQr.startsWith('iVBORw0KGgo')) {
-    return `data:image/png;base64,${rawQr}`;
-  }
-  try {
-    return await QRCode.toDataURL(rawQr, {
-      margin: 2,
-      scale: 8,
-      color: {
-        dark: '#064e3b',
-        light: '#FFFFFF',
-      },
-    });
-  } catch (err) {
-    console.warn('[WaCalls] QRCode conversion error:', err);
-    return rawQr;
-  }
+async function formatQr(raw: string) {
+  if (/^data:image\/(png|jpeg|webp);base64,/.test(raw)) return raw;
+  if (raw.startsWith("iVBORw0KGgo")) return `data:image/png;base64,${raw}`;
+  return QRCode.toDataURL(raw, { margin: 2, scale: 8 });
 }
 
-function extractPhoneFromJid(jid?: string | null): string | null {
-  if (!jid) return null;
-  const userPart = jid.split('@')[0]?.split(':')[0] ?? '';
-  const digits = userPart.replace(/\D/g, '');
+function sessionPhone(jid?: string) {
+  const digits = jid?.split(/[@:]/)[0]?.replace(/\D/g, "");
   return digits ? `+${digits}` : null;
 }
 
-interface WaCallsSession {
-  id: string;
-  name: string;
-  jid: string;
-  state: string;
-  paired: boolean;
-  qr?: string;
+function connected(session: WaCallsSession) {
+  return { status: "connected", sessionId: session.id, phone: sessionPhone(session.jid), name: session.name };
 }
 
-/**
- * GET /api/woocalls/session
- * Queries the isolated WaCalls engine for sessions and active pairing state.
- */
-export async function GET(req: NextRequest) {
+function parseSessionId(request: NextRequest) {
+  return request.nextUrl.searchParams.get("sessionId") ?? request.nextUrl.searchParams.get("id");
+}
+
+function selectSession(sessions: WaCallsSession[], id: unknown) {
+  if (!isSessionId(id)) throw new WaCallsError(400, "Identificador da sessão inválido.");
+  const session = sessions.find((candidate) => candidate.id === id);
+  if (!session) throw new WaCallsError(404, "Sessão de voz não encontrada.");
+  return session;
+}
+
+export async function GET(request: NextRequest) {
   try {
-    const user = await getAuthenticatedUser(req);
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const baseUrl = getWaCallsBaseUrl();
-    ensureWaCallsListener();
-
-    let engineOnline = false;
-    let sessions: WaCallsSession[] = [];
-
-    try {
-      const res = await fetch(`${baseUrl}/api/sessions`, {
-        cache: 'no-store',
-        signal: AbortSignal.timeout(4000),
-      });
-      if (res.ok) {
-        engineOnline = true;
-        const data = await res.json().catch(() => ({}));
-        if (Array.isArray(data.sessions)) {
-          sessions = data.sessions;
-        }
-      }
-    } catch {
-      // WaCalls daemon offline or unreachable
-    }
-
-    if (!engineOnline) {
-      return NextResponse.json({
-        engineOnline: false,
-        status: 'offline',
-        phone: null,
-        qrCode: null,
-        message: 'Motor de chamadas WaCalls indisponível ou inicializando.',
-      });
-    }
-
-    // 1. Check if there is already a paired session
-    const pairedSession = sessions.find((s) => s.paired && s.jid);
-    if (pairedSession) {
-      const phone = extractPhoneFromJid(pairedSession.jid);
-      return NextResponse.json({
-        engineOnline: true,
-        status: 'connected',
-        sessionId: pairedSession.id,
-        phone,
-        jid: pairedSession.jid,
-        name: pairedSession.name,
-      });
-    }
-
-    // 2. If an active session exists, check for its QR code from SSE cache
-    const activeSession = sessions[0];
-    const cachedQr = getLatestCachedQr(activeSession?.id);
-    if (cachedQr) {
-      const qrDataUrl = await formatQrToDataUrl(cachedQr);
-      return NextResponse.json({
-        engineOnline: true,
-        status: 'scan_qr',
-        sessionId: activeSession?.id || null,
-        qrCode: qrDataUrl,
-        phone: null,
-      });
-    }
-
-    // 3. No paired session and waiting for pairing or QR generation
-    return NextResponse.json({
+    const account = await requireRole("agent");
+    const prefix = await accountSessionPrefix(account.accountId, request.headers.get("host") ?? request.nextUrl.host);
+    const sessions = await listAccountSessions(prefix);
+    const id = parseSessionId(request);
+    const session = id === null ? (sessions.find((item) => item.paired) ?? sessions[0]) : selectSession(sessions, id);
+    const base = {
       engineOnline: true,
-      status: sessions.length > 0 ? 'pairing' : 'disconnected',
-      sessionId: activeSession?.id || null,
-      phone: null,
-      qrCode: null,
+      sessions: sessions.map(({ id, name, paired, state, jid }) => ({
+        id, name, paired, state, phone: paired ? sessionPhone(jid) : null,
+      })),
       sessionsCount: sessions.length,
-    });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Internal error';
-    return NextResponse.json({ error: msg }, { status: 500 });
+    };
+    if (session?.paired) return NextResponse.json({ ...base, ...connected(session) });
+
+    if (session && hasMinRole(account.role, "admin")) {
+      ensureWaCallsListener();
+      const qr = getLatestCachedQr(session.id);
+      if (qr) return NextResponse.json({ ...base, status: "scan_qr", sessionId: session.id, qrCode: await formatQr(qr), phone: null });
+    }
+
+    return NextResponse.json({ ...base, status: session ? "pairing" : "disconnected", sessionId: session?.id ?? null, qrCode: null, phone: null });
+  } catch (error) {
+    return replyToError(error);
   }
 }
 
-/**
- * POST /api/woocalls/session
- * Triggers session creation or pairing on the isolated WaCalls engine.
- */
-export async function POST(req: NextRequest) {
+export async function POST(request: NextRequest) {
   try {
-    const user = await getAuthenticatedUser(req);
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const account = await requireRole("admin");
+    const body = await request.json().catch(() => null);
+    if (!body || !["start_session", "pair", "logout"].includes(body.action)) {
+      throw new WaCallsError(400, "Ação de sessão inválida.");
+    }
+    if (body.action !== "start_session" && !isSessionId(body.sessionId)) {
+      throw new WaCallsError(400, "Identificador da sessão inválido.");
     }
 
-    const baseUrl = getWaCallsBaseUrl();
-    ensureWaCallsListener();
-
-    const body = await req.json().catch(() => ({}));
-    const action = body.action || 'start_session';
-
-    if (action === 'start_session' || action === 'pair') {
-      // 1. Fetch current sessions
-      let existingId: string | null = null;
-      try {
-        const listRes = await fetch(`${baseUrl}/api/sessions`, {
-          cache: 'no-store',
-          signal: AbortSignal.timeout(4000),
-        });
-        if (listRes.ok) {
-          const lData = await listRes.json().catch(() => ({}));
-          if (Array.isArray(lData.sessions) && lData.sessions.length > 0) {
-            existingId = lData.sessions[0].id;
-          }
-        }
-      } catch {}
-
-      // 2. Prepare QR waiter before triggering pairing
-      const qrPromise = waitForWaCallsQr(existingId, 5000);
-
-      // 3. Trigger pair or session creation
-      if (existingId && action === 'pair') {
-        await fetch(`${baseUrl}/api/sessions/${existingId}/pair`, {
-          method: 'POST',
-          signal: AbortSignal.timeout(5000),
-        }).catch(() => null);
-      } else if (!existingId) {
-        const createRes = await fetch(`${baseUrl}/api/sessions`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: body.name || 'Linha de Voz CRM' }),
-          signal: AbortSignal.timeout(6000),
-        }).catch(() => null);
-
-        if (createRes && createRes.ok) {
-          const cData = await createRes.json().catch(() => ({}));
-          existingId = cData.id || null;
-        }
+    const prefix = await accountSessionPrefix(account.accountId, request.headers.get("host") ?? request.nextUrl.host);
+    let id: string;
+    if (body.action === "start_session") {
+      if (body.name !== undefined && (typeof body.name !== "string" || body.name.trim().length > 80)) {
+        throw new WaCallsError(400, "Nome da sessão inválido.");
       }
-
-      // 4. Wait for the QR code emitted over SSE
-      const rawQr = await qrPromise;
-      if (rawQr) {
-        return NextResponse.json({
-          success: true,
-          status: 'scan_qr',
-          sessionId: existingId,
-          qrCode: await formatQrToDataUrl(rawQr),
-        });
-      }
-
-      // 5. Fallback check: if already connected
-      try {
-        const checkRes = await fetch(`${baseUrl}/api/sessions`, {
-          cache: 'no-store',
-          signal: AbortSignal.timeout(4000),
-        });
-        if (checkRes.ok) {
-          const cData = await checkRes.json();
-          const target = cData.sessions?.find((s: WaCallsSession) => s.id === existingId) || cData.sessions?.[0];
-          if (target && target.paired && target.jid) {
-            return NextResponse.json({
-              success: true,
-              status: 'connected',
-              phone: extractPhoneFromJid(target.jid),
-            });
-          }
-        }
-      } catch {}
-
-      return NextResponse.json({
-        success: true,
-        status: 'loading',
-        sessionId: existingId,
-        message: 'Aguardando geração do QR Code pelo motor WaCalls...',
+      const name = body.name?.trim() || "Linha de Voz CRM";
+      ensureWaCallsListener();
+      const response = await requestWaCalls("sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: prefix + name }),
       });
+      const payload = await response.json().catch(() => null);
+      if (!isSessionId(payload?.id)) throw new WaCallsError(502, "O motor não retornou o identificador da sessão.");
+      id = selectSession(await listAccountSessions(prefix), payload.id).id;
+    } else {
+      const session = selectSession(await listAccountSessions(prefix), body.sessionId);
+      id = session.id;
+      if (body.action === "logout") {
+        await requestWaCalls(`sessions/${id}/logout`, { method: "POST" });
+        clearCachedQr(id);
+        return NextResponse.json({ success: true, message: "Sessão desconectada." });
+      }
+      if (session.paired) return NextResponse.json({ success: true, ...connected(session) });
+      ensureWaCallsListener();
+      clearCachedQr(id);
+      await requestWaCalls(`sessions/${id}/pair`, { method: "POST" });
     }
 
-    if (action === 'logout' && body.sessionId) {
-      await fetch(`${baseUrl}/api/sessions/${body.sessionId}/logout`, {
-        method: 'POST',
-        signal: AbortSignal.timeout(5000),
-      }).catch(() => null);
+    const qr = await waitForWaCallsQr(id);
+    if (qr) return NextResponse.json({ success: true, status: "scan_qr", sessionId: id, qrCode: await formatQr(qr) });
 
-      return NextResponse.json({ success: true, message: 'Sessão desconectada.' });
-    }
-
-    return NextResponse.json({ success: true });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Internal error';
-    return NextResponse.json({ error: msg }, { status: 500 });
+    const session = selectSession(await listAccountSessions(prefix), id);
+    return NextResponse.json({ success: true, ...(session.paired ? connected(session) : { status: "loading", sessionId: id }) });
+  } catch (error) {
+    return replyToError(error);
   }
 }
 
-/**
- * DELETE /api/woocalls/session
- * Deletes a session from WaCalls.
- */
-export async function DELETE(req: NextRequest) {
+export async function DELETE(request: NextRequest) {
   try {
-    const user = await getAuthenticatedUser(req);
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const baseUrl = getWaCallsBaseUrl();
-    const { searchParams } = new URL(req.url);
-    const sid = searchParams.get('sessionId') || searchParams.get('id');
-
-    if (sid) {
-      await fetch(`${baseUrl}/api/sessions/${sid}`, {
-        method: 'DELETE',
-        signal: AbortSignal.timeout(5000),
-      }).catch(() => null);
-    }
-
-    return NextResponse.json({
-      success: true,
-      message: 'Sessão de voz desvinculada com sucesso.',
-    });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Internal error';
-    return NextResponse.json({ error: msg }, { status: 500 });
+    const account = await requireRole("admin");
+    const id = parseSessionId(request);
+    if (!isSessionId(id)) throw new WaCallsError(400, "Identificador da sessão inválido.");
+    const prefix = await accountSessionPrefix(account.accountId, request.headers.get("host") ?? request.nextUrl.host);
+    const session = selectSession(await listAccountSessions(prefix), id);
+    await requestWaCalls(`sessions/${session.id}`, { method: "DELETE" });
+    clearCachedQr(session.id);
+    return NextResponse.json({ success: true, message: "Sessão de voz desvinculada com sucesso." });
+  } catch (error) {
+    return replyToError(error);
   }
 }

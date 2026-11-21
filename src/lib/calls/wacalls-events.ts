@@ -36,19 +36,13 @@ export function getWaCallsBaseUrl(): string {
 /**
  * Gets the most recently cached QR code for a session if still valid (< 60s old).
  */
-export function getLatestCachedQr(sessionId?: string | null): string | null {
+export function getLatestCachedQr(sessionId: string): string | null {
   cleanExpired();
-  if (sessionId && globalQrCache.has(sessionId)) {
-    return globalQrCache.get(sessionId)!.qr;
-  }
-  // Return the freshest QR in cache if no sessionId is provided
-  let freshest: { qr: string; timestamp: number } | null = null;
-  for (const entry of globalQrCache.values()) {
-    if (!freshest || entry.timestamp > freshest.timestamp) {
-      freshest = entry;
-    }
-  }
-  return freshest?.qr || null;
+  return globalQrCache.get(sessionId)?.qr ?? null;
+}
+
+export function clearCachedQr(sessionId: string): void {
+  globalQrCache.delete(sessionId);
 }
 
 /**
@@ -67,7 +61,7 @@ function cleanExpired() {
  * Waits for a QR code to be emitted by WaCalls for up to `timeoutMs` (default 5000ms).
  */
 export async function waitForWaCallsQr(
-  sessionId?: string | null,
+  sessionId: string,
   timeoutMs = 5000
 ): Promise<string | null> {
   ensureWaCallsListener();
@@ -86,18 +80,15 @@ export async function waitForWaCallsQr(
       resolve(qr);
     };
 
-    const targetKey = sessionId || '__any__';
-    const list = qrWaiters.get(targetKey) || [];
+    const list = qrWaiters.get(sessionId) || [];
     list.push(onQrReceived);
-    qrWaiters.set(targetKey, list);
+    qrWaiters.set(sessionId, list);
 
     timer = setTimeout(() => {
       // Remove waiter on timeout
-      const currentList = qrWaiters.get(targetKey) || [];
-      qrWaiters.set(
-        targetKey,
-        currentList.filter((cb) => cb !== onQrReceived)
-      );
+      const remaining = (qrWaiters.get(sessionId) || []).filter((cb) => cb !== onQrReceived);
+      if (remaining.length) qrWaiters.set(sessionId, remaining);
+      else qrWaiters.delete(sessionId);
       resolve(getLatestCachedQr(sessionId));
     }, timeoutMs);
   });
@@ -112,13 +103,6 @@ function notifyWaiters(sessionId: string, qr: string) {
     } catch {}
   }
 
-  const general = qrWaiters.get('__any__') || [];
-  qrWaiters.delete('__any__');
-  for (const cb of general) {
-    try {
-      cb(qr);
-    } catch {}
-  }
 }
 
 /**

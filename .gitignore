@@ -41,6 +41,7 @@ yarn-error.log*
 
 # Local orchestration state, scratch scripts, and browser test artifacts
 .omx/
+/.woodesk/license/
 scratch/
 login-cookie-test.txt
 

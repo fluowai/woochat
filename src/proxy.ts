@@ -63,10 +63,8 @@ export async function proxy(request: NextRequest) {
   }
 
   const requestHeaders = new Headers(request.headers);
-  if (tenantConfig) {
-    requestHeaders.set(TENANT_HEADER_SUPABASE_URL, tenantConfig.url);
-    requestHeaders.set(TENANT_HEADER_ANON_KEY, tenantConfig.anonKey);
-  }
+  requestHeaders.delete(TENANT_HEADER_SUPABASE_URL);
+  requestHeaders.delete(TENANT_HEADER_ANON_KEY);
 
   let supabaseResponse = NextResponse.next({
     request: { headers: requestHeaders },
@@ -95,6 +93,8 @@ export async function proxy(request: NextRequest) {
     },
   );
 
+  const { data: { user } } = await supabase.auth.getUser();
+
   if (tenantConfig) {
     supabaseResponse.cookies.set(
       TENANT_COOKIE_NAME,
@@ -106,9 +106,9 @@ export async function proxy(request: NextRequest) {
         httpOnly: false,
       },
     );
+  } else if (request.cookies.has(TENANT_COOKIE_NAME)) {
+    supabaseResponse.cookies.delete(TENANT_COOKIE_NAME);
   }
-
-  const { data: { user } } = await supabase.auth.getUser();
 
   const withRefreshedCookies = <T extends NextResponse>(response: T): T => {
     supabaseResponse.cookies.getAll().forEach((cookie) => {

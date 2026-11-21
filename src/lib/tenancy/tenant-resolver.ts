@@ -221,3 +221,11 @@ export async function resolveTenantByHost(
   logResolved(context);
   return context;
 }
+
+export async function resolveSupabaseConnection(host: string) {
+  const tenant = await resolveTenantByHost(host);
+  return {
+    url: tenant?.supabaseUrl ?? process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    anonKey: tenant?.anonKey.reveal() ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+  };
+}

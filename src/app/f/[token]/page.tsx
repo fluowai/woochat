@@ -57,7 +57,7 @@ export default async function FormPage(
     );
   }
 
-  if (session.status === 'submitted') {
+  if (session.status === 'submitted' && !session.resume_pending) {
     return (
       <main className="min-h-screen bg-slate-50 dark:bg-zinc-950 flex flex-col items-center justify-center p-4">
         <div className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl shadow-sm p-6 text-center space-y-4">
@@ -68,7 +68,9 @@ export default async function FormPage(
             Formulário já enviado
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            Suas respostas já foram recebidas com sucesso. Nossa equipe ou robô de atendimento já está processando sua solicitação no WhatsApp!
+              {session.resume_needs_review
+                ? 'Suas respostas foram salvas. Volte ao WhatsApp para solicitar a continuação do atendimento.'
+                : 'Suas respostas já foram recebidas.'}
           </p>
         </div>
       </main>

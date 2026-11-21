@@ -23,6 +23,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { WooCallsConnectModal } from '@/components/settings/woocalls-connect-modal';
+import { useCan } from '@/hooks/use-can';
 
 interface VoiceSession {
   id: string;
@@ -76,6 +77,7 @@ const MOCK_RECENT_CALLS: CallRecord[] = [
 ];
 
 function CallsContent() {
+  const canManageLines = useCan('edit-settings');
   const [phoneNumber, setPhoneNumber] = useState('');
 
   // Voice engine & multi-session state from WaCalls
@@ -122,6 +124,10 @@ function CallsContent() {
   }, [checkStatus]);
 
   const handleOpenNewSessionModal = () => {
+    if (!canManageLines) {
+      toast.error('Peça a um administrador para conectar uma linha de voz.');
+      return;
+    }
     setTargetSession(null);
     setShowConnectModal(true);
   };
@@ -216,6 +222,7 @@ function CallsContent() {
           <Button
             size="sm"
             onClick={handleOpenNewSessionModal}
+            disabled={!canManageLines}
             className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 h-9 shadow-sm"
           >
             <Plus className="h-4 w-4" />
@@ -262,6 +269,7 @@ function CallsContent() {
             size="sm"
             variant="outline"
             onClick={handleOpenNewSessionModal}
+            disabled={!canManageLines}
             className="text-xs gap-1 h-8"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -284,6 +292,7 @@ function CallsContent() {
               <Button
                 size="sm"
                 onClick={handleOpenNewSessionModal}
+                disabled={!canManageLines}
                 className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5"
               >
                 <QrCode className="h-3.5 w-3.5" />
@@ -340,6 +349,7 @@ function CallsContent() {
                       <Button
                         size="sm"
                         variant="ghost"
+                        disabled={!canManageLines}
                         onClick={(e) => {
                           e.stopPropagation();
                           handleOpenPairSessionModal(s);
@@ -353,7 +363,7 @@ function CallsContent() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        disabled={deletingId === s.id}
+                        disabled={!canManageLines || deletingId === s.id}
                         onClick={(e) => {
                           e.stopPropagation();
                           handleDeleteSession(s);

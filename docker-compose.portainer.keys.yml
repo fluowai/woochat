@@ -138,6 +138,8 @@ services:
         - 'traefik.http.routers.wacalls.tls=true'
         - 'traefik.http.routers.wacalls.tls.certresolver=letsencrypt'
         - 'traefik.http.routers.wacalls.service=wacalls'
+        - 'traefik.http.routers.wacalls.middlewares=wacalls-trusted-networks'
+        - 'traefik.http.middlewares.wacalls-trusted-networks.ipallowlist.sourcerange=${WACALLS_TRUSTED_CIDRS:-127.0.0.1/32}'
         - 'traefik.http.services.wacalls.loadbalancer.server.port=8080'
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://localhost:8080/api/sessions']

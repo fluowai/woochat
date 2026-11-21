@@ -85,6 +85,30 @@ function resellerTenant(overrides: Partial<TenantContext> = {}): TenantContext {
 }
 
 describe("proxy — refreshed auth cookies survive redirects", () => {
+  it("clears client-provided tenant settings on the platform", async () => {
+    const res = await proxy(new NextRequest("https://app.test/api/auth/login", {
+      headers: { "x-tenant-supabase-url": "https://untrusted.invalid", "x-tenant-anon-key": "untrusted" },
+    }));
+    const overrides = res.headers.get("x-middleware-override-headers")?.split(",");
+    expect(overrides).toBeDefined();
+    expect(overrides).not.toContain("x-tenant-supabase-url");
+    expect(overrides).not.toContain("x-tenant-anon-key");
+    expect(ssrCalls[0]).toEqual({ url: "https://test.supabase.co", key: "anon-key" });
+  });
+
+  it("uses server-resolved reseller settings and drops the inbound overrides", async () => {
+    mockTenant = resellerTenant();
+    refreshedCookies = [ROTATED];
+    const res = await proxy(new NextRequest("https://crm.example.com/api/auth/login", {
+      headers: { "x-tenant-supabase-url": "https://untrusted.invalid", "x-tenant-anon-key": "untrusted" },
+    }));
+    expect(res.headers.get("x-middleware-request-x-tenant-supabase-url")).toBeNull();
+    expect(res.headers.get("x-middleware-request-x-tenant-anon-key")).toBeNull();
+    expect(ssrCalls[0]).toEqual({ url: "https://tenant.supabase.co", key: "tenant-anon-key" });
+    expect(res.cookies.get("woodesk-tenant")?.value).toBeTruthy();
+    expect(res.cookies.get(ROTATED.name)?.value).toBe(ROTATED.value);
+  });
+
   it("carries the rotated token when redirecting a signed-in user off /login", async () => {
     mockUser = { id: "user-1" };
     refreshedCookies = [ROTATED];

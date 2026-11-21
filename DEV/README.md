@@ -13,6 +13,7 @@ Documentação durável e memória compacta do projeto. Leia nesta ordem:
 
 - Fork de `ArnasDon/wacrm` (MIT, © 2026 Arnas Donauskas), versão 0.8.0.
 - Stack: Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind v4, Supabase (Postgres + Auth + Storage + RLS).
+- Desenvolvimento local com Node.js 20.19.0 ou superior.
 - Produto alvo: **Woodesk Comercial** da **Wootech** — CRM de atendimento, automação e vendas por WhatsApp com IA, SaaS/revenda/white label.
 
 ## Índice de sub-hierarquias

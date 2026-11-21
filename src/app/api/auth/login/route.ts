@@ -1,9 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import {
-  TENANT_HEADER_ANON_KEY,
-  TENANT_HEADER_SUPABASE_URL,
-} from "@/lib/tenancy/tenant-propagation";
+import { resolveSupabaseConnection } from "@/lib/tenancy/tenant-resolver";
 
 export const runtime = "nodejs";
 
@@ -12,7 +9,11 @@ type LoginPayload = { email?: unknown; password?: unknown };
 export async function POST(request: NextRequest) {
   let payload: LoginPayload;
   try {
-    payload = (await request.json()) as LoginPayload;
+    const body: unknown = await request.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ error: "Dados de login inválidos." }, { status: 400 });
+    }
+    payload = body;
   } catch {
     return NextResponse.json({ error: "Dados de login inválidos." }, { status: 400 });
   }
@@ -23,15 +24,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "E-mail e senha são obrigatórios." }, { status: 400 });
   }
 
-  const supabaseUrl =
-    request.headers.get(TENANT_HEADER_SUPABASE_URL) ||
-    process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const supabaseAnonKey =
-    request.headers.get(TENANT_HEADER_ANON_KEY) ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+  const { url, anonKey } = await resolveSupabaseConnection(request.headers.get("host") ?? request.nextUrl.host);
 
   const response = NextResponse.json({ ok: true });
-  const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+  const supabase = createServerClient(url, anonKey, {
     cookies: {
       getAll() {
         return request.cookies.getAll();

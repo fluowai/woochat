@@ -1129,9 +1129,9 @@ async function advanceFromNodeKey(
     }
     if (node.node_type === "meta_flow") {
       const cfg = node.config as unknown as MetaFlowNodeConfig;
-      let formUrl = "";
+      let session: FormSessionRow;
       try {
-        const session = await createFormSession({
+        session = await createFormSession({
           accountId: run.account_id,
           flowId: run.flow_id,
           flowRunId: run.id,
@@ -1144,18 +1144,22 @@ async function advanceFromNodeKey(
           schema: cfg.fields || [],
           expiryHours: cfg.expiry_hours || 24,
         });
-        const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/+$/, "");
-        formUrl = `${siteUrl}/f/${session.token}`;
-      } catch (sessErr) {
-        console.error("[flows] createFormSession error in meta_flow:", sessErr);
+        const { data, error } = await db.from("flow_runs")
+          .update({ current_node_key: node.node_key, waiting_form_session_id: session.id, last_prompt_message_id: null })
+          .eq("id", run.id).eq("status", "active").select("id").maybeSingle();
+        if (error || !data) throw new Error("Não foi possível vincular o formulário ao atendimento.", { cause: error });
+      } catch (error) {
+        console.error("[flows] Falha ao preparar formulário", run.id, error);
+        await endRun(db, run.id, "failed", "meta_flow_session_failed");
+        return { outcome: "completed" };
       }
 
+      const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/+$/, "");
+      const formUrl = `${siteUrl}/f/${session.token}`;
       const rawText = cfg.body_text || "Por favor, preencha o formulário abaixo para continuarmos:";
       const text = interpolateVars(rawText, run.vars);
       const cta = cfg.flow_cta || "Abrir Formulário";
-      const fullText = formUrl
-        ? `${text}\n\n👉 [${cta}](${formUrl})\n🔗 ${formUrl}`
-        : `${text}\n👉 [${cta}]`;
+      const fullText = `${text}\n\n${cta}\n${formUrl}`;
 
       try {
         const { whatsapp_message_id } = await engineSendText({
@@ -1168,7 +1172,6 @@ async function advanceFromNodeKey(
         await logEvent(db, run.id, "message_sent", node.node_key, {
           node_type: "meta_flow",
           flow_id: cfg.flow_id,
-          form_url: formUrl,
           whatsapp_message_id,
         });
 
@@ -1181,10 +1184,10 @@ async function advanceFromNodeKey(
         await db
           .from("flow_runs")
           .update({
-            current_node_key: node.node_key,
             last_prompt_message_id: (msg as { id: string } | null)?.id ?? null,
           })
-          .eq("id", run.id);
+          .eq("id", run.id)
+          .eq("waiting_form_session_id", session.id);
 
         return { outcome: "advanced" };
       } catch (err) {
@@ -1192,8 +1195,10 @@ async function advanceFromNodeKey(
           reason: "meta_flow_send_failed",
           detail: err instanceof Error ? err.message : String(err),
         });
-        currentKey = cfg.next_node_key || "";
-        continue;
+        await db.from("flow_form_sessions").update({ status: "expired" })
+          .eq("id", session.id).eq("status", "pending");
+        await endRun(db, run.id, "failed", "meta_flow_send_failed");
+        return { outcome: "completed" };
       }
     }
     if (node.node_type === "ab_split") {
@@ -1579,13 +1584,16 @@ async function handleReplyForActiveRun(
       }
     }
   } else if (currentNode.node_type === "meta_flow") {
+    if (!run.waiting_form_session_id) {
+      return { consumed: true, flow_run_id: run.id, outcome: "fallback_fired" };
+    }
     const { data: latestSession } = await db
       .from("flow_form_sessions")
       .select("token, status")
+      .eq("id", run.waiting_form_session_id)
       .eq("flow_run_id", run.id)
       .eq("node_key", currentNode.node_key)
-      .order("created_at", { ascending: false })
-      .limit(1)
+      .gt("expires_at", new Date().toISOString())
       .maybeSingle();
 
     if (latestSession && latestSession.status === "pending") {
@@ -1608,6 +1616,7 @@ async function handleReplyForActiveRun(
         outcome: "fallback_fired",
       };
     }
+    return { consumed: true, flow_run_id: run.id, outcome: "fallback_fired" };
   }
 
   if (matched) {
@@ -1783,8 +1792,9 @@ async function startNewRun(
 export async function resumeFlowRunAfterFormSubmit(
   db: AdminClient,
   session: FormSessionRow,
-  answers: Record<string, unknown>
-): Promise<{ resumed: boolean; error?: string }> {
+  answers: Record<string, unknown>,
+  beginAdvance: () => Promise<void>,
+): Promise<{ resumed: boolean; error?: string; stale?: boolean }> {
   if (!session.flow_run_id) {
     return { resumed: false, error: "no_flow_run_id" };
   }
@@ -1795,12 +1805,14 @@ export async function resumeFlowRunAfterFormSubmit(
     .eq("id", session.flow_run_id)
     .maybeSingle();
 
-  if (runErr || !run) {
+  if (runErr) {
     return { resumed: false, error: "flow_run_not_found" };
   }
 
-  if (run.status !== "active") {
-    return { resumed: false, error: `flow_run_not_active_${run.status}` };
+  if (!run || run.status !== "active" || run.account_id !== session.account_id ||
+      run.flow_id !== session.flow_id || run.current_node_key !== session.node_key ||
+      run.waiting_form_session_id !== session.id) {
+    return { resumed: false, stale: true };
   }
 
   const { data: nodes, error: nodesErr } = await db
@@ -1814,20 +1826,28 @@ export async function resumeFlowRunAfterFormSubmit(
 
   const typedNodes = nodes as FlowNodeRow[];
   const currentNode = typedNodes.find((n) => n.node_key === session.node_key);
-  if (!currentNode) {
-    return { resumed: false, error: "node_not_found" };
+  if (!currentNode || currentNode.node_type !== "meta_flow") {
+    return { resumed: false, stale: true };
   }
 
   const cfg = currentNode.config as unknown as MetaFlowNodeConfig;
   const nextKey = cfg.next_node_key;
 
   // Inject answers into vars
-  const newVars: Record<string, string> = { ...(run.vars || {}) };
+  const newVars: Record<string, string> = Object.assign(Object.create(null), run.vars || {});
   for (const [k, v] of Object.entries(answers)) {
-    const strVal = typeof v === "object" ? JSON.stringify(v) : String(v ?? "");
-    newVars[k] = strVal;
+    const strVal = String(v ?? "");
+    if (!k.startsWith("_") && k !== "constructor" && k !== "prototype") newVars[k] = strVal;
     newVars[`form.${k}`] = strVal;
   }
+
+  await beginAdvance();
+  const { data: updatedRun, error: updateError } = await db.from("flow_runs")
+    .update({ vars: newVars, reprompt_count: 0, waiting_form_session_id: null })
+    .eq("id", run.id).eq("account_id", session.account_id)
+    .eq("current_node_key", session.node_key).eq("waiting_form_session_id", session.id)
+    .eq("status", "active").select("id").maybeSingle();
+  if (updateError || !updatedRun) throw new Error("Não foi possível atualizar a execução do formulário.", { cause: updateError });
 
   // Map configured fields to contact fields
   if (run.contact_id && Array.isArray(session.schema)) {
@@ -1836,7 +1856,7 @@ export async function resumeFlowRunAfterFormSubmit(
       const ans = answers[field.id];
       if (ans !== undefined && ans !== null) {
         const strVal = String(ans).trim();
-        if (field.map_to_contact_field && strVal) {
+        if (field.map_to_contact_field && ["name", "email", "phone", "company"].includes(field.map_to_contact_field) && strVal) {
           contactPatch[field.map_to_contact_field] = strVal;
         } else {
           const idLower = field.id.toLowerCase();
@@ -1851,18 +1871,12 @@ export async function resumeFlowRunAfterFormSubmit(
       }
     }
     if (Object.keys(contactPatch).length > 0) {
-      await db.from("contacts").update(contactPatch).eq("id", run.contact_id);
+      const { error } = await db.from("contacts").update(contactPatch)
+        .eq("id", run.contact_id).eq("account_id", session.account_id);
+      if (error) throw new Error("Não foi possível atualizar o contato.", { cause: error });
     }
     await syncFlowRunToPipelineDeal(db, { ...run, vars: newVars });
   }
-
-  await db
-    .from("flow_runs")
-    .update({
-      vars: newVars,
-      reprompt_count: 0,
-    })
-    .eq("id", run.id);
 
   run.vars = newVars;
 
@@ -1891,6 +1905,14 @@ export async function resumeFlowRunAfterFormSubmit(
     await advanceFromNodeKey(db, run, nextKey, nodesMap);
   } else {
     await endRun(db, run.id, "completed", "form_submitted_terminal");
+  }
+
+  const { data: finalRun, error: finalError } = await db.from("flow_runs")
+    .select("status, current_node_key, waiting_form_session_id")
+    .eq("id", run.id).maybeSingle();
+  if (finalError || !finalRun || finalRun.status === "failed" ||
+      (finalRun.status === "active" && finalRun.current_node_key === session.node_key && !finalRun.waiting_form_session_id)) {
+    throw new Error("O fluxo não confirmou o avanço após o formulário.", { cause: finalError });
   }
 
   return { resumed: true };

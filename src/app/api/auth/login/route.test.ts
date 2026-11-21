@@ -5,6 +5,12 @@ import {
   TENANT_HEADER_SUPABASE_URL,
 } from "@/lib/tenancy/tenant-propagation";
 
+vi.mock("@/lib/tenancy/tenant-resolver", () => ({
+  resolveSupabaseConnection: async (host: string) => host === "reseller.example.com"
+    ? { url: "https://tenant.supabase.co", anonKey: "tenant-anon" }
+    : { url: process.env.NEXT_PUBLIC_SUPABASE_URL, anonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY },
+}));
+
 let signInResult: { error: { message?: string; code?: string; status?: number } | null } = {
   error: null,
 };
@@ -86,7 +92,7 @@ describe("POST /api/auth/login", () => {
     expect(res.status).toBe(401);
   });
 
-  it("uses tenant headers when present, writes auth cookies, and clears woodesk-mock-auth", async () => {
+  it("resolves the reseller by host, discards injected settings, and writes auth cookies", async () => {
     cookiesToSet = [
       {
         name: "sb-tenant-auth-token",
@@ -101,8 +107,8 @@ describe("POST /api/auth/login", () => {
       headers: {
         "content-type": "application/json",
         cookie: "woodesk-mock-auth=admin",
-        [TENANT_HEADER_SUPABASE_URL]: "https://tenant.supabase.co",
-        [TENANT_HEADER_ANON_KEY]: "tenant-anon",
+        [TENANT_HEADER_SUPABASE_URL]: "https://untrusted.invalid",
+        [TENANT_HEADER_ANON_KEY]: "untrusted",
       },
     });
 

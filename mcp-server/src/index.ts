@@ -14,18 +14,18 @@
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { createRequire } from 'node:module';
 import { loadConfig } from './config.js';
 import { WacrmClient } from './client.js';
 import { registerTools } from './tools/index.js';
 
-// package.json version, kept in sync manually with the manifest.
-const VERSION = '0.1.0';
+const { version } = createRequire(import.meta.url)('../package.json') as { version: string };
 
 async function main(): Promise<void> {
   const config = loadConfig();
   const client = new WacrmClient(config);
 
-  const server = new McpServer({ name: 'wacrm-mcp', version: VERSION });
+  const server = new McpServer({ name: 'wacrm-mcp', version });
   const groups = registerTools(server, client, config);
 
   const transport = new StdioServerTransport();
@@ -33,7 +33,7 @@ async function main(): Promise<void> {
 
   // Stderr only — stdout is reserved for the MCP protocol.
   console.error(
-    `wacrm MCP server v${VERSION} ready — instance ${config.baseUrl}, ` +
+    `wacrm MCP server v${version} ready — instance ${config.baseUrl}, ` +
       `tool groups: ${groups.join(', ')}` +
       (config.enableWrites ? '' : ' (read-only; set WACRM_ENABLE_WRITES to allow changes)'),
   );

@@ -5,7 +5,7 @@ import type { FormSessionPublicData } from '@/lib/flows/form-sessions';
 import { CheckCircle2, Send, Smartphone, AlertCircle, Loader2 } from 'lucide-react';
 
 export function FormClient({ session }: { session: FormSessionPublicData }) {
-  const [answers, setAnswers] = useState<Record<string, any>>({});
+  const [answers, setAnswers] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -43,7 +43,7 @@ export function FormClient({ session }: { session: FormSessionPublicData }) {
       .slice(0, 15);
   };
 
-  const handleFieldChange = (id: string, rawValue: any, type: string) => {
+  const handleFieldChange = (id: string, rawValue: string, type: string) => {
     let val = rawValue;
     if (type === 'cpf_cnpj') {
       val = formatCpfCnpj(String(rawValue));
@@ -59,7 +59,7 @@ export function FormClient({ session }: { session: FormSessionPublicData }) {
     setError(null);
 
     // Validação cliente de campos obrigatórios
-    for (const field of session.schema) {
+    for (const field of session.resume_pending ? [] : session.schema) {
       if (field.required) {
         const val = answers[field.id];
         if (val === undefined || val === null || String(val).trim() === '') {
@@ -170,6 +170,11 @@ export function FormClient({ session }: { session: FormSessionPublicData }) {
 
         {/* Formulário */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {session.resume_pending && (
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Suas respostas estão salvas. Você pode tentar continuar o atendimento.
+            </p>
+          )}
           {error && (
             <div className="p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/50 flex items-start gap-2.5 text-xs text-red-600 dark:text-red-400">
               <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
@@ -177,7 +182,7 @@ export function FormClient({ session }: { session: FormSessionPublicData }) {
             </div>
           )}
 
-          {session.schema.map((field) => (
+          {!session.resume_pending && session.schema.map((field) => (
             <div key={field.id} className="space-y-1.5">
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                 {field.label}
@@ -258,7 +263,7 @@ export function FormClient({ session }: { session: FormSessionPublicData }) {
               ) : (
                 <>
                   <Send className="w-4 h-4" />
-                  <span>{session.submit_label || 'Enviar Informações'}</span>
+                  <span>{session.resume_pending ? 'Continuar atendimento' : session.submit_label || 'Enviar Informações'}</span>
                 </>
               )}
             </button>

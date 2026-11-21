@@ -41,17 +41,34 @@ export function WooCallsConnectModal({
   const [phone, setPhone] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(40);
   const eventSourceRef = useRef<EventSource | null>(null);
+  const sessionIdRef = useRef<string | null>(null);
+  const requestInProgress = useRef(false);
 
   const fetchSession = useCallback(async (create = false) => {
+    if (requestInProgress.current) return;
+    const sessionId = sessionIdRef.current;
+    if (!sessionId && !create) return;
+    requestInProgress.current = true;
     try {
       setLoading(true);
-      const res = await fetch('/api/woocalls/session', { cache: 'no-store' });
-      const data = await res.json().catch(() => ({}));
-
-      if (!data.engineOnline) {
-        setStatus('offline');
+      const url = sessionId
+        ? `/api/woocalls/session?sessionId=${encodeURIComponent(sessionId)}`
+        : '/api/woocalls/session';
+      const res = create
+        ? await fetch('/api/woocalls/session', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(sessionId
+              ? { action: 'pair', sessionId }
+              : { action: 'start_session' }),
+          })
+        : await fetch(url, { cache: 'no-store' });
+      if (!res.ok) {
+        setStatus(res.status >= 502 ? 'offline' : 'error');
         return;
       }
+      const data = await res.json();
+      if (data.sessionId) sessionIdRef.current = data.sessionId;
 
       if (data.status === 'connected' && data.phone) {
         setStatus('connected');
@@ -67,32 +84,11 @@ export function WooCallsConnectModal({
         return;
       }
 
-      if (create || data.status === 'pairing' || data.status === 'disconnected') {
-        setStatus('loading');
-        // Request QR code generation from WaCalls
-        const postRes = await fetch('/api/woocalls/session', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: data.sessionId ? 'pair' : 'start_session' }),
-        });
-        const pData = await postRes.json().catch(() => ({}));
-
-        if (pData.qrCode) {
-          setQrCode(pData.qrCode);
-          setStatus('scan_qr');
-          setCountdown(40);
-        } else if (pData.status === 'connected') {
-          setStatus('connected');
-          setPhone(pData.phone);
-          onConnected?.(pData.phone);
-        } else {
-          // Keep loading status while waiting for SSE/polling to catch the QR code
-          setStatus('loading');
-        }
-      }
+      setStatus('loading');
     } catch {
       setStatus('error');
     } finally {
+      requestInProgress.current = false;
       setLoading(false);
     }
   }, [onConnected]);
@@ -110,7 +106,8 @@ export function WooCallsConnectModal({
     }
 
     // Initial check
-    fetchSession(false);
+    sessionIdRef.current = targetSessionId ?? null;
+    void fetchSession(true);
 
     // Subscribe to SSE stream for instantaneous QR & pairing events
     try {
@@ -120,6 +117,7 @@ export function WooCallsConnectModal({
       es.onmessage = (event) => {
         try {
           const payload = JSON.parse(event.data);
+          if (payload.sessionId !== sessionIdRef.current) return;
           if (payload.type === 'session-qr' && payload.qr) {
             // Trigger quick refresh of session route to get formatted dataUrl
             fetchSession(false);
@@ -142,7 +140,7 @@ export function WooCallsConnectModal({
         eventSourceRef.current = null;
       }
     };
-  }, [open, fetchSession]);
+  }, [open, fetchSession, targetSessionId]);
 
   // Polling while waiting for user to scan QR code OR while generating
   useEffect(() => {
@@ -150,7 +148,9 @@ export function WooCallsConnectModal({
 
     const interval = setInterval(async () => {
       try {
-        const res = await fetch('/api/woocalls/session', { cache: 'no-store' });
+        const id = sessionIdRef.current;
+        if (!id) return;
+        const res = await fetch(`/api/woocalls/session?sessionId=${encodeURIComponent(id)}`, { cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
           if (data.status === 'connected' && data.phone) {
@@ -204,13 +204,18 @@ export function WooCallsConnectModal({
                 Conectar WhatsApp para Chamadas
               </DialogTitle>
               <DialogDescription className="text-xs">
-                Motor WaCalls WebRTC (100% isolado das mensagens de texto)
+                {targetSessionName || 'Motor WaCalls WebRTC'}
               </DialogDescription>
             </div>
           </div>
         </DialogHeader>
 
         <div className="py-2">
+          {status === 'error' && (
+            <p role="alert" className="text-sm text-destructive">
+              Não foi possível acessar a linha de voz. Verifique suas permissões ou atualize a lista de linhas.
+            </p>
+          )}
           {status === 'offline' && (
             <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-center space-y-2">
               <p className="text-sm font-semibold text-destructive">

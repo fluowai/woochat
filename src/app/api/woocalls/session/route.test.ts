@@ -1,139 +1,139 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { NextRequest } from 'next/server';
-import { GET, POST } from './route';
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { requireRole, UnauthorizedError, ForbiddenError } from "@/lib/auth/account";
+import { getLatestCachedQr, waitForWaCallsQr } from "@/lib/calls/wacalls-events";
+import { GET, POST, DELETE } from "./route";
+import { GET as events } from "../events/route";
+import { accountSessionPrefix } from "@/lib/calls/wacalls-sessions";
 
-const mockHeaders = {
-  Cookie: 'woodesk-mock-auth=true',
-};
+vi.mock("@/lib/auth/account", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth/account")>()),
+  requireRole: vi.fn(),
+}));
+vi.mock("@/lib/calls/wacalls-events", () => ({
+  getWaCallsBaseUrl: () => "http://127.0.0.1:8080",
+  ensureWaCallsListener: vi.fn(),
+  clearCachedQr: vi.fn(),
+  getLatestCachedQr: vi.fn(),
+  waitForWaCallsQr: vi.fn(),
+}));
 
-describe('/api/woocalls/session route', () => {
-  const originalFetch = global.fetch;
+vi.mock("@/lib/tenancy/tenant-resolver", () => ({
+  resolveSupabaseConnection: async (host: string) => ({
+    url: host === "other-db.test" ? "https://other-db.test" : "https://example.test",
+  }),
+}));
 
-  beforeEach(() => {
-    vi.resetAllMocks();
+const ownPrefix = await accountSessionPrefix("account-a", "localhost");
+const foreignPrefix = await accountSessionPrefix("account-a", "other-db.test");
+const own = { id: "own-line", name: ownPrefix + "Principal", paired: false, state: "pairing" };
+const foreign = { id: "foreign-line", name: foreignPrefix + "Outra", paired: true };
+const legacy = { id: "legacy-line", name: "Linha antiga", paired: true };
+const mockFetch = vi.fn<typeof fetch>();
+
+function request(method = "GET", body?: object, query = "") {
+  return new NextRequest(`http://localhost/api/woocalls/session${query}`, {
+    method,
+    headers: { Cookie: "woodesk-mock-auth=true" },
+    ...(body && { body: JSON.stringify(body) }),
+  });
+}
+
+function engineList() {
+  mockFetch.mockResolvedValueOnce(Response.json({ sessions: [foreign, legacy, own] }));
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.stubGlobal("fetch", mockFetch);
+  vi.mocked(requireRole).mockResolvedValue({ accountId: "account-a", role: "admin" } as Awaited<ReturnType<typeof requireRole>>);
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("WooCalls access and engine responses", () => {
+  it("uses the real account guard on sessions and events", async () => {
+    vi.mocked(requireRole).mockRejectedValue(new UnauthorizedError());
+    expect((await GET(request())).status).toBe(401);
+    expect((await POST(request("POST", { action: "start_session" }))).status).toBe(401);
+    expect((await DELETE(request("DELETE", undefined, "?sessionId=own-line"))).status).toBe(401);
+    expect((await events(request())).status).toBe(401);
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  afterEach(() => {
-    global.fetch = originalFetch;
+  it("requires an administrator to manage sessions", async () => {
+    vi.mocked(requireRole).mockRejectedValue(new ForbiddenError());
+    expect((await POST(request("POST", { action: "start_session" }))).status).toBe(403);
+    expect(requireRole).toHaveBeenCalledWith("admin");
   });
 
-  it('returns offline status if WaCalls daemon is unreachable', async () => {
-    global.fetch = vi.fn().mockRejectedValue(new Error('Connection refused'));
-
-    const req = new NextRequest('http://localhost:3000/api/woocalls/session', {
-      headers: mockHeaders,
+  it("lists only account lines and looks up the QR by exact ID", async () => {
+    engineList();
+    vi.mocked(getLatestCachedQr).mockReturnValue("iVBORw0KGgo");
+    const response = await GET(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      sessions: [{ id: own.id, name: "Principal" }], sessionId: own.id, status: "scan_qr",
     });
-    const res = await GET(req);
-    const data = await res.json();
-
-    expect(data.engineOnline).toBe(false);
-    expect(data.status).toBe('offline');
-    expect(data.phone).toBeNull();
+    expect(getLatestCachedQr).toHaveBeenCalledWith(own.id);
   });
 
-  it('returns connected status if a session is already paired', async () => {
-    global.fetch = vi.fn().mockImplementation((url: string) => {
-      if (url.includes('/api/events')) {
-        return Promise.resolve({
-          ok: true,
-          body: {
-            getReader: () => ({
-              read: () => Promise.resolve({ value: undefined, done: true }),
-            }),
-          },
-        });
-      }
-      return Promise.resolve({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            sessions: [
-              {
-                id: 'sess-123',
-                name: 'Linha Principal',
-                jid: '5511999887766:1@s.whatsapp.net',
-                paired: true,
-                state: 'open',
-              },
-            ],
-          }),
-      });
-    });
-
-    const req = new NextRequest('http://localhost:3000/api/woocalls/session', {
-      headers: mockHeaders,
-    });
-    const res = await GET(req);
-    const data = await res.json();
-
-    expect(data.engineOnline).toBe(true);
-    expect(data.status).toBe('connected');
-    expect(data.sessionId).toBe('sess-123');
-    expect(data.phone).toBe('+5511999887766');
+  it("does not return pairing credentials to agents", async () => {
+    engineList();
+    vi.mocked(requireRole).mockResolvedValue({ accountId: "account-a", role: "agent" } as Awaited<ReturnType<typeof requireRole>>);
+    const response = await GET(request());
+    expect(await response.json()).toMatchObject({ qrCode: null });
+    expect(getLatestCachedQr).not.toHaveBeenCalled();
   });
 
-  it('creates session and handles pairing request in POST', async () => {
-    global.fetch = vi.fn().mockImplementation((url: string, opts?: RequestInit) => {
-      if (url.includes('/api/events')) {
-        return Promise.resolve({
-          ok: true,
-          body: {
-            getReader: () => {
-              let delivered = false;
-              return {
-                read: () => {
-                  if (!delivered) {
-                    delivered = true;
-                    const eventData = JSON.stringify({
-                      type: 'session-qr',
-                      sessionId: 'sess-new',
-                      qr: '2@fake-qr-code-payload-for-testing',
-                    });
-                    return Promise.resolve({
-                      value: new TextEncoder().encode(`data: ${eventData}\n\n`),
-                      done: false,
-                    });
-                  }
-                  return Promise.resolve({ value: undefined, done: true });
-                },
-              };
-            },
-          },
-        });
-      }
+  it.each(["pair", "logout"])("rejects %s for a line from another account", async (action) => {
+    engineList();
+    expect((await POST(request("POST", { action, sessionId: foreign.id }))).status).toBe(404);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
 
-      if (url.endsWith('/api/sessions') && opts?.method === 'POST') {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ id: 'sess-new' }),
-        });
-      }
+  it("rejects deletion of a line from another account", async () => {
+    engineList();
+    expect((await DELETE(request("DELETE", undefined, "?sessionId=foreign-line"))).status).toBe(404);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
 
-      if (url.endsWith('/api/sessions')) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ sessions: [] }),
-        });
-      }
+  it("rejects malformed actions and missing IDs before contacting the engine", async () => {
+    expect((await DELETE(request("DELETE"))).status).toBe(400);
+    expect((await POST(request("POST", { action: "unknown" }))).status).toBe(400);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
 
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ id: 'sess-new' }),
-      });
-    });
+  it("reports upstream failures in deletion and logout", async () => {
+    engineList();
+    mockFetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    expect((await DELETE(request("DELETE", undefined, "?sessionId=own-line"))).status).toBe(502);
+    engineList();
+    mockFetch.mockRejectedValueOnce(new TypeError("offline"));
+    expect((await POST(request("POST", { action: "logout", sessionId: own.id }))).status).toBe(502);
+  });
 
-    const req = new NextRequest('http://localhost:3000/api/woocalls/session', {
-      method: 'POST',
-      headers: mockHeaders,
-      body: JSON.stringify({ action: 'start_session' }),
-    });
+  it("creates a scoped line and waits for that line's QR", async () => {
+    mockFetch.mockResolvedValueOnce(Response.json({ id: own.id }));
+    engineList();
+    vi.mocked(waitForWaCallsQr).mockResolvedValue("iVBORw0KGgo");
+    const response = await POST(request("POST", { action: "start_session", name: "Principal" }));
+    expect(await response.json()).toMatchObject({ status: "scan_qr", sessionId: own.id });
+    expect(mockFetch.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ name: own.name }));
+    expect(waitForWaCallsQr).toHaveBeenCalledWith(own.id);
+  });
 
-    const res = await POST(req);
-    const data = await res.json();
-
-    expect(data.success).toBe(true);
-    expect(data.sessionId).toBe('sess-new');
-    expect(data.status).toBe('scan_qr');
-    expect(data.qrCode).toContain('data:image/');
+  it("filters the event stream by account and emits only a pairing notification", async () => {
+    engineList();
+    mockFetch.mockResolvedValueOnce(new Response([
+      `data: ${JSON.stringify({ type: "session-qr", sessionId: foreign.id, qr: "other-qr" })}\n\n`,
+      `data: ${JSON.stringify({ type: "session-qr", sessionId: own.id, qr: "private-qr" })}\n\n`,
+    ].join("")));
+    const response = await events(request());
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    expect(body).toContain(own.id);
+    expect(body).not.toMatch(/foreign-line|private-qr|other-qr/);
+    expect(body).toContain('"qr":true');
   });
 });

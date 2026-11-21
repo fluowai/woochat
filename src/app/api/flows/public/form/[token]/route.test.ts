@@ -65,14 +65,24 @@ describe('Public Form API /api/flows/public/form/[token]', () => {
   });
 
   describe('POST', () => {
-    it('retorna 400 se body for inválido', async () => {
+    it.each([{ invalid: true }, { answers: null }, { answers: [] }])('retorna 400 para %j', async (body) => {
       const req = new NextRequest('http://localhost:3000/api/flows/public/form/sec_123', {
         method: 'POST',
-        body: JSON.stringify({ invalid: true }),
+        body: JSON.stringify(body),
       });
       const res = await POST(req, { params: Promise.resolve({ token: 'sec_123' }) });
 
       expect(res.status).toBe(400);
+    });
+
+    it('retorna 404 para token inexistente', async () => {
+      vi.spyOn(formSessionsModule, 'submitFormSession').mockRejectedValue(
+        new formSessionsModule.FormSessionError(404, 'Formulário não encontrado.'),
+      );
+      const req = new NextRequest('http://localhost:3000/api/flows/public/form/ausente', {
+        method: 'POST', body: JSON.stringify({ answers: {} }),
+      });
+      expect((await POST(req, { params: Promise.resolve({ token: 'ausente' }) })).status).toBe(404);
     });
 
     it('submete formulário e dispara retomada do fluxo', async () => {
@@ -98,6 +108,9 @@ describe('Public Form API /api/flows/public/form/[token]', () => {
       const resumeSpy = vi
         .spyOn(engineModule, 'resumeFlowRunAfterFormSubmit')
         .mockResolvedValue({ resumed: true });
+      vi.spyOn(formSessionsModule, 'processFormResume').mockImplementation(async (_db, _session, run) => {
+        await run(async () => {});
+      });
 
       const req = new NextRequest('http://localhost:3000/api/flows/public/form/sec_123', {
         method: 'POST',

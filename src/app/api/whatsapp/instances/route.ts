@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { wahaSessions } from '@/lib/whatsapp/providers/waha-provider';
+import { toConnectionState } from '@/lib/whatsapp/providers/waha-connection-state';
 import { checkAccountQuota } from '@/lib/platform/plan-quotas';
 
 function admin() {
@@ -55,23 +56,6 @@ const isAlreadyStateError = (error: unknown) =>
       'status' in error &&
       (error as { status?: number }).status === 422
   );
-
-export function toConnectionState(
-  status?: string | null
-): 'connected' | 'disconnected' | 'error' {
-  const upper = String(status || '').toUpperCase();
-  if (
-    ['WORKING', 'CONNECTED', 'ONLINE', 'AUTHENTICATED'].some((s) =>
-      upper.includes(s)
-    )
-  ) {
-    return 'connected';
-  }
-  if (upper.includes('FAIL') || upper.includes('ERROR')) {
-    return 'error';
-  }
-  return 'disconnected';
-}
 
 async function fetchQrDataUrl(name: string): Promise<string | null> {
   const qrFetcher =
