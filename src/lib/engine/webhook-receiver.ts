@@ -7,6 +7,7 @@ import { createHmac } from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EngineInboundWebhookEvent } from './types';
 import { logEngineEvent } from './client';
+import { sendMessageToConversation } from '@/lib/whatsapp/send-message';
 
 export interface WebhookProcessingResult {
   success: boolean;
@@ -46,16 +47,36 @@ export async function processEngineWebhookEvent(
         if (!event.contactPhone || !event.messageContent) {
           return { success: false, actionTaken: 'message.send', error: 'Telefone ou conteúdo ausente' };
         }
-        // Registra log do disparo
+        const conversationId = event.metadata?.conversation_id;
+        if (!conversationId) {
+          await logEngineEvent(supabase, accountId, {
+            direction: 'inbound_from_engine',
+            event_type: 'message.send',
+            status: 'error',
+            payload: { phone: event.contactPhone, text: event.messageContent },
+            response: null,
+            error_message: 'conversation_id é obrigatório para enviar pelo WACRM',
+          });
+          return { success: false, actionTaken: 'message.send', error: 'conversation_id ausente' };
+        }
+
+        await sendMessageToConversation(supabase, accountId, {
+          conversationId,
+          messageType: 'text',
+          contentText: event.messageContent,
+          senderType: 'bot',
+          aiGenerated: true,
+        });
+
         await logEngineEvent(supabase, accountId, {
           direction: 'inbound_from_engine',
           event_type: 'message.send',
           status: 'success',
           payload: { phone: event.contactPhone, text: event.messageContent },
-          response: { queued: true },
+          response: { sentBy: 'wacrm-provider' },
           error_message: null,
         });
-        return { success: true, actionTaken: 'message_queued' };
+        return { success: true, actionTaken: 'message_sent_by_wacrm' };
       }
 
       case 'contact.tag': {

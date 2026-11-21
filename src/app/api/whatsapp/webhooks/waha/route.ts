@@ -9,6 +9,7 @@ import { extensionForMime } from '@/lib/media/filename';
 import { ensureContactAvatar } from '@/lib/whatsapp/avatar';
 import { dispatchInboundToFlows } from '@/lib/flows/engine';
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply';
+import { dispatchInboundToEngine } from '@/lib/engine/inbound';
 
 function db() {
   return createClient(
@@ -615,6 +616,17 @@ export async function POST(request: NextRequest) {
           phone,
           replyContent: text || undefined,
         }).catch(() => null);
+
+        await dispatchInboundToEngine(client, channel.account_id, {
+          contactId,
+          contactPhone: phone,
+          contactName,
+          messageText: text || '',
+          conversationId,
+          channelId: channel.id,
+          messageId: externalMessageId,
+          metadata: { provider: 'waha', session },
+        }).catch((err) => console.error('[woodesk-engine] WAHA inbound dispatch failed:', err));
 
         // Dispatch inbound message to Flows engine (official + non-official parity)
         if (!isGroup) {

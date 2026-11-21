@@ -154,6 +154,8 @@ services:
       retries: 3
     environment:
       - NODE_ENV=production
+      # WhatsApp transport is owned by WACRM; the Engine is orchestration-only.
+      - WOODESK_CHANNEL_MODE=external_wacrm
       - RUN_DB_MIGRATE=true
       - RUN_DB_SEED=true
       # Enterprise Unlocked
@@ -202,6 +204,7 @@ services:
         condition: service_healthy
     environment:
       - NODE_ENV=production
+      - WOODESK_CHANNEL_MODE=external_wacrm
       - NEXT_PUBLIC_EDITION=enterprise
       - LICENSE_REFRESH_ENABLED=false
       - DATABASE_URL=postgresql://chatbotx:secretkey@woodesk-postgres:5432/chatbotx?schema=public

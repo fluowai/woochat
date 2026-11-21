@@ -54,7 +54,9 @@ export async function POST(request: Request) {
       contactPhone: (parsed.phone || parsed.contact_phone) as string | undefined,
       messageContent: (parsed.message || parsed.message_content) as string | undefined,
       tags: Array.isArray(parsed.tags) ? parsed.tags.map(String) : undefined,
-      metadata: typeof parsed.metadata === 'object' ? (parsed.metadata as Record<string, unknown>) : undefined,
+      metadata: typeof parsed.metadata === 'object'
+        ? (parsed.metadata as EngineInboundWebhookEvent['metadata'])
+        : undefined,
     };
 
     const result = await processEngineWebhookEvent(supabase, accountId, eventPayload);

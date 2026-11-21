@@ -3,6 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { processEngineWebhookEvent, verifyEngineSignature } from './webhook-receiver';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+vi.mock('@/lib/whatsapp/send-message', () => ({
+  sendMessageToConversation: vi.fn().mockResolvedValue({ messageId: 'msg_1' }),
+}));
+
 describe('Woodesk Engine Webhook Receiver', () => {
   const secret = 'webhook-test-secret-123';
   const body = JSON.stringify({ event: 'flow.completed', flow_id: '123' });
@@ -30,10 +34,11 @@ describe('Woodesk Engine Webhook Receiver', () => {
       event: 'message.send',
       contactPhone: '+5511999999999',
       messageContent: 'Olá do Woodesk Engine!',
+      metadata: { conversation_id: 'conv_123' },
     });
 
     expect(res.success).toBe(true);
-    expect(res.actionTaken).toBe('message_queued');
+    expect(res.actionTaken).toBe('message_sent_by_wacrm');
     expect(mockInsert).toHaveBeenCalledWith(
       expect.objectContaining({
         account_id: 'acc_123',

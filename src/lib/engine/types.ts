@@ -119,5 +119,9 @@ export interface EngineInboundWebhookEvent {
   contactPhone?: string;
   messageContent?: string;
   tags?: string[];
-  metadata?: Record<string, unknown>;
+  metadata?: Record<string, unknown> & {
+    account_id?: string;
+    conversation_id?: string;
+    channel_id?: string | null;
+  };
 }

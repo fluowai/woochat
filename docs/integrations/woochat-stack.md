@@ -13,6 +13,18 @@ white-label e experiência de marca. Os produtos externos entram como módulos:
 Cada módulo deve ser conectado por API/eventos, sempre com `organization_id` do
 WooChat como contexto. Não duplicar autenticação, contatos, permissões ou cobrança.
 
+## Isolamento de WhatsApp
+
+O WhatsApp do ChatbotX/Engine fica deliberadamente isolado e não deve receber
+credenciais, sessões, webhooks ou números próprios. Meta Cloud API e WAHA são
+operados exclusivamente pelo WACRM. O Engine recebe eventos de entrada do WACRM
+e devolve comandos; quando precisa enviar uma mensagem, o callback contém
+`conversation_id` e o WACRM executa o envio pelo provedor oficial ou não oficial
+já configurado para aquela conversa.
+
+Não configurar no Engine integrações ou tokens de WhatsApp. O contrato de
+transporte é: WACRM = canal e persistência; Engine = orquestração.
+
 Eventos mínimos:
 
 - `contact.created` / `contact.updated`

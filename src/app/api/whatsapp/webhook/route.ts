@@ -25,6 +25,7 @@ import {
 } from '@/lib/whatsapp/template-webhook'
 import { resolveNextRoundRobinAgent } from '@/lib/routing/round-robin'
 import { handleIncomingLeadReply } from '@/lib/cadences/stop-on-reply'
+import { dispatchInboundToEngine } from '@/lib/engine/inbound'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -959,6 +960,19 @@ async function processMessage(
   // Fire-and-forget: a slow or failing automation must not block the
   // webhook's 200 OK response to Meta.
   const inboundText = contentText ?? message.text?.body ?? ''
+
+  // Optional external Engine dispatch. Native WACRM flows and AI remain the
+  // default unless this account has an active whatsapp.inbound binding.
+  await dispatchInboundToEngine(supabaseAdmin(), accountId, {
+    contactId: contactRecord.id,
+    contactPhone: contactRecord.phone || message.from || '',
+    contactName: contactRecord.name,
+    messageText: inboundText,
+    conversationId: conversation.id,
+    channelId: conversation.channel_id || null,
+    messageId: message.id,
+    metadata: { provider: 'meta' },
+  }).catch((err) => console.error('[woodesk-engine] inbound dispatch failed:', err))
 
   // Stop any active outbound prospecting cadences for this lead/contact on reply.
   await handleIncomingLeadReply({
