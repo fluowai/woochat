@@ -176,5 +176,30 @@ describe('/api/reseller/companies', () => {
         })
       );
     });
+
+    it('returns the provisioning error instead of an internal server error', async () => {
+      mocks.requireResellerRole.mockResolvedValue({
+        ctx: { userId: 'user-super' },
+        reseller: { id: 'res-123', name: 'Revenda Alpha' },
+        membership: { role: 'super_admin' },
+      });
+      mocks.enforceProvisioning.mockRejectedValue(
+        Object.assign(new Error('Este reseller não possui licença de stack ativa.'), {
+          code: 'LICENSE_REQUIRED',
+          status: 403,
+          name: 'ProvisioningError',
+        })
+      );
+
+      const req = new Request('http://localhost/api/reseller/companies', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Empresa sem licença' }),
+      });
+
+      const res = await POST(req);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ code: 'LICENSE_REQUIRED' });
+    });
   });
 });

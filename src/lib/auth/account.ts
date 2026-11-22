@@ -70,6 +70,27 @@ export class ForbiddenError extends Error {
  * server internals out of the wire.
  */
 export function toErrorResponse(err: unknown): NextResponse {
+  if (
+    err &&
+    typeof err === 'object' &&
+    'code' in err &&
+    'status' in err &&
+    typeof err.code === 'string' &&
+    (err.code === 'LICENSE_REQUIRED' ||
+      err.code === 'LICENSE_REVOKED' ||
+      err.code === 'PLAN_LIMIT' ||
+      err.code === 'ACCOUNT_SUSPENDED' ||
+      err.code === 'NO_SUBSCRIPTION') &&
+    typeof err.status === 'number'
+  ) {
+    return NextResponse.json(
+      {
+        error: err instanceof Error ? err.message : 'A operação não é permitida para esta conta.',
+        code: err.code,
+      },
+      { status: err.status }
+    );
+  }
   if (err instanceof UnauthorizedError || err instanceof ForbiddenError) {
     return NextResponse.json({ error: err.message }, { status: err.status });
   }
