@@ -190,6 +190,8 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           TYPEBOT_DB_PASSWORD: ${{ secrets.TYPEBOT_DB_PASSWORD }}
           TYPEBOT_ENCRYPTION_SECRET: ${{ secrets.TYPEBOT_ENCRYPTION_SECRET }}
+          ABACATEPAY_API_KEY: ${{ secrets.ABACATEPAY_API_KEY }}
+          ABACATEPAY_WEBHOOK_SECRET: ${{ secrets.ABACATEPAY_WEBHOOK_SECRET }}
         run: |
           umask 077
           env_file="$RUNNER_TEMP/stack.env"
@@ -199,7 +201,8 @@ jobs:
                       ENCRYPTION_KEY META_APP_SECRET AUTOMATION_CRON_SECRET \
                       WAHA_API_KEY WAHA_WEBHOOK_SECRET WAHA_DASHBOARD_PASSWORD \
                       MINIO_ACCESS_KEY MINIO_SECRET_KEY RESEND_API_KEY \
-                      TYPEBOT_DB_PASSWORD TYPEBOT_ENCRYPTION_SECRET; do
+                      TYPEBOT_DB_PASSWORD TYPEBOT_ENCRYPTION_SECRET \
+                      ABACATEPAY_API_KEY ABACATEPAY_WEBHOOK_SECRET; do
             value="${!name:-}"
             if [ -z "$value" ]; then
               echo "::warning::o segredo $name não está definido — a stack vai ficar sem ele"
