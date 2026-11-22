@@ -33,6 +33,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { InfraPanel } from '@/components/reseller/infra-panel';
 import { BrandingPanel } from '@/components/reseller/branding-panel';
 import { CreateCompanyDialog } from '@/components/reseller/create-company-dialog';
+import { PlanManagementPanel } from '@/components/plans/plan-management-panel';
 
 export default function ResellerPortalPage() {
   const t = useTranslations('Reseller.page');
@@ -178,6 +179,8 @@ export default function ResellerPortalPage() {
           </Link>
         </div>
       )}
+
+      {isSuperAdmin && <PlanManagementPanel />}
 
       <Tabs value={activeSection} className="space-y-6">
         <TabsList className="sr-only">

@@ -7,6 +7,7 @@ import { ShieldAlert, Clock, ArrowLeft, Layers, Users, Smartphone, BookUser, Zap
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { PlanManagementPanel } from "@/components/plans/plan-management-panel";
 
 interface PlanItem {
   id: string;
@@ -222,6 +223,7 @@ export default function PlatformPlansPage() {
           );
         })}
       </div>
+      <PlanManagementPanel />
     </div>
   );
 }
