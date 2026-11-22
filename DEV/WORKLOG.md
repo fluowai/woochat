@@ -2682,3 +2682,9 @@ Formato: `[data] o quê · por quê · arquivos`.
 - O formulário suporta ambiente sandbox/produção, token, Public Key e URL base customizada; segredos continuam criptografados no servidor.
 - O teste de conexão valida o provedor selecionado e evita expor token no browser.
 - O fluxo de cobrança ainda usa o adaptador AbacatePay até a próxima etapa de provider routing e webhooks específicos por gateway.
+# 2026-11-22 — Correção de criação de clientes pela revenda
+
+- Corrigida a rota `POST /api/reseller/companies`: contas pendentes de convite não exigem `owner_user_id` até o aceite do administrador convidado.
+- Corrigida a gravação de convites para usar `token_hash`, `created_by_user_id`, `label` e `expires_at`, compatíveis com as migrações 017/019.
+- Adicionado teste da geração de convite e da persistência do hash.
+- Validação: `git diff --check` sem erros; `vitest` e `tsc` iniciaram, mas não concluíram neste ambiente durante a janela de execução.

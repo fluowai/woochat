@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   adminSelect: vi.fn(),
   adminSingle: vi.fn(),
   adminMaybeSingle: vi.fn(),
+  generateInviteToken: vi.fn(() => ({ token: 'tok-1', hash: 'hash-1' })),
 }));
 
 vi.mock('@/lib/resellers/server', () => ({
@@ -78,6 +79,11 @@ vi.mock('@/lib/resellers/admin-client', () => ({
       };
     },
   }),
+}));
+
+vi.mock('@/lib/auth/invitations', () => ({
+  generateInviteToken: mocks.generateInviteToken,
+  inviteExpiresAt: () => new Date('2026-12-01T00:00:00.000Z'),
 }));
 
 const { GET, POST } = await import('./route');
@@ -164,7 +170,8 @@ describe('/api/reseller/companies', () => {
         'account_invitations',
         expect.objectContaining({
           account_id: 'new-account-id',
-          email: 'admin@teste.com',
+          token_hash: 'hash-1',
+          created_by_user_id: 'user-super',
           role: 'admin',
         })
       );

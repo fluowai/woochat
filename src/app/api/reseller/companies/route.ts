@@ -12,6 +12,7 @@ import { toErrorResponse } from '@/lib/auth/account';
 import { enforceProvisioning } from '@/lib/saas/enforce';
 import { seedSegmentResources } from '@/lib/segments/seeding';
 import { resellerAdminClient } from '@/lib/resellers/admin-client';
+import { generateInviteToken, inviteExpiresAt } from '@/lib/auth/invitations';
 
 export async function GET() {
   try {
@@ -90,19 +91,23 @@ export async function POST(request: Request) {
     // 3. Provision Company Admin invitation if email is provided
     let invitation = null;
     if (adminEmail) {
+      const { token, hash } = generateInviteToken();
+      const expiresAt = inviteExpiresAt(undefined);
       const { data: inv, error: invErr } = await adminDb
         .from('account_invitations')
         .insert({
           account_id: newAccount.id,
-          email: adminEmail,
+          token_hash: hash,
           role: 'admin',
-          invited_by: ctx.userId,
+          created_by_user_id: ctx.userId,
+          label: adminName || adminEmail,
+          expires_at: expiresAt.toISOString(),
         })
-        .select('id, token, email, role, expires_at')
+        .select('id, role, label, expires_at')
         .maybeSingle();
 
       if (!invErr && inv) {
-        invitation = inv;
+        invitation = { ...inv, email: adminEmail, token };
       }
     }
 

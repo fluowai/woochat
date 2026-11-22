@@ -1,7 +1,7 @@
 -- ============================================================
 -- WOODESK COMERCIAL (WOOTECH) — SETUP COMPLETO DE BANCO DE DADOS
--- Gerado a partir das migrações 001 a 050
--- Pode ser executado diretamente no SQL Editor do Supabase
+-- Gerado a partir das migrações 001 a 069+
+-- Pode ser colado e executado diretamente no SQL Editor do Supabase
 -- ============================================================
 
 -- ------------------------------------------------------------
@@ -9059,6 +9059,16 @@ CREATE INDEX IF NOT EXISTS pix_payments_flow_run_idx ON pix_payments(flow_run_id
 CREATE INDEX IF NOT EXISTS pix_payments_account_status_idx ON pix_payments(account_id, status);
 ALTER TABLE pix_payments ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pix_payments_member_select ON pix_payments FOR SELECT USING (is_account_member(account_id));
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 096_reseller_pending_accounts.sql
+-- ------------------------------------------------------------
+-- Reseller-created customer accounts do not have an authenticated owner yet.
+-- The invited admin becomes a member when redeem_invitation() is completed.
+ALTER TABLE accounts
+  ALTER COLUMN owner_user_id DROP NOT NULL;
+
 
 
 -- ------------------------------------------------------------
