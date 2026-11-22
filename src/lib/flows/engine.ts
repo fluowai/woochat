@@ -1013,8 +1013,7 @@ async function advanceFromNodeKey(
     if (
       node.node_type === "collect_input" ||
       node.node_type.startsWith("collect_") ||
-      node.node_type === "rating" ||
-      node.node_type === "payment"
+      node.node_type === "rating"
     ) {
       // Send the prompt and suspend. Customer's next TEXT reply will
       // wake us up via handleReplyForActiveRun's collect_input branch.
