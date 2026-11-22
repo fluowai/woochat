@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/admin-client";
+import { supabaseAdmin } from "@/lib/flows/admin-client";
 import { normalizeBillingWebhook } from "@/lib/payments/abacatepay";
 import { resumeFlowRunAfterPayment } from "@/lib/flows/payment-resume";
 
