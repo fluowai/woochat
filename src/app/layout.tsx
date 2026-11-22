@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages, getTranslations } from 'next-intl/server';
-import { Inter } from "next/font/google";
+import { Figtree } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import { BrandProvider } from "@/components/brand/brand-provider";
@@ -17,9 +17,12 @@ import {
 } from "@/lib/themes";
 import { BRAND_TITLE, BRAND_TITLE_TEMPLATE } from "@/lib/brand";
 
-const inter = Inter({
+// ZapData's public product surface uses Figtree. Keep the same family across
+// the app so navigation, forms and operational data have one coherent rhythm.
+const figtree = Figtree({
   variable: "--font-sans",
-  subsets: ["latin"],
+  subsets: ["latin", "latin-ext"],
+  display: "swap",
 });
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -99,7 +102,7 @@ export default async function RootLayout({
       lang={locale}
       data-theme={DEFAULT_THEME}
       data-mode={DEFAULT_MODE}
-      className={`${inter.variable} h-full antialiased`}
+      className={`${figtree.variable} h-full antialiased`}
       // The `theme-boot` script below rewrites `data-theme` and
       // `data-mode` on <html> from localStorage before React hydrates,
       // so for any non-default choice the client DOM intentionally
