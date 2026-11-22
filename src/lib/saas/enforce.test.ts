@@ -43,7 +43,6 @@ import {
   enforceProvisioning,
   isEnforcementError,
 } from './enforce';
-import { ProvisioningError } from './provisioning';
 
 function userClient(): SupabaseClient {
   const terminal = (table: string) => {
@@ -284,42 +283,14 @@ describe('enforceAccountOperational', () => {
 });
 
 describe('enforceProvisioning', () => {
-  it('resolves and audits nothing while the reseller holds an active license', async () => {
-    stackLicenseRows.push(licenseRow());
-
+  it('resolves for hosted reseller provisioning without a stack license', async () => {
     await expect(enforceProvisioning('res-1', 'user-1')).resolves.toBeUndefined();
     expect(auditRows).toHaveLength(0);
   });
-
-  it('throws LICENSE_REQUIRED and records the blocked provisioning', async () => {
-    const err = await catchError(() => enforceProvisioning('res-1', 'user-1'));
-
-    expect(err).toBeInstanceOf(ProvisioningError);
-    const provisioning = err as ProvisioningError;
-    expect(provisioning.code).toBe('LICENSE_REQUIRED');
-    expect(provisioning.status).toBe(403);
-
-    expect(auditRows).toHaveLength(1);
-    expect(auditRows[0]).toMatchObject({
-      action: 'provisioning.blocked',
-      target_type: 'reseller',
-      target_id: 'res-1',
-      actor_id: 'user-1',
-      details: { code: 'LICENSE_REQUIRED' },
-    });
-  });
-
-  it('throws LICENSE_REVOKED when every license was revoked', async () => {
-    stackLicenseRows.push(licenseRow({ status: 'revoked' }));
-
-    const err = await catchError(() => enforceProvisioning('res-1'));
-
-    expect(err).toBeInstanceOf(ProvisioningError);
-    expect((err as ProvisioningError).code).toBe('LICENSE_REVOKED');
-    expect(auditRows[0]).toMatchObject({
-      action: 'provisioning.blocked',
-      details: { code: 'LICENSE_REVOKED' },
-    });
+  it('does not query or audit stack licenses', async () => {
+    await enforceProvisioning('res-1');
+    expect(stackLicenseRows).toHaveLength(0);
+    expect(auditRows).toHaveLength(0);
   });
 });
 
@@ -333,7 +304,7 @@ describe('enforcement error mapping', () => {
     const provisionErr = await catchError(() => enforceProvisioning(''));
 
     expect(isEnforcementError(planErr)).toBe(true);
-    expect(isEnforcementError(provisionErr)).toBe(true);
+    expect(provisionErr).toBeNull();
     expect(isEnforcementError(new Error('boom'))).toBe(false);
   });
 

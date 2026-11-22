@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { recordAuditLog } from './audit';
 import { checkResourceLimit } from './limits';
-import { ProvisioningError, requireResellerLicense } from './provisioning';
+import { ProvisioningError } from './provisioning';
 import { getAccountSubscription, isAccountOperational } from './subscriptions';
 import type { Subscription, UsageMetric } from './types';
 
@@ -183,19 +183,12 @@ export async function enforceProvisioning(
   resellerId: string,
   actorId?: string | null,
 ): Promise<void> {
-  const result = await requireResellerLicense(resellerId);
-  if (result.ok) return;
-
-  await recordBlockedAudit({
-    accountId: null,
-    actorId,
-    action: 'provisioning.blocked',
-    targetType: 'reseller',
-    targetId: resellerId || null,
-    details: { code: result.code },
-  });
-
-  throw new ProvisioningError(result.code);
+  // The hosted Wootech deployment owns the infrastructure and does not
+  // require a customer-facing stack license to provision reseller tenants.
+  // Keep the function as a compatibility boundary for callers and for a
+  // future self-hosted licensing mode.
+  void resellerId;
+  void actorId;
 }
 
 export function isEnforcementError(err: unknown): err is EnforceableError {

@@ -215,7 +215,7 @@ describe("proxy — tenant resolution wiring", () => {
     expect(cookie?.httpOnly).toBeFalsy();
   });
 
-  it("returns 403 with LICENSE_REVOKED for a revoked reseller tenant", async () => {
+  it("allows hosted reseller tenants without a stack license", async () => {
     mockTenant = resellerTenant();
     mockLicense = { ok: false, code: "LICENSE_REVOKED" };
 
@@ -225,12 +225,11 @@ describe("proxy — tenant resolution wiring", () => {
       }),
     );
 
-    expect(res.status).toBe(403);
-    await expect(res.json()).resolves.toEqual({ error: "LICENSE_REVOKED" });
-    expect(ssrCalls).toHaveLength(0);
+    expect(res.status).not.toBe(403);
+    expect(ssrCalls).toHaveLength(1);
   });
 
-  it("returns 403 with LICENSE_REQUIRED when no license exists", async () => {
+  it("allows reseller API requests without a stack license", async () => {
     mockTenant = resellerTenant();
     mockLicense = { ok: false, code: "LICENSE_REQUIRED" };
 
@@ -240,8 +239,7 @@ describe("proxy — tenant resolution wiring", () => {
       }),
     );
 
-    expect(res.status).toBe(403);
-    await expect(res.json()).resolves.toEqual({ error: "LICENSE_REQUIRED" });
+    expect(res.status).not.toBe(403);
   });
 
   it.each(["/login", "/api/health"])(

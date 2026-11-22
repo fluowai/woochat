@@ -1,7 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
-import { checkLicenseForRequest } from '@/lib/licensing/reseller-license';
 import {
   TENANT_COOKIE_MAX_AGE_S,
   TENANT_COOKIE_NAME,
@@ -10,13 +9,6 @@ import {
   encodeTenantCookie,
 } from '@/lib/tenancy/tenant-propagation';
 import { resolveTenantByHost } from '@/lib/tenancy/tenant-resolver';
-
-const LICENSE_EXEMPT_PATHS = [
-  '/login',
-  '/signup',
-  '/forgot-password',
-  '/api/health',
-];
 
 const PROTECTED_PATHS = [
   '/dashboard',
@@ -41,27 +33,12 @@ const PROTECTED_PATHS = [
   '/modules',
 ];
 
-function isLicenseExempt(pathname: string): boolean {
-  return (
-    LICENSE_EXEMPT_PATHS.includes(pathname) ||
-    pathname.startsWith('/bot') ||
-    pathname.startsWith('/api/bot')
-  );
-}
-
 export async function proxy(request: NextRequest) {
   const tenant = await resolveTenantByHost(request.headers.get('host') ?? '');
   const tenantConfig =
     tenant && tenant.kind === 'reseller' && tenant.resellerId
       ? { resellerId: tenant.resellerId, url: tenant.supabaseUrl, anonKey: tenant.anonKey.reveal() }
       : null;
-
-  if (tenantConfig && !isLicenseExempt(request.nextUrl.pathname)) {
-    const license = await checkLicenseForRequest(tenantConfig.resellerId);
-    if (!license.ok) {
-      return NextResponse.json({ error: license.code }, { status: 403 });
-    }
-  }
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.delete(TENANT_HEADER_SUPABASE_URL);
