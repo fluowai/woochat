@@ -51,11 +51,9 @@ export default function CompanyAdminPage() {
     dealsCount: 0,
     automationsCount: 0,
   });
-  const [loading, setLoading] = useState(true);
 
   const loadStats = useCallback(async () => {
     if (!account?.id) return;
-    setLoading(true);
 
     try {
       const [
@@ -91,7 +89,6 @@ export default function CompanyAdminPage() {
     } catch (err) {
       console.warn('[CompanyAdminPage] loadStats warning:', err);
     } finally {
-      setLoading(false);
     }
   }, [account?.id, supabase]);
 

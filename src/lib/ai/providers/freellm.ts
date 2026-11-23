@@ -112,9 +112,19 @@ export async function generateFreeLlm(args: FreeLlmArgs): Promise<ProviderResult
   const endpoint = resolveFreeLlmEndpoint(effectiveBaseUrl, endpointType)
   const actions: ToolExecutionResult[] = []
 
+  const allowedHosts = new Set([
+    'free.wootech.com.br',
+    ...(process.env.AI_PROVIDER_ALLOWED_PRIVATE_HOSTS ?? '')
+      .split(',')
+      .map((h) => h.trim().toLowerCase())
+      .filter(Boolean),
+  ])
+
   let deliverable = false
   try {
-    deliverable = await isDeliverableUrl(endpoint)
+    deliverable = await isDeliverableUrl(endpoint, {
+      allowPrivateHosts: allowedHosts,
+    })
   } catch {
     deliverable = true
   }

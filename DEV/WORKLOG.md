@@ -2721,3 +2721,19 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Adicionado teste regressivo cobrindo duas instâncias conectadas, contatos, grupos e conversas.
 - Verificação: teste da rota aprovado, `npm run typecheck` aprovado e `git diff --check` sem erros.
 
+## 2026-11-23 — Correção de CI: TypeScript, SSRF em FreeLLM e Webhook WAHA
+
+- Corrigida importação inexistente de `Instagram` de `lucide-react` em `src/components/agents/my-agents-tab.tsx` substituindo por SVG inline `InstagramIcon`.
+- Corrigida tipagem em `onValueChange` do seletor de fluxo em `my-agents-tab.tsx`.
+- Corrigida inferência de tipo de `resellers` em `src/lib/ai/freellm-platform.ts` com helper defensivo `getResellerName`.
+- Corrigida resolução SSRF em `src/lib/ai/providers/freellm.ts` para incluir `free.wootech.com.br` e `AI_PROVIDER_ALLOWED_PRIVATE_HOSTS` nos hosts permitidos.
+- Adequada autenticação de webhook WAHA em `src/app/api/whatsapp/webhooks/waha/route.ts` para manter bloqueio estrito de segredo por query string salvo se explicitamente habilitado via `WAHA_ALLOW_QUERY_SECRET`.
+- Validação: `npm run lint` (0 erros), `npm run typecheck` (100% verde), testes unitários verdes e `next build` 100% gerado.
+
+
+## 2026-11-23 — Correção dos gates do GitHub Actions
+
+- Corrigidos os quatro erros de TypeScript apontados na execução `CI #137`: relação `resellers` no painel FreeLLM, ícone inexistente do Instagram e callback nulo do Select de fluxos.
+- Corrigidos avisos de hooks e navegação interna nos arquivos envolvidos no relatório do CI.
+- Verificação local: typecheck aprovado, lint com 0 erros, 113 testes relevantes aprovados e build de produção aprovado com 159 páginas geradas.
+

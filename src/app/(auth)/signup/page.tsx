@@ -20,7 +20,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { CheckCircle, UsersRound } from "lucide-react";
+import { CheckCircle } from "lucide-react";
 import { WooChatLogo } from "@/components/brand/wootech-logo";
 
 // `useSearchParams` opts the component out of static prerendering

@@ -23,12 +23,17 @@ function authorized(request: NextRequest) {
   if (!expected) return process.env.NODE_ENV !== 'production';
   // Keep the shared secret out of URLs: query strings are commonly copied to
   // access logs, proxy traces, browser history, and monitoring tools.
-  // Accept header secret, x-api-key, or query param fallback.
   const headerSecret =
     request.headers.get('x-waha-webhook-secret') ||
     request.headers.get('x-api-key');
-  const querySecret = request.nextUrl.searchParams.get('secret');
-  return headerSecret === expected || querySecret === expected;
+  if (headerSecret === expected) return true;
+
+  // Query-string fallback is only permitted if explicitly opted in via env var
+  if (process.env.WAHA_ALLOW_QUERY_SECRET === 'true') {
+    return request.nextUrl.searchParams.get('secret') === expected;
+  }
+
+  return false;
 }
 
 function resolveContentType(

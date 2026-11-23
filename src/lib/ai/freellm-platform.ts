@@ -229,6 +229,22 @@ export async function setAccountFreeLlmCredits(
   }
 }
 
+function getResellerName(resellerObj: unknown): string | null {
+  if (!resellerObj) return null
+  if (Array.isArray(resellerObj)) {
+    const first = resellerObj[0] as { name?: string } | undefined
+    return first?.name || null
+  }
+  return (resellerObj as { name?: string })?.name || null
+}
+
+type AccountWithReseller = {
+  id: string
+  name: string | null
+  reseller_id: string | null
+  resellers: unknown
+}
+
 /**
  * Lists all accounts with FreeLLM credit status for the Mega Admin overview.
  */
@@ -249,7 +265,8 @@ export async function listAllAccountFreeLlmCredits(
     return []
   }
 
-  const accountMap = new Map((accounts || []).map((a) => [a.id, a]))
+  const accountRows = (accounts || []) as unknown as AccountWithReseller[]
+  const accountMap = new Map(accountRows.map((a) => [a.id, a]))
   const creditsMap = new Map((credits || []).map((c) => [c.account_id, c]))
 
   const results: AccountFreeLlmCreditRecord[] = []
@@ -272,12 +289,12 @@ export async function listAllAccountFreeLlmCredits(
       createdAt: c.created_at,
       updatedAt: c.updated_at,
       isReseller: Boolean(accountMap.get(c.account_id)?.reseller_id),
-      resellerName: (Array.isArray(accountMap.get(c.account_id)?.resellers) ? accountMap.get(c.account_id)?.resellers[0]?.name : accountMap.get(c.account_id)?.resellers?.name) || null,
+      resellerName: getResellerName(accountMap.get(c.account_id)?.resellers),
     })
   }
 
   // Also include any accounts that don't have a credit row yet as 0-token defaults
-  for (const acc of accounts || []) {
+  for (const acc of accountRows) {
     if (!creditsMap.has(acc.id)) {
       results.push({
         id: `unallocated-${acc.id}`,
@@ -293,7 +310,7 @@ export async function listAllAccountFreeLlmCredits(
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         isReseller: Boolean(acc.reseller_id),
-        resellerName: (Array.isArray(acc.resellers) ? acc.resellers[0]?.name : acc.resellers?.name) || null,
+        resellerName: getResellerName(acc.resellers),
       })
     }
   }

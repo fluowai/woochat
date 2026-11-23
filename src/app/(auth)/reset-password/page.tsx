@@ -20,7 +20,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { CheckCircle, KeyRound, Loader2, MailX } from "lucide-react";
+import { CheckCircle, Loader2, MailX } from "lucide-react";
 import { WooChatLogo } from "@/components/brand/wootech-logo";
 
 type Status = "checking" | "ready" | "done" | "expired" | "error";
@@ -177,9 +177,7 @@ function ResetPasswordPageInner() {
           <CardContent>
             <Button
               className="h-10 w-full bg-primary text-primary-foreground hover:bg-primary/90"
-              onClick={() => {
-                window.location.href = "/login";
-              }}
+              onClick={() => router.push("/login")}
             >
               {t("continueToDashboard")}
             </Button>
