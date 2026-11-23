@@ -29,6 +29,7 @@ interface TenantHostRow {
   host: string;
   reseller_id: string | null;
   kind: TenantKind;
+  status?: 'pending' | 'active' | 'failed' | 'disabled' | null;
 }
 
 interface CacheEntry {
@@ -106,7 +107,7 @@ async function loadHostRow(key: string): Promise<TenantHostRow | null | 'error'>
   try {
     const { data, error } = await resellerAdminClient()
       .from('tenant_hosts')
-      .select('host, reseller_id, kind')
+      .select('host, reseller_id, kind, status')
       .eq('host', key)
       .maybeSingle();
     if (error) {
@@ -198,6 +199,10 @@ export async function resolveTenantByHost(
     return null;
   }
   if (!row) {
+    writeCache(key, null);
+    return null;
+  }
+  if (row.kind === 'reseller' && row.status && row.status !== 'active') {
     writeCache(key, null);
     return null;
   }

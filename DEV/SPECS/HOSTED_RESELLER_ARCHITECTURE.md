@@ -19,6 +19,10 @@ aquele reseller.
 
 - Endpoint `GET/PUT /api/reseller/domain` com validação de hostname, conflito e
   rate limit.
+- O PUT grava o host como `pending`, chama `EDGE_DOMAIN_PROVISIONER_URL` com
+  payload idempotente de publicação e TLS, e só permite resolver o tenant
+  quando o edge confirmar `active`. Assim o cliente não precisa cadastrar a
+  cada domínio manualmente na stack.
 - Onboarding exige e persiste o domínio da revenda.
 - Portal da revenda não exibe mais a aba de geração de stacks/licenças.
 - A resolução existente por `tenant_hosts` continua usando as credenciais
@@ -28,7 +32,8 @@ aquele reseller.
 
 1. Criar provisioning hospedado idempotente após confirmação da assinatura.
 2. Criar health check/revalidação das credenciais sem expor secrets.
-3. Configurar domínio/TLS no edge (Traefik ou gateway central) por hostname.
+3. Configurar o serviço interno apontado por `EDGE_DOMAIN_PROVISIONER_URL` para
+   atualizar a configuração dinâmica do Traefik/Portainer e aguardar o ACME.
 4. Migrar canais, jobs e storage para o contexto dinâmico do tenant.
 5. Remover do menu e depois descontinuar rotas/código de stacks somente após
    migração dos registros existentes.

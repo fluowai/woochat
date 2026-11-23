@@ -73,6 +73,7 @@ export default function ResellerOnboardingPage() {
   const [logoUrl, setLogoUrl] = useState('');
   const [faviconUrl, setFaviconUrl] = useState('');
   const [domain, setDomain] = useState('');
+  const [domainStatus, setDomainStatus] = useState<'pending' | 'active' | 'failed' | null>(null);
 
   // Step 2: Theme
   const [primaryColor, setPrimaryColor] = useState('#059669');
@@ -145,8 +146,11 @@ export default function ResellerOnboardingPage() {
           cache: 'no-store',
         });
         if (domainRes.ok) {
-          const dData = (await domainRes.json()) as { domain?: string | null };
-          if (!cancelled) setDomain(dData.domain ?? '');
+          const dData = (await domainRes.json()) as { domain?: string | null; status?: 'pending' | 'active' | 'failed' | null };
+          if (!cancelled) {
+            setDomain(dData.domain ?? '');
+            setDomainStatus(dData.status ?? null);
+          }
         }
       } catch (err) {
         console.error('[Onboarding] load error:', err);
@@ -251,6 +255,8 @@ export default function ResellerOnboardingPage() {
         toast.error('Falha ao salvar domínio', { description: payload.error });
         return;
       }
+      const domainPayload = (await domainRes.json()) as { status?: 'pending' | 'active' | 'failed'; message?: string | null };
+      setDomainStatus(domainPayload.status ?? null);
       // 1. Save Branding with onboarding_completed = true
       const bRes = await fetch('/api/reseller/branding', {
         method: 'POST',
@@ -298,7 +304,9 @@ export default function ResellerOnboardingPage() {
       }
 
       toast.success(
-        'Parabéns! O seu ambiente White-Label foi configurado com sucesso!'
+        domainPayload.status === 'active'
+          ? 'Ambiente White-Label configurado; domínio e SSL publicados.'
+          : 'Ambiente salvo. O domínio será publicado automaticamente pelo edge.'
       );
       await brandContext.refreshBranding();
       router.push('/reseller');
@@ -449,9 +457,15 @@ export default function ResellerOnboardingPage() {
                 placeholder="crm.suaempresa.com.br"
               />
               <p className="text-muted-foreground text-xs">
-                Aponte este domínio para a infraestrutura Wootech. Ele será
-                usado para identificar sua revenda.
+                Cadastre o domínio e a plataforma publicará o host no edge,
+                incluindo o certificado SSL automático. O DNS deve apontar
+                para a infraestrutura Wootech.
               </p>
+              {domainStatus && (
+                <p className="text-xs font-medium">
+                  Status: {domainStatus === 'active' ? 'Ativo (SSL provisionado)' : domainStatus === 'pending' ? 'Pendente de publicação' : 'Falha na publicação'}
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">

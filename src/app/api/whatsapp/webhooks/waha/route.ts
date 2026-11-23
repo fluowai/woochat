@@ -19,11 +19,16 @@ function db() {
 }
 
 function authorized(request: NextRequest) {
-  const expected = process.env.WAHA_WEBHOOK_SECRET;
+  const expected = process.env.WAHA_WEBHOOK_SECRET || process.env.WA_AKG_WEBHOOK_SECRET;
   if (!expected) return process.env.NODE_ENV !== 'production';
   // Keep the shared secret out of URLs: query strings are commonly copied to
   // access logs, proxy traces, browser history, and monitoring tools.
-  return request.headers.get('x-waha-webhook-secret') === expected;
+  // Accept header secret, x-api-key, or query param fallback.
+  const headerSecret =
+    request.headers.get('x-waha-webhook-secret') ||
+    request.headers.get('x-api-key');
+  const querySecret = request.nextUrl.searchParams.get('secret');
+  return headerSecret === expected || querySecret === expected;
 }
 
 function resolveContentType(

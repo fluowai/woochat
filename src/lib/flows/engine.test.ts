@@ -88,6 +88,7 @@ vi.mock("./meta-send", () => ({
 import {
   dispatchInboundToFlows,
   matchReplyId,
+  matchTextToOption,
   matchesKeywordTrigger,
   isAutoAdvancing,
   isSuspending,
@@ -644,5 +645,33 @@ describe("send_buttons / send_list interpolate {{vars.*}} (#553)", () => {
         }),
       }),
     );
+  });
+
+  describe("matchTextToOption enhancements", () => {
+    const buttonsNode = {
+      node_type: "send_buttons",
+      config: {
+        buttons: [
+          { reply_id: "opt_consult", title: "Agendar Consulta", next_node_key: "step_consult" },
+          { reply_id: "opt_exams", title: "Resultados de Exames", next_node_key: "step_exams" },
+          { reply_id: "opt_plans", title: "Convênios Aceitos", next_node_key: "step_plans" },
+        ],
+      },
+    };
+
+    it("matches digits and formatted numbers (1, #1, 1️⃣, opcao 1, primeiro)", () => {
+      expect(matchTextToOption(buttonsNode, "1")).toBe("step_consult");
+      expect(matchTextToOption(buttonsNode, "#2")).toBe("step_exams");
+      expect(matchTextToOption(buttonsNode, "1️⃣")).toBe("step_consult");
+      expect(matchTextToOption(buttonsNode, "opção 2")).toBe("step_exams");
+      expect(matchTextToOption(buttonsNode, "primeiro")).toBe("step_consult");
+      expect(matchTextToOption(buttonsNode, "terceiro")).toBe("step_plans");
+    });
+
+    it("matches text options case- and accent-insensitively", () => {
+      expect(matchTextToOption(buttonsNode, "convenios")).toBe("step_plans");
+      expect(matchTextToOption(buttonsNode, "agendar consulta")).toBe("step_consult");
+      expect(matchTextToOption(buttonsNode, "exames")).toBe("step_exams");
+    });
   });
 });

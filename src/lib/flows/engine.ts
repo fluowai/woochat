@@ -102,11 +102,35 @@ export function matchReplyId(
   return null;
 }
 
+function normalizeOptionComparison(str: string): string {
+  return str
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\uFE0F\u20E3]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+const ORDINAL_MAP: Record<string, number> = {
+  primeiro: 0,
+  primeira: 0,
+  segundo: 1,
+  segunda: 1,
+  terceiro: 2,
+  terceira: 2,
+  quarto: 3,
+  quarta: 3,
+  quinto: 4,
+  quinta: 4,
+  sexto: 5,
+  sexta: 5,
+};
+
 /**
  * Match a raw text reply against a buttons or list node.
  * Supports:
- *   1. 1-based digit index (e.g. "1", "1.", "1️⃣", "#1" -> option 0)
- *   2. Exact, case-insensitive or partial title match (e.g. "comprar", "Quero Comprar")
+ *   1. 1-based digit index (e.g. "1", "1.", "1️⃣", "#1", "opcao 1", "primeiro")
+ *   2. Exact, case-insensitive, accent-insensitive or partial title match
  *   3. Direct reply_id match
  * Enables seamless flow navigation on non-official WhatsApp connectors (WAHA)
  * and clients without native interactive button rendering.
@@ -118,8 +142,18 @@ export function matchTextToOption(
   const text = rawText.trim().toLowerCase();
   if (!text) return null;
 
-  const digitMatch = text.match(/^#?(\d+)/);
-  const selectedIndex = digitMatch ? parseInt(digitMatch[1], 10) - 1 : -1;
+  const deEmojified = rawText.replace(/[\uFE0F\u20E3]/g, "").trim().toLowerCase();
+  const digitMatch = deEmojified.match(/^(?:opcao|opção|número|numero|item|#)?\s*(\d+)/i);
+  let selectedIndex = digitMatch ? parseInt(digitMatch[1], 10) - 1 : -1;
+
+  if (selectedIndex < 0) {
+    const firstWord = deEmojified.split(/\s+/)[0];
+    if (firstWord in ORDINAL_MAP) {
+      selectedIndex = ORDINAL_MAP[firstWord];
+    }
+  }
+
+  const normText = normalizeOptionComparison(rawText);
 
   if (node.node_type === "send_buttons") {
     const cfg = node.config as unknown as SendButtonsNodeConfig;
@@ -131,7 +165,15 @@ export function matchTextToOption(
 
     for (const b of cfg.buttons) {
       const title = (b.title || "").trim().toLowerCase();
-      if (title === text || text.includes(title) || title.includes(text)) {
+      const normTitle = normalizeOptionComparison(b.title || "");
+      if (
+        title === text ||
+        text.includes(title) ||
+        title.includes(text) ||
+        normTitle === normText ||
+        (normText.length >= 3 && normTitle.includes(normText)) ||
+        (normTitle.length >= 3 && normText.includes(normTitle))
+      ) {
         return b.next_node_key ?? null;
       }
       if (b.reply_id && b.reply_id.toLowerCase() === text) {
@@ -152,7 +194,15 @@ export function matchTextToOption(
 
     for (const r of allRows) {
       const title = (r.title || "").trim().toLowerCase();
-      if (title === text || text.includes(title) || title.includes(text)) {
+      const normTitle = normalizeOptionComparison(r.title || "");
+      if (
+        title === text ||
+        text.includes(title) ||
+        title.includes(text) ||
+        normTitle === normText ||
+        (normText.length >= 3 && normTitle.includes(normText)) ||
+        (normTitle.length >= 3 && normText.includes(normTitle))
+      ) {
         return r.next_node_key ?? null;
       }
       if (r.reply_id && r.reply_id.toLowerCase() === text) {
@@ -456,30 +506,56 @@ async function findEntryFlow(
   if (error || !flows) return null;
 
   const typed = flows as FlowRow[];
+  let bestFlow: FlowRow | null = null;
+  let bestScore = -1;
+
   for (const flow of typed) {
     const triggerCfg = (flow.trigger_config as Record<string, any>) || {};
     // Channel matching: if the flow specifies a WhatsApp channel/instance, enforce matching channel
-    if (triggerCfg.channel_id && channelId && triggerCfg.channel_id !== channelId) {
+    const flowChannelId = triggerCfg.channel_id;
+    if (flowChannelId && channelId && flowChannelId !== channelId) {
       continue;
     }
+    const hasChannelAffinity = Boolean(flowChannelId && channelId && flowChannelId === channelId);
 
     if (flow.trigger_type === "keyword") {
       const cfg = flow.trigger_config as KeywordTriggerConfig;
-      if (candidates.some((text) => matchesKeywordTrigger(text, cfg))) {
-        return flow;
+      let matchedKind: "exact" | "contains" | null = null;
+      for (const text of candidates) {
+        if (!text || !cfg.keywords?.length) continue;
+        const haystack = cfg.case_sensitive ? text.trim() : text.trim().toLowerCase();
+        for (const raw of cfg.keywords) {
+          if (!raw) continue;
+          const needle = cfg.case_sensitive ? raw.trim() : raw.trim().toLowerCase();
+          if (haystack === needle) {
+            matchedKind = "exact";
+            break;
+          }
+          if (cfg.match_type !== "exact" && haystack.includes(needle)) {
+            matchedKind = matchedKind ?? "contains";
+          }
+        }
+        if (matchedKind === "exact") break;
+      }
+
+      if (matchedKind) {
+        // Base score: exact (100) vs contains (50) + channel affinity bonus (20)
+        const score = (matchedKind === "exact" ? 100 : 50) + (hasChannelAffinity ? 20 : 0);
+        if (score > bestScore) {
+          bestScore = score;
+          bestFlow = flow;
+        }
       }
     } else if (flow.trigger_type === "first_inbound_message" && isFirstInbound) {
-      // Also reachable by a tap now: a broadcast template with a
-      // quick-reply button can genuinely be what prompts a contact's
-      // first-ever inbound. The automations dispatcher has always
-      // treated a tap that way (the webhook pushes
-      // `first_inbound_message` regardless of envelope) — flows were
-      // the inconsistent half.
-      return flow;
+      const score = 10 + (hasChannelAffinity ? 20 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        bestFlow = flow;
+      }
     }
     // 'manual' triggers do not auto-start from inbound messages.
   }
-  return null;
+  return bestFlow;
 }
 
 /**

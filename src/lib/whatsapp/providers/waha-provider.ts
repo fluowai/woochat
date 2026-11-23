@@ -34,8 +34,13 @@ const capabilities: ProviderCapabilities = {
 // Never fall back to the app itself (localhost:3000), which returns the CRM's
 // HTML 404 page and makes the connection appear as an opaque 503 to the UI.
 const baseUrl = () =>
-  (process.env.WAHA_BASE_URL || 'http://woocrm-waha:3000').replace(/\/+$/, '');
-const apiKey = () => process.env.WAHA_API_KEY || '';
+  (
+    process.env.WAHA_BASE_URL ||
+    process.env.WA_AKG_BASE_URL ||
+    'http://woocrm-waha:3000'
+  ).replace(/\/+$/, '');
+const apiKey = () =>
+  process.env.WAHA_API_KEY || process.env.WA_AKG_API_KEY || '';
 
 class WahaApiError extends Error {
   status: number;
@@ -95,7 +100,7 @@ const webhookUrl = () => {
   const raw =
     process.env.WAHA_WEBHOOK_URL ||
     `${(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/+$/, '')}/api/whatsapp/webhooks/waha`;
-  const secret = process.env.WAHA_WEBHOOK_SECRET;
+  const secret = process.env.WAHA_WEBHOOK_SECRET || process.env.WA_AKG_WEBHOOK_SECRET;
   if (secret && !raw.includes('secret=')) {
     const sep = raw.includes('?') ? '&' : '?';
     return `${raw}${sep}secret=${encodeURIComponent(secret)}`;

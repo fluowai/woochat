@@ -2695,3 +2695,15 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Relatório completo em `DEV/RELATORIO_VOICEBOX_MULTI_TENANT.md`.
 - Verificação: bundle regenerado e `git diff --check` sem erros; typecheck/ESLint ficaram inconclusivos por timeout operacional no Windows.
 
+# 2026-11-22 — Domínios white-label automáticos
+
+- Adicionada a migração `098_reseller_domain_provisioning.sql`, com ciclo de
+  vida `pending/active/failed/disabled`, erro e data de publicação em
+  `tenant_hosts`.
+- O cadastro de domínio da revenda agora chama um provisionador de edge
+  idempotente (`src/lib/tenancy/edge-provisioning.ts`) com assinatura HMAC e
+  solicitação explícita de TLS Let's Encrypt. Hosts não confirmados não são
+  resolvidos pelo tenant resolver.
+- O onboarding passou a exibir o estado do domínio/SSL e a documentação lista
+  as variáveis de integração. O Mega Admin já mantém a ficha de revendas em
+  `/platform/resellers`, separada da listagem de contas em `/platform/tenants`.
