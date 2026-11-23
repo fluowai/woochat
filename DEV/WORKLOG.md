@@ -2707,3 +2707,10 @@ Formato: `[data] o quê · por quê · arquivos`.
 - O onboarding passou a exibir o estado do domínio/SSL e a documentação lista
   as variáveis de integração. O Mega Admin já mantém a ficha de revendas em
   `/platform/resellers`, separada da listagem de contas em `/platform/tenants`.
+# 2026-11-23 — Planos editáveis por Mega e revenda
+
+- Planos passaram a aceitar escopo por revenda (`099_reseller_scoped_plans.sql`), mantendo os planos oficiais globais do Mega separados.
+- `/api/plans` agora lista apenas o escopo autorizado, permite criar planos e mantém edição completa das cotas, incluindo `max_channels` (instâncias WhatsApp).
+- O portal da revenda exibe criação e edição completa para `super_admin`; o Mega continua gerenciando os planos oficiais.
+- Bundle `supabase/000_FULL_DATABASE_SETUP.sql` regenerado com 95 migrações.
+- `git diff --check` aprovado; typecheck e ESLint ficaram sem conclusão dentro da janela operacional do Windows.

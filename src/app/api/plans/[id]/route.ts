@@ -18,8 +18,10 @@ type PlanUpdate = {
 async function authorizeWrite() {
   try {
     await requirePlatformRole('mega_admin');
+    return { mega: true, resellerId: null as string | null };
   } catch {
-    await requireResellerRole('super_admin');
+    const { reseller } = await requireResellerRole('super_admin');
+    return { mega: false, resellerId: reseller.id };
   }
 }
 
@@ -34,7 +36,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    await authorizeWrite();
+    const access = await authorizeWrite();
     const { id } = await params;
     const body = (await request.json().catch(() => null)) as PlanUpdate | null;
     const db = resellerAdminClient();
@@ -42,6 +44,7 @@ export async function PATCH(
       .from('plans')
       .select('id, name, description, is_active, plan_limits(*)')
       .eq('id', id)
+      .match(access.mega ? { reseller_id: null } : { reseller_id: access.resellerId })
       .single();
     if (currentError || !current) {
       return NextResponse.json({ error: 'Plano não encontrado.' }, { status: 404 });

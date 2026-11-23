@@ -31,7 +31,8 @@ export default function PlatformPlansPage() {
       setLoading(true);
       const { data: plansData } = await supabase
         .from("plans")
-        .select("*, plan_limits(*)");
+        .select("*, plan_limits(*)")
+        .is("reseller_id", null);
 
       if (plansData && plansData.length > 0) {
         type RawPlanResponse = {
