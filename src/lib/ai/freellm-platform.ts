@@ -24,6 +24,8 @@ export interface AccountFreeLlmCreditRecord {
   grantedBy: string | null
   createdAt: string
   updatedAt: string
+  isReseller: boolean
+  resellerName: string | null
 }
 
 export interface SetAccountCreditsInput {
@@ -158,6 +160,8 @@ export async function getAccountFreeLlmCredits(
     grantedBy: data.granted_by,
     createdAt: data.created_at,
     updatedAt: data.updated_at,
+    isReseller: false,
+    resellerName: null,
   }
 }
 
@@ -220,6 +224,8 @@ export async function setAccountFreeLlmCredits(
     grantedBy: data.granted_by,
     createdAt: data.created_at,
     updatedAt: data.updated_at,
+    isReseller: false,
+    resellerName: null,
   }
 }
 
@@ -231,7 +237,7 @@ export async function listAllAccountFreeLlmCredits(
 ): Promise<AccountFreeLlmCreditRecord[]> {
   const { data: accounts } = await db
     .from('accounts')
-    .select('id, name')
+    .select('id, name, reseller_id, resellers(name)')
     .order('name', { ascending: true })
 
   const { data: credits, error } = await db
@@ -243,7 +249,7 @@ export async function listAllAccountFreeLlmCredits(
     return []
   }
 
-  const accountMap = new Map((accounts || []).map((a) => [a.id, a.name]))
+  const accountMap = new Map((accounts || []).map((a) => [a.id, a]))
   const creditsMap = new Map((credits || []).map((c) => [c.account_id, c]))
 
   const results: AccountFreeLlmCreditRecord[] = []
@@ -255,7 +261,7 @@ export async function listAllAccountFreeLlmCredits(
     results.push({
       id: c.id,
       accountId: c.account_id,
-      accountName: accountMap.get(c.account_id) || 'Conta sem nome',
+      accountName: accountMap.get(c.account_id)?.name || 'Conta sem nome',
       isEnabled: Boolean(c.is_enabled),
       allocatedTokens: allocated,
       usedTokens: used,
@@ -265,6 +271,8 @@ export async function listAllAccountFreeLlmCredits(
       grantedBy: c.granted_by,
       createdAt: c.created_at,
       updatedAt: c.updated_at,
+      isReseller: Boolean(accountMap.get(c.account_id)?.reseller_id),
+      resellerName: (Array.isArray(accountMap.get(c.account_id)?.resellers) ? accountMap.get(c.account_id)?.resellers[0]?.name : accountMap.get(c.account_id)?.resellers?.name) || null,
     })
   }
 
@@ -284,6 +292,8 @@ export async function listAllAccountFreeLlmCredits(
         grantedBy: null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
+        isReseller: Boolean(acc.reseller_id),
+        resellerName: (Array.isArray(acc.resellers) ? acc.resellers[0]?.name : acc.resellers?.name) || null,
       })
     }
   }

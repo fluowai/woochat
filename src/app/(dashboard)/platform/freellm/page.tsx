@@ -61,8 +61,11 @@ export default function PlatformFreeLlmPage() {
 
   // Search & Filter
   const [search, setSearch] = useState('');
+  const [accountType, setAccountType] = useState<'all' | 'reseller' | 'client'>('all');
+  const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>([]);
   const [selectedAccount, setSelectedAccount] = useState<AccountFreeLlmCreditRecord | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const selectedAccounts = accounts.filter((account) => selectedAccountIds.includes(account.accountId));
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -159,13 +162,13 @@ export default function PlatformFreeLlmPage() {
 
   const filteredAccounts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return accounts;
-    return accounts.filter(
-      (a) =>
-        (a.accountName && a.accountName.toLowerCase().includes(q)) ||
-        a.accountId.toLowerCase().includes(q),
-    );
-  }, [accounts, search]);
+    return accounts.filter((a) => {
+      const matchesType = accountType === 'all' || (accountType === 'reseller' ? a.isReseller : !a.isReseller);
+      return matchesType && (!q || a.accountName?.toLowerCase().includes(q) || a.accountId.toLowerCase().includes(q));
+    });
+  }, [accounts, search, accountType]);
+
+  const toggleAccount = (accountId: string) => setSelectedAccountIds((current) => current.includes(accountId) ? current.filter((id) => id !== accountId) : [...current, accountId]);
 
   if (loading || authLoading) {
     return (
@@ -515,12 +518,17 @@ export default function PlatformFreeLlmPage() {
             <div className="relative w-full sm:w-64">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Buscar conta..."
+                placeholder="Buscar empresa..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-8 text-xs"
               />
             </div>
+            <select value={accountType} onChange={(e) => setAccountType(e.target.value as typeof accountType)} className="h-9 rounded-md border border-border bg-background px-3 text-xs">
+              <option value="all">Todos os canais</option>
+              <option value="reseller">Revendas</option>
+              <option value="client">Clientes finais</option>
+            </select>
           </div>
         </CardHeader>
         <CardContent>
@@ -528,7 +536,8 @@ export default function PlatformFreeLlmPage() {
             <table className="w-full text-left text-xs">
               <thead className="border-b border-border bg-muted/40 text-muted-foreground uppercase text-[10px]">
                 <tr>
-                  <th className="py-2.5 px-3">Empresa / Conta</th>
+                  <th className="py-2.5 px-3"><input type="checkbox" aria-label="Selecionar empresas filtradas" checked={filteredAccounts.length > 0 && filteredAccounts.every((a) => selectedAccountIds.includes(a.accountId))} onChange={(e) => setSelectedAccountIds(e.target.checked ? filteredAccounts.map((a) => a.accountId) : [])} /></th>
+                  <th className="py-2.5 px-3">Empresa / Canal</th>
                   <th className="py-2.5 px-3">Status de Créditos</th>
                   <th className="py-2.5 px-3">Tokens Liberados</th>
                   <th className="py-2.5 px-3">Tokens Consumidos</th>
@@ -540,15 +549,17 @@ export default function PlatformFreeLlmPage() {
               <tbody className="divide-y divide-border/60">
                 {filteredAccounts.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-8 text-center text-muted-foreground">
+                    <td colSpan={8} className="py-8 text-center text-muted-foreground">
                       Nenhuma conta encontrada.
                     </td>
                   </tr>
                 ) : (
                   filteredAccounts.map((account) => (
                     <tr key={account.accountId} className="hover:bg-muted/20 transition-colors">
+                      <td className="py-3 px-3"><input type="checkbox" aria-label={`Selecionar ${account.accountName}`} checked={selectedAccountIds.includes(account.accountId)} onChange={() => toggleAccount(account.accountId)} /></td>
                       <td className="py-3 px-3 font-semibold text-foreground">
                         <div>{account.accountName}</div>
+                        <div className="text-[10px] font-medium text-primary">{account.isReseller ? `Revenda${account.resellerName ? ` · ${account.resellerName}` : ''}` : 'Cliente final'}</div>
                         <div className="font-mono text-[10px] text-muted-foreground truncate max-w-[200px]">
                           {account.accountId}
                         </div>
@@ -609,11 +620,19 @@ export default function PlatformFreeLlmPage() {
 
       {/* Credit adjustment dialog */}
       <ManageFreeLlmCreditsDialog
-        account={selectedAccount}
+        account={selectedAccounts[0] ?? selectedAccount}
+        accounts={selectedAccounts}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         onSuccess={() => void loadData()}
       />
+      {selectedAccounts.length > 0 && (
+        <div className="fixed bottom-5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-xl">
+          <span className="text-sm font-medium">{selectedAccounts.length} empresa(s) selecionada(s)</span>
+          <Button size="sm" onClick={() => { setSelectedAccount(selectedAccounts[0]); setDialogOpen(true); }}><Zap className="mr-1.5 h-3.5 w-3.5" /> Liberar créditos em lote</Button>
+          <Button size="sm" variant="ghost" onClick={() => setSelectedAccountIds([])}>Limpar</Button>
+        </div>
+      )}
     </div>
   );
 }

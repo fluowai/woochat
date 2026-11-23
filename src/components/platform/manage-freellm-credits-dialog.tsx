@@ -19,6 +19,7 @@ import type { AccountFreeLlmCreditRecord } from '@/lib/ai/freellm-platform';
 
 interface ManageFreeLlmCreditsDialogProps {
   account: AccountFreeLlmCreditRecord | null;
+  accounts?: AccountFreeLlmCreditRecord[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void;
@@ -26,11 +27,13 @@ interface ManageFreeLlmCreditsDialogProps {
 
 export function ManageFreeLlmCreditsDialog({
   account,
+  accounts = [],
   open,
   onOpenChange,
   onSuccess,
 }: ManageFreeLlmCreditsDialogProps) {
   const [saving, setSaving] = useState(false);
+  const selectedAccounts = accounts.length > 0 ? accounts : account ? [account] : [];
   const [isEnabled, setIsEnabled] = useState(account?.isEnabled ?? true);
   const [allocatedTokens, setAllocatedTokens] = useState(
     account?.allocatedTokens ? String(account.allocatedTokens) : '1000000',
@@ -49,23 +52,16 @@ export function ManageFreeLlmCreditsDialog({
 
     setSaving(true);
     try {
-      const res = await fetch(`/api/platform/tenants/${account.accountId}/freellm`, {
+      const responses = await Promise.all(selectedAccounts.map((target) => fetch(`/api/platform/tenants/${target.accountId}/freellm`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          isEnabled,
-          allocatedTokens: tokens,
-          allowAgents,
-          notes: notes.trim() || null,
-        }),
-      });
+        body: JSON.stringify({ isEnabled, allocatedTokens: tokens, allowAgents, notes: notes.trim() || null }),
+      })));
+      const errors = await Promise.all(responses.map(async (res) => res.ok ? null : ((await res.json().catch(() => ({}))).error || 'Falha ao salvar créditos FreeLLM.')));
+      const firstError = errors.find(Boolean);
+      if (firstError) throw new Error(firstError);
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Falha ao salvar créditos FreeLLM.');
-      }
-
-      toast.success(`Créditos FreeLLM atualizados para ${account.accountName}!`);
+      toast.success(`Créditos FreeLLM atualizados para ${selectedAccounts.length} empresa(s)!`);
       onOpenChange(false);
       onSuccess();
     } catch (err: unknown) {
@@ -80,18 +76,15 @@ export function ManageFreeLlmCreditsDialog({
     if (!confirm('Deseja zerar a contagem de tokens consumidos desta conta?')) return;
     setSaving(true);
     try {
-      const res = await fetch(`/api/platform/tenants/${account.accountId}/freellm`, {
+      const responses = await Promise.all(selectedAccounts.map((target) => fetch(`/api/platform/tenants/${target.accountId}/freellm`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           usedTokens: 0,
         }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Falha ao zerar consumo.');
-      }
+      })));
+      const firstError = responses.find((res) => !res.ok);
+      if (firstError) throw new Error((await firstError.json().catch(() => ({}))).error || 'Falha ao zerar consumo.');
 
       toast.success('Contagem de consumo zerada com sucesso!');
       onOpenChange(false);
@@ -110,10 +103,10 @@ export function ManageFreeLlmCreditsDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Zap className="h-5 w-5 text-primary" />
-            Liberar Créditos FreeLLM — {account.accountName}
+            Liberar Créditos FreeLLM — {selectedAccounts.length > 1 ? `${selectedAccounts.length} empresas selecionadas` : account.accountName}
           </DialogTitle>
           <DialogDescription>
-            Permita que esta conta consuma tokens da infraestrutura FreeLLM da plataforma em seus agentes e atendimentos.
+            Permita que uma ou mais empresas consumam tokens da infraestrutura FreeLLM da plataforma em seus agentes e atendimentos.
           </DialogDescription>
         </DialogHeader>
 
