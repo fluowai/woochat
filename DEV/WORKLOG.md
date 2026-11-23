@@ -2688,3 +2688,10 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Corrigida a gravação de convites para usar `token_hash`, `created_by_user_id`, `label` e `expires_at`, compatíveis com as migrações 017/019.
 - Adicionado teste da geração de convite e da persistência do hash.
 - Validação: `git diff --check` sem erros; `vitest` e `tsc` iniciaram, mas não concluíram neste ambiente durante a janela de execução.
+## 2026-11-22 — Voicebox multi-tenant por canal e voz própria
+
+- Implementada a área de configuração do Voicebox para cada conta/revenda/cliente final, com seleção de canais WhatsApp e perfis de voz próprios.
+- Adicionadas a migração `097_voicebox_profiles_channels.sql`, APIs `/api/voice/profiles` e `/api/voice/channels` e controles de consentimento no painel.
+- Relatório completo em `DEV/RELATORIO_VOICEBOX_MULTI_TENANT.md`.
+- Verificação: bundle regenerado e `git diff --check` sem erros; typecheck/ESLint ficaram inconclusivos por timeout operacional no Windows.
+

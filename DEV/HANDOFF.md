@@ -103,6 +103,10 @@ Foi criada a primeira integração real de PIX para o nó `payment`, usando Abac
 O código ativo não deve mais depender de WhatsMeow/WooHub/WA-AKG. O próximo trabalho é revisar e aprovar `DEV/SPECS/WAHA_MIGRATION_PLAN.md` antes de implementar o provider WAHA.
 # Handoff — WAHA implementado
 
+## Voicebox multi-tenant — 2026-11-22
+
+A configuração por conta está em `/settings?tab=voicebox`. A migração `097_voicebox_profiles_channels.sql` precisa ser aplicada no Supabase antes do uso. O upload exige consentimento explícito e cria registros em `voicebox_profiles`; o vínculo por número fica em `voicebox_channel_bindings`. Validar o contrato `/profiles` da imagem do Voicebox em homologação para conectar a clonagem provider-side e implementar revogação/limpeza completa.
+
 O servidor local está ativo em `http://127.0.0.1:2109`. Configure `WAHA_BASE_URL`, `WAHA_API_KEY`, `WAHA_WEBHOOK_SECRET` e `WAHA_WEBHOOK_URL` antes de parear uma sessão real. Para subir o engine local: `docker compose -f docker-compose.waha.yml up -d`.
 # Handoff — Prospecção com dados reais
 
