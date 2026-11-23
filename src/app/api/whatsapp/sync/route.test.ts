@@ -14,6 +14,15 @@ const state = vi.hoisted(() => ({
       provider: 'waha',
       connection_state: 'connected',
     },
+    {
+      id: 'ch-waha-48',
+      account_id: 'acct-1',
+      user_id: 'usr-1',
+      name: 'ddd48',
+      phone_number_id: 'account_acct_1_ddd48',
+      provider: 'waha',
+      connection_state: 'connected',
+    },
   ],
   contacts: [] as Array<Record<string, unknown>>,
   conversations: [] as Array<Record<string, unknown>>,
@@ -77,15 +86,27 @@ vi.mock('@supabase/supabase-js', () => ({
           return builder;
         },
         limit: () => builder,
-        maybeSingle: async () => {
+        order: async () => {
           if (table === 'whatsapp_channels') {
-            const found = state.channels.find(
+            const found = state.channels.filter(
               (c) =>
                 c.account_id === filters.account_id &&
                 c.provider === filters.provider &&
                 c.connection_state === filters.connection_state
             );
-            return { data: found || null, error: null };
+            return { data: found, error: null };
+          }
+          return { data: [], error: null };
+        },
+        maybeSingle: async () => {
+          if (table === 'whatsapp_channels') {
+            const found = state.channels.filter(
+              (c) =>
+                c.account_id === filters.account_id &&
+                c.provider === filters.provider &&
+                c.connection_state === filters.connection_state
+            );
+            return { data: found, error: null };
           }
           if (table === 'contacts') {
             const found = state.contacts.find(
@@ -149,7 +170,8 @@ describe('POST /api/whatsapp/sync', () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);
-    expect(body.synced).toBe(2);
+    expect(body.synced).toBe(4);
+    expect(body.instances).toBe(2);
 
     // Verify group contact was created with company='Grupo WhatsApp' and phone ending with @g.us
     const groupContact = state.contacts.find((c) => String(c.phone).includes('@g.us'));

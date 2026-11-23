@@ -2714,3 +2714,10 @@ Formato: `[data] o quê · por quê · arquivos`.
 - O portal da revenda exibe criação e edição completa para `super_admin`; o Mega continua gerenciando os planos oficiais.
 - Bundle `supabase/000_FULL_DATABASE_SETUP.sql` regenerado com 95 migrações.
 - `git diff --check` aprovado; typecheck e ESLint ficaram sem conclusão dentro da janela operacional do Windows.
+## 2026-11-23 — Sincronização WAHA multi-instância (DDD 48)
+
+- Corrigida a rota `POST /api/whatsapp/sync` para consultar e sincronizar todas as instâncias WAHA conectadas da conta, incluindo chats diretos e grupos.
+- Falhas de uma sessão agora são registradas por instância; se nenhuma sessão sincronizar, a API retorna erro explícito em vez de esconder a falha como listas vazias.
+- Adicionado teste regressivo cobrindo duas instâncias conectadas, contatos, grupos e conversas.
+- Verificação: teste da rota aprovado, `npm run typecheck` aprovado e `git diff --check` sem erros.
+

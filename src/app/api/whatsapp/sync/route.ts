@@ -38,16 +38,27 @@ export async function POST(request: NextRequest) {
     }
 
     const db = adminDb();
-    const { data: channel } = await db
+    const { data: channels, error: channelsError } = await db
       .from('whatsapp_channels')
       .select('id,account_id,user_id,name,phone_number_id,connection_state')
       .eq('account_id', accountId)
       .eq('provider', 'waha')
       .eq('connection_state', 'connected')
-      .limit(1)
-      .maybeSingle();
+      .order('created_at', { ascending: true });
 
-    if (!channel || !channel.phone_number_id) {
+    if (channelsError) {
+      console.error('[WhatsApp Sync] Failed to load WAHA channels:', channelsError);
+      return NextResponse.json(
+        { error: 'Não foi possível carregar as instâncias do WhatsApp.' },
+        { status: 500 }
+      );
+    }
+
+    const connectedChannels = (channels || []).filter(
+      (candidate) => Boolean(candidate.phone_number_id)
+    );
+
+    if (connectedChannels.length === 0) {
       return NextResponse.json(
         {
           error:
@@ -57,69 +68,71 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    let ownerUserId = channel.user_id;
-    if (!ownerUserId) {
-      ownerUserId = await resolveAuditUserId(db, accountId).catch(() => null);
-    }
-    if (!ownerUserId) {
-      ownerUserId = authSession.user.id;
-    }
-
-    const sessionName = channel.phone_number_id;
-
-    // Fetch both chats and groups from WAHA
-    const [chats, groups] = await Promise.all([
-      wahaSessions.getChats(sessionName).catch(() => []),
-      wahaSessions.getGroups(sessionName).catch(() => []),
-    ]);
-
-    // Deduplicate chats by ID
-    const chatMap = new Map<
-      string,
-      { id: string; name?: string; picture?: string; isGroup?: boolean }
-    >();
-
-    for (const g of groups) {
-      if (g.id) {
-        chatMap.set(g.id, {
-          id: g.id,
-          name: g.subject || g.name || 'Grupo WhatsApp',
-          picture: g.picture,
-          isGroup: true,
-        });
-      }
-    }
-
-    for (const c of chats) {
-      if (c.id && !chatMap.has(c.id)) {
-        chatMap.set(c.id, {
-          id: c.id,
-          name: c.name,
-          picture: c.picture,
-          isGroup: Boolean(c.isGroup || c.id.endsWith('@g.us')),
-        });
-      }
-    }
-
     let syncedCount = 0;
-    const nowIso = new Date().toISOString();
+    let totalChats = 0;
+    const syncErrors: string[] = [];
 
-    for (const item of chatMap.values()) {
-      if (!item.id || item.id === 'status@broadcast') continue;
+    for (const channel of connectedChannels) {
+      let ownerUserId = channel.user_id;
+      if (!ownerUserId) {
+        ownerUserId = await resolveAuditUserId(db, accountId).catch(() => null);
+      }
+      if (!ownerUserId) ownerUserId = authSession.user.id;
 
-      const isGroup = Boolean(item.isGroup || item.id.endsWith('@g.us'));
-      const phone = isGroup
-        ? item.id
-        : item.id.split('@')[0].split(':')[0].replace(/\D/g, '');
+      const sessionName = channel.phone_number_id;
+      try {
+        // Fetch both chats and groups from every connected WAHA session.
+        const [chats, groups] = await Promise.all([
+          wahaSessions.getChats(sessionName),
+          wahaSessions.getGroups(sessionName),
+        ]);
 
-      if (!phone) continue;
+        // Deduplicate chats by ID.
+        const chatMap = new Map<
+          string,
+          { id: string; name?: string; picture?: string; isGroup?: boolean }
+        >();
 
-      const displayName =
-        item.name || (isGroup ? 'Grupo WhatsApp' : phone);
+        for (const g of groups) {
+          if (g.id) {
+            chatMap.set(g.id, {
+              id: g.id,
+              name: g.subject || g.name || 'Grupo WhatsApp',
+              picture: g.picture,
+              isGroup: true,
+            });
+          }
+        }
 
-      // Check existing contact
-      let contactId: string | null = null;
-      let avatarUrl = item.picture || null;
+        for (const c of chats) {
+          if (c.id && !chatMap.has(c.id)) {
+            chatMap.set(c.id, {
+              id: c.id,
+              name: c.name,
+              picture: c.picture,
+              isGroup: Boolean(c.isGroup || c.id.endsWith('@g.us')),
+            });
+          }
+        }
+
+        totalChats += chatMap.size;
+        const nowIso = new Date().toISOString();
+
+        for (const item of chatMap.values()) {
+          if (!item.id || item.id === 'status@broadcast') continue;
+
+          const isGroup = Boolean(item.isGroup || item.id.endsWith('@g.us'));
+          const phone = isGroup
+            ? item.id
+            : item.id.split('@')[0].split(':')[0].replace(/\D/g, '');
+
+          if (!phone) continue;
+
+          const displayName = item.name || (isGroup ? 'Grupo WhatsApp' : phone);
+
+          // Check existing contact
+          let contactId: string | null = null;
+          let avatarUrl = item.picture || null;
 
       const existing = isGroup
         ? await db
@@ -132,7 +145,7 @@ export async function POST(request: NextRequest) {
             .then((r) => r.data)
         : await findExistingContact(db, accountId, phone).catch(() => null);
 
-      if (existing?.id) {
+          if (existing?.id) {
         contactId = existing.id;
         const updates: Record<string, unknown> = {
           updated_at: nowIso,
@@ -147,7 +160,7 @@ export async function POST(request: NextRequest) {
           updates.avatar_url = avatarUrl;
         }
         await db.from('contacts').update(updates).eq('id', existing.id);
-      } else {
+          } else {
         // If avatarUrl not in chat metadata, try profile picture
         if (!avatarUrl) {
           const pic = await wahaSessions
@@ -174,7 +187,7 @@ export async function POST(request: NextRequest) {
         contactId = createdContact?.id ?? null;
       }
 
-      if (!contactId) continue;
+          if (!contactId) continue;
 
       // Check or create conversation
       const { data: existingConv } = await db
@@ -185,7 +198,7 @@ export async function POST(request: NextRequest) {
         .limit(1)
         .maybeSingle();
 
-      if (!existingConv?.id) {
+          if (!existingConv?.id) {
         await db.from('conversations').insert({
           account_id: accountId,
           user_id: ownerUserId,
@@ -196,15 +209,30 @@ export async function POST(request: NextRequest) {
           last_message_at: nowIso,
           unread_count: 0,
         });
-      }
+          }
 
-      syncedCount++;
+          syncedCount++;
+        }
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        console.error(`[WhatsApp Sync] Session ${sessionName} failed:`, error);
+        syncErrors.push(`${channel.name || sessionName}: ${detail.slice(0, 180)}`);
+      }
+    }
+
+    if (syncedCount === 0 && syncErrors.length > 0) {
+      return NextResponse.json(
+        { error: 'Não foi possível sincronizar as instâncias do WhatsApp.', details: syncErrors },
+        { status: 502 }
+      );
     }
 
     return NextResponse.json({
       success: true,
       synced: syncedCount,
-      totalChats: chatMap.size,
+      totalChats,
+      instances: connectedChannels.length,
+      errors: syncErrors,
     });
   } catch (error) {
     console.error('[WhatsApp Sync] Error:', error);
