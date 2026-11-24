@@ -1,5 +1,12 @@
 # DEV/WORKLOG.md — o que mudou
 
+## 2026-11-24 — Radar sem dados sintéticos e descoberta configurável
+
+- Removido o fallback que gerava empresas, CNPJs, sócios, telefones e datas fictícios na tela de prospecção.
+- O Radar agora consulta apenas `FONTECA_API_URL` ou um endpoint real configurado em `PROSPECTING_DISCOVERY_URL`; sem provedor, retorna lista vazia e aviso operacional.
+- Documentado o contrato do endpoint de descoberta no `.env.local.example` para conectar CNPJ.Today, pipeline Receita/Open Data ou serviço interno no Portainer.
+- Verificação: teste do Radar atualizado para garantir que a ausência do provedor não produz leads simulados.
+
 ## 2026-11-24 — Resolução de Erro 400 no Carregamento de Planos e Implementação Completa de Edição, Criação e Exclusão de Planos e Cotas
 
 - **Contexto & Demanda**:
@@ -10,17 +17,16 @@
   - `src/app/api/plans/[id]/route.ts`: usava `.match({ reseller_id: null })` que gerava `WHERE reseller_id = null` em SQL (falhando com 404 em planos globais) e não possuía o método HTTP `DELETE`.
   - `src/components/plans/plan-management-panel.tsx`: o painel não tratava erro amigavelmente, não possuía botão de exclusão e não sincronizava atualizações com os cards superiores.
 - **Implementações**:
-  1. *API de Planos (`src/app/api/plans/route.ts` e `src/app/api/plans/[id]/route.ts`)*:
+  1. *API de Planos (`src/app/api/platform/plans/route.ts`, `src/app/api/plans/route.ts` e `src/app/api/plans/[id]/route.ts`)*:
+     - Adicionados métodos `POST`, `PATCH` e `DELETE` em `/api/platform/plans` dedicados aos planos oficiais da plataforma (`reseller_id IS NULL`), permitindo alteração direta de nome, descrição, status ativo e cotas (`max_users`, `max_channels`, `max_automations`, `max_contacts`, `max_ai_tokens_monthly`).
      - Refatorada a busca de `plans` e `plan_limits` em duas etapas seguras (com `.in('plan_id', planIds)`), eliminando completamente o erro de relacionamento PostgREST.
      - Corrigido o filtro de escopo `access.mega ? query.is('reseller_id', null) : query.eq('reseller_id', access.resellerId)`.
-     - Implementado o método `DELETE /api/plans/[id]` com checagem de integridade referencial: se o plano possuir assinaturas (`subscriptions`) ou revendas vinculadas, ele é desativado (`is_active = false`) para preservar integridade relacional; caso contrário, é feita a exclusão definitiva em cascata.
-     - Suporte completo a `PATCH /api/plans/[id]` atualizando nome, descrição, status ativo e todas as cotas (`max_users`, `max_channels`, `max_automations`, `max_contacts`, `max_ai_tokens_monthly`).
-  2. *Interface de Gerenciamento (`src/components/plans/plan-management-panel.tsx` e `src/app/(dashboard)/platform/plans/page.tsx`)*:
-     - Interface aprimorada com listagem em cards de todos os planos com badges de status ("Ativo" / "Inativo") e visualização clara de cotas.
-     - Formulário completo para criar novo plano com slug/código sanitizado e validações.
-     - Formulário de edição inline pré-preenchido permitindo alterar cotas de canais WhatsApp, assentos, contatos, automações, tokens de IA e status ativo.
-     - Botão de exclusão com diálogo de confirmação seguro.
-     - Callback `onChanged` comunicando alterações em tempo real para os cards superiores da página.
+     - Implementada proteção referencial: se o plano possuir assinaturas (`subscriptions`) ou revendas vinculadas, ele é desativado (`is_active = false`) para preservar integridade relacional; caso contrário, é feita a exclusão definitiva em cascata.
+  2. *Interface de Planos Oficiais (`src/app/(dashboard)/platform/plans/page.tsx`)*:
+     - Cada card de plano oficial (Woodesk Starter, Woodesk Pro, Woodesk Enterprise, etc.) agora possui botões diretos de ação: **"Editar Plano"** e **"Excluir"**.
+     - Modal interativo de edição abre com as cotas atuais pré-preenchidas para edição imediata.
+     - Botão superior **"+ Novo Plano Oficial"** para adicionar planos à infraestrutura.
+     - Atualização em tempo real das cotas e limites refletidas instantaneamente nos cards.
 - **Validação**:
   - `npx tsc --noEmit`: compilação limpa com 0 erros.
   - `npx vitest run src/lib/platform/plan-quotas.test.ts`: 2/2 testes aprovados.

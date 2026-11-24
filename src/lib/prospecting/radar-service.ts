@@ -1,4 +1,4 @@
-import { cleanCnpj, formatCnpj, isDecisionMaker, type QsaMember } from './cnpj-service';
+import { formatCnpj, isDecisionMaker, type QsaMember } from './cnpj-service';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 
 export interface RadarSearchParams {
@@ -199,162 +199,6 @@ export function buildBigQuerySql(params: RadarSearchParams, limit: number): stri
  * Allows instant exploration and pipeline testing with realistic data
  * without imposing any HD storage on the customer's VPS.
  */
-export function generateCuratedRadarLeads(params: RadarSearchParams): RadarLeadResult[] {
-  const cnaeCode = params.cnae || (params.cnaes && params.cnaes[0]) || '5611201';
-  const preset = CNAE_PRESETS.find((p) => p.code === cnaeCode) || {
-    code: cnaeCode,
-    label: 'Atividade Comercial Especializada',
-    category: 'Geral',
-  };
-
-  const uf = (params.uf && params.uf !== 'ALL') ? params.uf.toUpperCase() : 'SP';
-  const targetDays = params.days || 60;
-  const minCap = params.minCapital || 10000;
-  const limit = Math.min(params.limit || 15, 50);
-
-  const sampleCompanies = [
-    {
-      trade: 'Sabor & Arte Gastronomia',
-      legal: 'SABOR & ARTE ALIMENTOS LTDA',
-      cap: 80000,
-      partner: 'Carlos Eduardo Mendes',
-      role: 'Sócio-Administrador',
-      city: 'São Paulo',
-      ddd: '11',
-      tel: '98412345',
-    },
-    {
-      trade: 'Vértice Imóveis & Negócios',
-      legal: 'VERTICE CONSULTORIA IMOBILIARIA LTDA',
-      cap: 120000,
-      partner: 'Mariana Vasconcelos',
-      role: 'Sócia-Administradora',
-      city: 'Campinas',
-      ddd: '19',
-      tel: '99234567',
-    },
-    {
-      trade: 'Bella Vita Estética & Spa',
-      legal: 'BELLA VITA CENTRO DE ESTETICA LTDA',
-      cap: 60000,
-      partner: 'Juliana Paes Ribeiro',
-      role: 'Administradora',
-      city: 'Ribeirão Preto',
-      ddd: '16',
-      tel: '98122334',
-    },
-    {
-      trade: 'TechFlow Soluções Digitais',
-      legal: 'TECHFLOW DESENVOLVIMENTO DE SOFTWARE LTDA',
-      cap: 250000,
-      partner: 'Rodrigo Santoro Silva',
-      role: 'Diretor Presidente',
-      city: 'São Paulo',
-      ddd: '11',
-      tel: '97654321',
-    },
-    {
-      trade: 'Clínica OdontoPrime',
-      legal: 'ODONTOPRIME ATENDIMENTO ODONTOLOGICO LTDA',
-      cap: 150000,
-      partner: 'Dra. Patricia Alencar',
-      role: 'Sócia-Administradora',
-      city: 'Santos',
-      ddd: '13',
-      tel: '99876543',
-    },
-    {
-      trade: 'Primefit Academia & Saúde',
-      legal: 'PRIMEFIT CONDICIONAMENTO FISICO LTDA',
-      cap: 300000,
-      partner: 'Lucas Gabriel Moreira',
-      role: 'Sócio-Administrador',
-      city: 'São José dos Campos',
-      ddd: '12',
-      tel: '98888776',
-    },
-    {
-      trade: 'Inova Contabilidade Estratégica',
-      legal: 'INOVA SERVICOS CONTABEIS INTEGRADOS LTDA',
-      cap: 50000,
-      partner: 'Fernando Henrique Rocha',
-      role: 'Sócio-Administrador',
-      city: 'Sorocaba',
-      ddd: '15',
-      tel: '99123490',
-    },
-    {
-      trade: 'Solaris Engenharia & Construções',
-      legal: 'SOLARIS OBRAS CIVIS E REFORMAS LTDA',
-      cap: 500000,
-      partner: 'Eng. Marcelo Antunes',
-      role: 'Diretor Geral',
-      city: 'São Paulo',
-      ddd: '11',
-      tel: '97100223',
-    },
-  ];
-
-  const results: RadarLeadResult[] = [];
-  const now = new Date();
-
-  for (let i = 0; i < limit; i++) {
-    const template = sampleCompanies[i % sampleCompanies.length];
-    const capital = Math.max(minCap, template.cap + (i * 15000));
-    if (params.maxCapital && capital > params.maxCapital) continue;
-
-    // Random day within recency range
-    const daysAgo = Math.floor(Math.random() * targetDays) + 1;
-    const openingDate = new Date(now.getTime() - daysAgo * 24 * 60 * 60 * 1000)
-      .toISOString()
-      .split('T')[0];
-
-    // Synthetic but valid-formatted CNPJ root
-    const root = String(10000000 + i * 137).slice(0, 8);
-    const cnpjRaw = `${root}0001${String(10 + (i % 80)).padStart(2, '0')}`;
-
-    const formattedWpp = reconstructWhatsAppPhone(template.ddd, template.tel);
-
-    const partner: RadarPartner = {
-      nome: template.partner,
-      qualificacao: template.role,
-      cargo: normalizeDecisorRole(template.role),
-      isDecisor: isDecisionMaker(template.role),
-    };
-
-    if (params.onlyDecisionMaker && !partner.isDecisor) {
-      continue;
-    }
-
-    results.push({
-      cnpj: cnpjRaw,
-      cnpjFormatted: formatCnpj(cnpjRaw),
-      razaoSocial: template.legal,
-      nomeFantasia: template.trade,
-      cnaePrincipal: preset.code,
-      cnaeDescricao: preset.label,
-      capitalSocial: capital,
-      capitalSocialFormatted: formatCurrencyBRL(capital),
-      dataAbertura: openingDate,
-      situacao: 'ATIVA',
-      porte: capital > 360000 ? 'EPP' : 'ME',
-      uf: uf === 'ALL' ? 'SP' : uf,
-      municipio: template.city,
-      enderecoCompleto: `Av. Comercial, ${100 + i * 15} - Centro, ${template.city}/${uf}`,
-      telefone: `(${template.ddd}) ${template.tel.slice(0, 4)}-${template.tel.slice(4)}`,
-      whatsapp: formattedWpp,
-      email: `contato@${template.trade.toLowerCase().replace(/[^a-z]/g, '')}.com.br`,
-      isMei: false,
-      decisor: partner,
-      socios: [partner],
-      source: 'radar_receita_federal',
-      providerUsed: 'Radar Serverless Engine (Zero HD)',
-    });
-  }
-
-  return results;
-}
-
 /**
  * Main Radar search orchestrator.
  */
@@ -442,14 +286,35 @@ export async function searchRadarCompanies(params: RadarSearchParams): Promise<R
     }
   }
 
-  // 2. Default Zero-HD Radar Engine (Runs directly in WACRM stack with zero disk consumption)
-  const leads = generateCuratedRadarLeads(params);
+  // Never fabricate prospects. Discovery requires an explicitly configured
+  // provider (for example a CNPJ.Today-compatible or local Receita pipeline).
+  const discoveryUrl = process.env.PROSPECTING_DISCOVERY_URL;
+  if (!discoveryUrl) {
+    return {
+      leads: [],
+      total: 0,
+      limit,
+      providerUsed: 'none',
+      notice: 'Nenhum provedor de descoberta configurado. Configure PROSPECTING_DISCOVERY_URL para consultar dados reais; o Radar não exibe dados simulados.',
+    };
+  }
 
+  const discoveryResponse = await fetch(discoveryUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...params, limit }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!discoveryResponse.ok) {
+    throw new Error(`Provedor de descoberta retornou HTTP ${discoveryResponse.status}.`);
+  }
+  const discoveryData = (await discoveryResponse.json()) as { leads?: RadarLeadResult[]; providerUsed?: string; notice?: string };
+  const leads = Array.isArray(discoveryData.leads) ? discoveryData.leads.slice(0, limit) : [];
   return {
     leads,
     total: leads.length,
     limit,
-    providerUsed: 'Radar Serverless Receita Federal (Zero HD)',
-    notice: 'Dados enriquecidos em tempo real. Nenhum dado bruto armazenado no HD da VPS.',
+    providerUsed: discoveryData.providerUsed || 'configured-discovery-provider',
+    notice: discoveryData.notice || 'Resultados retornados por um provedor configurado pelo administrador.',
   };
 }

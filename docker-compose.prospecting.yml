@@ -5,6 +5,8 @@
 # Suba esta stack separada no Portainer caso queira:
 #   1. Extração direta do Google Maps sem pagar API (gosom/google-maps-scraper)
 #   2. Base local própria da Receita Federal (cuducos/minha-receita)
+#   3. Um endpoint interno de descoberta pode ser conectado ao Radar via
+#      PROSPECTING_DISCOVERY_URL; o app não fabrica leads quando ele não existe.
 #
 # Após subir, configure na Central de Integrações do WooChat (ou via env vars):
 #   GOSOM_SCRAPER_URL=http://woocrm-gmaps-scraper:8080

@@ -7,6 +7,7 @@ export type CnpjProvider =
   | 'minhareceita'
   | 'opencnpj'
   | 'cnpja'
+  | 'cnpjtoday'
   | 'receitaws';
 
 export interface QsaMember {
@@ -59,6 +60,21 @@ function getSupabaseAdmin() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error('Supabase credentials missing.');
   return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+}
+
+// Compliance guard: serialize CNPJ.Today calls in this process instead of
+// rotating identities or attempting to bypass provider controls.
+let cnpjTodayQueue: Promise<void> = Promise.resolve();
+let cnpjTodayLastRequest = 0;
+async function waitForCnpjTodaySlot(): Promise<void> {
+  const previous = cnpjTodayQueue;
+  let release!: () => void;
+  cnpjTodayQueue = new Promise<void>((resolve) => { release = resolve; });
+  await previous;
+  const waitMs = Math.max(0, 1000 - (Date.now() - cnpjTodayLastRequest));
+  if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+  cnpjTodayLastRequest = Date.now();
+  release();
 }
 
 export function cleanCnpj(raw: string): string {
@@ -224,6 +240,55 @@ async function fetchFromOpenCnpj(cnpjClean: string): Promise<EnrichedCompany> {
   };
 }
 
+async function fetchFromCnpjToday(cnpjClean: string, apiKey?: string): Promise<EnrichedCompany> {
+  await waitForCnpjTodaySlot();
+  const token = apiKey || process.env.CNPJ_TODAY_API_KEY;
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch(`https://cnpj.today/v1/cnpj/${cnpjClean}`, {
+    headers,
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) {
+    if (res.status === 404) {
+      throw new ProspectingError(`CNPJ ${formatCnpj(cnpjClean)} não encontrado no CNPJ.Today.`, 404);
+    }
+    if (res.status === 429) {
+      const retryAfter = res.headers.get('retry-after');
+      throw new ProspectingError(`CNPJ.Today limitou a consulta${retryAfter ? `; tente novamente em ${retryAfter}s` : '.'}`, 429);
+    }
+    throw new ProspectingError(`CNPJ.Today retornou HTTP ${res.status}`, 502);
+  }
+
+  const data = (await res.json()) as Record<string, unknown>;
+  const status = String(data.status || data.situacao_cadastral || 'ATIVA').toUpperCase();
+  const address = (data.endereco || data.address || {}) as Record<string, unknown>;
+  return {
+    cnpj: cnpjClean,
+    razaoSocial: String(data.razao_social || data.nome || ''),
+    nomeFantasia: data.nome_fantasia ? String(data.nome_fantasia) : undefined,
+    cnaePrincipal: data.cnae_principal ? String(data.cnae_principal) : undefined,
+    cnaePrincipalDesc: data.cnae_principal_descricao ? String(data.cnae_principal_descricao) : undefined,
+    cnaesSecundarios: [],
+    naturezaJuridica: data.natureza_juridica ? String(data.natureza_juridica) : undefined,
+    porte: data.porte ? String(data.porte) : undefined,
+    situacaoCadastral: status,
+    dataAbertura: data.data_inicio_atividade ? String(data.data_inicio_atividade) : undefined,
+    capitalSocial: Number(data.capital_social || 0) || 0,
+    logradouro: String(address.logradouro || address.street || '') || undefined,
+    numero: String(address.numero || address.number || '') || undefined,
+    bairro: String(address.bairro || address.district || '') || undefined,
+    municipio: String(address.municipio || address.city || data.municipio || '') || undefined,
+    uf: String(address.uf || address.state || data.uf || '') || undefined,
+    cep: String(address.cep || address.zip || '') || undefined,
+    telefone: data.telefone ? String(data.telefone) : undefined,
+    email: data.email ? String(data.email) : undefined,
+    qsa: [],
+    providerUsed: 'cnpjtoday',
+  };
+}
+
 async function fetchFromCnpja(cnpjClean: string, apiKey?: string): Promise<EnrichedCompany> {
   const endpoint = apiKey
     ? `https://api.cnpja.com/office/${cnpjClean}`
@@ -366,11 +431,13 @@ export async function fetchCnpjOnline(
   if (provider === 'brasilapi') return fetchFromBrasilApi(cnpjClean);
   if (provider === 'minhareceita') return fetchFromMinhaReceita(cnpjClean, options.baseUrl);
   if (provider === 'opencnpj') return fetchFromOpenCnpj(cnpjClean);
+  if (provider === 'cnpjtoday') return fetchFromCnpjToday(cnpjClean, options.apiKey);
   if (provider === 'cnpja' || provider === 'cnpjws') return fetchFromCnpja(cnpjClean, options.apiKey);
   if (provider === 'receitaws') return fetchFromReceitaWs(cnpjClean, options.apiKey);
 
   // 'auto': free cascade across Receita Federal open-data providers
   const attempts: Array<() => Promise<EnrichedCompany>> = [
+    ...(process.env.CNPJ_TODAY_API_KEY ? [() => fetchFromCnpjToday(cnpjClean)] : []),
     () => fetchFromBrasilApi(cnpjClean),
     () => fetchFromMinhaReceita(cnpjClean, options.baseUrl),
     () => fetchFromOpenCnpj(cnpjClean),

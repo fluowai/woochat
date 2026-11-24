@@ -3,7 +3,6 @@ import {
   reconstructWhatsAppPhone,
   normalizeDecisorRole,
   buildBigQuerySql,
-  generateCuratedRadarLeads,
   searchRadarCompanies,
 } from './radar-service';
 
@@ -55,8 +54,10 @@ describe('Radar CNPJ Service (Zero HD)', () => {
     });
   });
 
-  describe('generateCuratedRadarLeads & searchRadarCompanies', () => {
-    it('filters by minimum capital social and decision maker presence', async () => {
+  describe('searchRadarCompanies', () => {
+    it('does not return synthetic leads when discovery is not configured', async () => {
+      const previous = process.env.PROSPECTING_DISCOVERY_URL;
+      delete process.env.PROSPECTING_DISCOVERY_URL;
       const res = await searchRadarCompanies({
         cnae: '5611201',
         uf: 'SP',
@@ -65,11 +66,10 @@ describe('Radar CNPJ Service (Zero HD)', () => {
         limit: 10,
       });
 
-      expect(res.leads.length).toBeGreaterThan(0);
-      expect(res.leads.every((l) => l.capitalSocial >= 100000)).toBe(true);
-      expect(res.leads.every((l) => l.decisor && l.decisor.isDecisor)).toBe(true);
-      expect(res.leads[0].whatsapp).toBeDefined();
-      expect(res.providerUsed).toBeDefined();
+      expect(res.leads).toEqual([]);
+      expect(res.providerUsed).toBe('none');
+      if (previous === undefined) delete process.env.PROSPECTING_DISCOVERY_URL;
+      else process.env.PROSPECTING_DISCOVERY_URL = previous;
     });
   });
 });
