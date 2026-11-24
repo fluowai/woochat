@@ -13,7 +13,9 @@ export type IntegrationProviderType =
   | 'imap'
   | 'calendar'
   | 'webhook'
-  | 'payment_provider';
+  | 'payment_provider'
+  | 'external_agent'
+  | 'custom_api';
 
 export type IntegrationStatus = 'active' | 'untested' | 'error' | 'disabled';
 

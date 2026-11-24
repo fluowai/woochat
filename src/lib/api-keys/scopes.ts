@@ -21,6 +21,7 @@ export const API_SCOPES = [
   'conversations:read',
   'broadcasts:send',
   'webhooks:manage',
+  'integrations:manage',
   'deals:read',
   'deals:write',
 ] as const;
@@ -36,6 +37,7 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   'conversations:read': 'List and read conversations',
   'broadcasts:send': 'Launch broadcast campaigns',
   'webhooks:manage': 'Register and manage outbound event webhooks',
+  'integrations:manage': 'Create and manage encrypted external integrations',
   'deals:read': 'List and view pipeline deals',
   'deals:write': 'Create and update pipeline deals from funnels and integrations',
 };

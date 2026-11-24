@@ -1,5 +1,13 @@
 # DEV/WORKLOG.md — o que mudou
 
+## 2026-11-24 — API pública para integrações externas e Hermes
+
+- Adicionado o escopo `integrations:manage` para chaves da API pública.
+- Criados `GET/POST /api/v1/integrations` e `DELETE /api/v1/integrations/{provider_type}`.
+- A API aceita integrações `external_agent` e `custom_api`, além dos provedores existentes, mantendo credenciais criptografadas e mascaradas nas respostas.
+- A autorização continua combinável por conta e por escopo: Mega Admin/Super Admin/Admin controlam a emissão da chave, e cada chave recebe apenas as capacidades escolhidas.
+- Verificação: `npm run typecheck`, `npm run lint` e `git diff --check` aprovados.
+
 ## 2026-11-24 — Correção dos gates de CI após commits recentes
 
 - Corrigido o fallback legado da rota de planos para manter o tipo `audience` consistente mesmo quando a coluna ainda não existe no ambiente.
