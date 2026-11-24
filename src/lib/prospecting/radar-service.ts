@@ -1,4 +1,5 @@
 import { formatCnpj, isDecisionMaker, type QsaMember } from './cnpj-service';
+import { isLocalCnpjDbConfigured, searchLocalCnpjPostgres } from './cnpj-pg-service';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 
 export interface RadarSearchParams {
@@ -76,6 +77,9 @@ export const CNAE_PRESETS: Array<{ code: string; label: string; category: string
   { code: '6911701', label: 'Serviços advocatícios', category: 'Serviços Profissionais' },
   { code: '6920601', label: 'Atividades de contabilidade', category: 'Serviços Profissionais' },
   { code: '7319002', label: 'Promoção de vendas e publicidade', category: 'Marketing' },
+  { code: '4789004', label: 'Comércio varejista de animais vivos e artigos para animais (Pet Shop)', category: 'Pet Shop & Vet' },
+  { code: '9609208', label: 'Higiene e embelezamento de animais domésticos (Banho e Tosa)', category: 'Pet Shop & Vet' },
+  { code: '7500100', label: 'Atividades veterinárias', category: 'Pet Shop & Vet' },
 ];
 
 export function formatCurrencyBRL(val: number): string {
@@ -204,6 +208,18 @@ export function buildBigQuerySql(params: RadarSearchParams, limit: number): stri
  */
 export async function searchRadarCompanies(params: RadarSearchParams): Promise<RadarSearchResponse> {
   const limit = Math.min(params.limit || 20, 100);
+
+  // 0. Check dedicated PostgreSQL Receita pipeline (`caiopizzol/cnpj-data-pipeline`)
+  if (isLocalCnpjDbConfigured()) {
+    try {
+      const localRes = await searchLocalCnpjPostgres({ ...params, limit });
+      if (localRes.leads.length > 0 || (!process.env.FONTECA_API_URL && !process.env.PROSPECTING_DISCOVERY_URL)) {
+        return localRes;
+      }
+    } catch {
+      // Fallback to Fonteca / discovery URL if local DB is temporarily unavailable
+    }
+  }
 
   // 1. Check if external Fonteca API is configured in environment
   const fontecaUrl = process.env.FONTECA_API_URL;

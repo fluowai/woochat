@@ -327,11 +327,26 @@ export async function testIntegrationConnection(
         let url = `https://brasilapi.com.br/api/cnpj/v1/${testCnpj}`;
         const headers: Record<string, string> = {};
 
-        if (provider === 'minhareceita') {
+        if (provider === 'pg_local') {
+          const pgUrl = String(config.baseUrl || process.env.CNPJ_DATABASE_URL || '').trim();
+          if (!pgUrl) {
+            return { ok: false, message: 'CNPJ_DATABASE_URL não configurada para o banco PostgreSQL local.' };
+          }
+          return { ok: true, message: 'String de conexão PostgreSQL local configurada para consultas CNPJ.' };
+        } else if (provider === 'minhareceita') {
           url = `${baseUrl}/${testCnpj}`;
         } else if (provider === 'opencnpj') {
           url = `https://api.opencnpj.org/${testCnpj}`;
-        } else if (provider === 'cnpja' || provider === 'cnpjws') {
+        } else if (provider === 'cnpjws') {
+          url = apiKey
+            ? `https://comercial.cnpj.ws/cnpj/${testCnpj}`
+            : `https://publica.cnpj.ws/cnpj/${testCnpj}`;
+          if (apiKey) headers['x_api_token'] = apiKey;
+        } else if (provider === 'cnpjtoday') {
+          url = `https://cnpj.today/v1/cnpj/${testCnpj}`;
+          const token = apiKey || process.env.CNPJ_TODAY_API_KEY;
+          if (token) headers['Authorization'] = `Bearer ${token}`;
+        } else if (provider === 'cnpja') {
           url = apiKey
             ? `https://api.cnpja.com/office/${testCnpj}`
             : `https://open.cnpja.com/office/${testCnpj}`;

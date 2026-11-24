@@ -161,4 +161,60 @@ describe('CNPJ Prospecting & Enrichment Service', () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  it('parses public CNPJ.ws response with estabelecimento and socios', async () => {
+    const originalFetch = globalThis.fetch;
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        razao_social: 'PET SHOP SAO JOSE LTDA',
+        capital_social: '120000.00',
+        porte: { id: '01', descricao: 'Micro Empresa' },
+        natureza_juridica: { id: '2062', descricao: 'Sociedade Empresária Limitada' },
+        estabelecimento: {
+          nome_fantasia: 'PET SAO JOSE',
+          situacao_cadastral: 'Ativa',
+          data_inicio_atividade: '2021-04-12',
+          tipo_logradouro: 'Avenida',
+          logradouro: 'Presidente Kennedy',
+          numero: '850',
+          bairro: 'Campinas',
+          cep: '88101001',
+          ddd1: '48',
+          telefone1: '32415566',
+          email: 'contato@petsaojose.com.br',
+          atividade_principal: { id: '4789004', descricao: 'Comércio varejista de animais vivos e de artigos para animais de estimação' },
+          atividades_secundarias: [{ id: '9609208', descricao: 'Higiene e embelezamento de animais domésticos' }],
+          cidade: { nome: 'São José' },
+          estado: { sigla: 'SC' },
+        },
+        socios: [
+          {
+            nome: 'MARIA SILVA',
+            qualificacao_socio: { descricao: 'Sócio-Administrador' },
+          },
+        ],
+      }),
+    } as unknown as Response);
+    globalThis.fetch = fetchMock;
+
+    try {
+      const company = await fetchCnpjOnline('12345678000199', { provider: 'cnpjws' });
+      expect(fetchMock).toHaveBeenCalledWith(
+        'https://publica.cnpj.ws/cnpj/12345678000199',
+        expect.any(Object)
+      );
+      expect(company.providerUsed).toBe('cnpjws');
+      expect(company.razaoSocial).toBe('PET SHOP SAO JOSE LTDA');
+      expect(company.nomeFantasia).toBe('PET SAO JOSE');
+      expect(company.telefone).toBe('4832415566');
+      expect(company.municipio).toBe('São José');
+      expect(company.uf).toBe('SC');
+      expect(company.cnaePrincipal).toBe('4789004');
+      expect(company.qsa[0].is_decisor).toBe(true);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

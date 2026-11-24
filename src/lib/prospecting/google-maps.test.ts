@@ -18,6 +18,7 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
   delete process.env.GOSOM_SCRAPER_URL;
   delete process.env.SERPER_API_KEY;
+  delete process.env.OVERPASS_URL;
 });
 
 describe('Prospecting Maps Service (gosom, Serper, OpenStreetMap)', () => {
@@ -230,6 +231,114 @@ describe('Prospecting Maps Service (gosom, Serper, OpenStreetMap)', () => {
     expect(res.places[0].name).toBe('Oficina Central');
     expect(res.places[0].email).toBe('contato@oficinacentral.com.br');
     expect(res.places[0].source).toBe('scraper_kit');
+  });
+
+  it('uses OVERPASS_URL for pet shop queries without matching unrelated "shop" names', async () => {
+    process.env.OVERPASS_URL = 'http://woocrm-overpass/api/interpreter';
+    const fetchMock = vi
+      .fn()
+      // 1. Nominatim POI search returns empty
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => [],
+      } as unknown as Response)
+      // 2. Nominatim relation lookup for São José, SC
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => [
+          {
+            osm_type: 'relation',
+            osm_id: 296597,
+            display_name: 'São José, Santa Catarina, Brasil',
+            address: { city: 'São José', state: 'Santa Catarina', state_code: 'SC' },
+            boundingbox: ['-27.65', '-27.52', '-48.75', '-48.58'],
+          },
+        ],
+      } as unknown as Response)
+      // 3. Overpass response from OVERPASS_URL
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          elements: [
+            {
+              type: 'node',
+              id: 101,
+              lat: -27.59,
+              lon: -48.61,
+              tags: {
+                name: 'AuQmia Pet Shop',
+                shop: 'pet',
+                'addr:street': 'Av. Presidente Kennedy',
+                'addr:housenumber': '500',
+                'addr:suburb': 'Campinas',
+                'addr:city': 'São José',
+                'addr:state': 'SC',
+                phone: '+55 48 3241-1010',
+                website: 'https://auqmiapet.com.br',
+                opening_hours: 'Mo-Sa 08:30-19:00',
+              },
+            },
+          ],
+        }),
+      } as unknown as Response);
+
+    globalThis.fetch = fetchMock;
+
+    const res = await searchViaOpenStreetMap({
+      query: 'pet shop',
+      city: 'São José',
+      state: 'SC',
+    });
+
+    expect(res.providerUsed).toBe('openstreetmap');
+    expect(res.places).toHaveLength(1);
+    expect(res.places[0]).toMatchObject({
+      name: 'AuQmia Pet Shop',
+      phone: '+55 48 3241-1010',
+      website: 'https://auqmiapet.com.br',
+      openingHours: 'Mo-Sa 08:30-19:00',
+    });
+    expect(res.overpassQuery).toContain('area(3600296597)->.searchArea');
+    expect(res.overpassQuery).not.toContain('["name"~"pet|shop",i]');
+    expect(fetchMock.mock.calls[2][0]).toBe('http://woocrm-overpass/api/interpreter');
+  });
+
+  it('falls back to OpenStreetMap in auto mode when GOSOM_SCRAPER_URL is offline', async () => {
+    process.env.GOSOM_SCRAPER_URL = 'http://woocrm-gmaps-scraper:8080';
+    globalThis.fetch = vi
+      .fn()
+      // 1. Gosom fails (container offline)
+      .mockRejectedValueOnce(new Error('ECONNREFUSED'))
+      // 2. Nominatim fallback succeeds
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => [
+          {
+            osm_type: 'node',
+            osm_id: 55,
+            lat: '-27.6',
+            lon: '-48.6',
+            name: 'Pet Shop Kobrasol',
+            display_name: 'Pet Shop Kobrasol, São José, Santa Catarina, Brasil',
+            address: { city: 'São José', state: 'Santa Catarina', state_code: 'SC' },
+            extratags: { phone: '+55 48 99999-1111', shop: 'pet' },
+          },
+        ],
+      } as unknown as Response);
+
+    const res = await searchPlacesForTenant('acc-1', {
+      query: 'pet shop',
+      city: 'São José',
+      state: 'SC',
+    });
+
+    expect(res.providerUsed).toBe('openstreetmap');
+    expect(res.places[0].name).toBe('Pet Shop Kobrasol');
+    expect(res.notice).toMatch(/fallback|automaticamente/i);
   });
 });
 

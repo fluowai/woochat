@@ -18,6 +18,8 @@ export interface PlaceSearchResult {
   phone?: string;
   website?: string;
   email?: string;
+  openingHours?: string;
+  instagram?: string;
   rating?: number;
   totalRatings?: number;
   types?: string[];
@@ -40,6 +42,7 @@ export interface SearchPlacesResponse {
   nextPageToken?: string;
   providerUsed: ResolvedMapsProvider;
   notice?: string;
+  overpassQuery?: string;
 }
 
 interface OsmTagRule {
@@ -77,8 +80,8 @@ const OSM_CATEGORY_RULES: OsmTagRule[] = [
     filters: ['["amenity"~"clinic|doctors|hospital"]', '["healthcare"]'],
   },
   {
-    keywords: ['veterinaria', 'veterinario', 'pet', 'petshop', 'racao'],
-    filters: ['["shop"="pet"]', '["amenity"="veterinary"]'],
+    keywords: ['veterinaria', 'veterinario', 'pet', 'petshop', 'pet shop', 'racao', 'banho e tosa'],
+    filters: ['["shop"="pet"]', '["shop"="pet_grooming"]', '["amenity"="veterinary"]'],
   },
   {
     keywords: ['academia', 'crossfit', 'pilates', 'fitness', 'musculacao'],
@@ -130,6 +133,57 @@ const OSM_CATEGORY_RULES: OsmTagRule[] = [
   },
 ];
 
+const GENERIC_QUERY_STOPWORDS = new Set([
+  'em', 'de', 'da', 'do', 'das', 'dos', 'para', 'com', 'e', 'na', 'no', 'nas', 'nos',
+  'shop', 'store', 'loja', 'lojas', 'casa', 'centro', 'clinica', 'studio', 'espaco',
+  'grupo', 'servico', 'servicos', 'comercio',
+]);
+
+const BR_STATE_NAME_BY_UF: Record<string, string> = {
+  ac: 'acre',
+  al: 'alagoas',
+  ap: 'amapa',
+  am: 'amazonas',
+  ba: 'bahia',
+  ce: 'ceara',
+  df: 'distrito federal',
+  es: 'espirito santo',
+  go: 'goias',
+  ma: 'maranhao',
+  mt: 'mato grosso',
+  ms: 'mato grosso do sul',
+  mg: 'minas gerais',
+  pa: 'para',
+  pb: 'paraiba',
+  pr: 'parana',
+  pe: 'pernambuco',
+  pi: 'piaui',
+  rj: 'rio de janeiro',
+  rn: 'rio grande do norte',
+  rs: 'rio grande do sul',
+  ro: 'rondonia',
+  rr: 'roraima',
+  sc: 'santa catarina',
+  sp: 'sao paulo',
+  se: 'sergipe',
+  to: 'tocantins',
+};
+
+const BR_UF_BY_STATE_NAME: Record<string, string> = Object.fromEntries(
+  Object.entries(BR_STATE_NAME_BY_UF).map(([uf, name]) => [name, uf])
+);
+
+function getStateAliases(stateNormalized: string): string[] {
+  if (!stateNormalized) return [];
+  if (BR_STATE_NAME_BY_UF[stateNormalized]) {
+    return [BR_STATE_NAME_BY_UF[stateNormalized]];
+  }
+  if (BR_UF_BY_STATE_NAME[stateNormalized]) {
+    return [BR_UF_BY_STATE_NAME[stateNormalized]];
+  }
+  return [];
+}
+
 function stripAccents(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
@@ -158,10 +212,25 @@ function extractOsmTagFilters(query: string): string[] {
     }
   }
 
-  // Always include name/brand text match for the query tokens inside the city bbox
-  const meaningfulTokens = tokens.filter((t) => !['em', 'de', 'da', 'do', 'das', 'dos', 'para', 'com'].includes(t));
+  if (
+    normalized.includes('pet shop') ||
+    normalized.includes('petshop') ||
+    normalized.includes('banho e tosa') ||
+    tokens.includes('pet')
+  ) {
+    matched.add('["shop"]["name"~"pet|agrovet|banho.*tosa|racao|ração",i]');
+    return Array.from(matched);
+  }
+
+  // Include name/brand text match only for non-generic tokens inside the city area
+  const meaningfulTokens = tokens.filter((t) => !GENERIC_QUERY_STOPWORDS.has(t));
   if (meaningfulTokens.length > 0) {
     const pattern = meaningfulTokens.map(escapeOverpassRegex).join('|');
+    matched.add(`["name"~"${pattern}",i]`);
+  }
+
+  if (matched.size === 0 && tokens.length > 0) {
+    const pattern = tokens.map(escapeOverpassRegex).join('|');
     matched.add(`["name"~"${pattern}",i]`);
   }
 
@@ -194,15 +263,12 @@ function matchesRequestedLocation(
   );
   const wantedCity = normalizedLocation(city || '');
   const wantedState = normalizedLocation(state || '');
-  const stateAliases: Record<string, string[]> = {
-    sc: ['santa catarina'],
-    'santa catarina': ['sc'],
-  };
+  const aliases = getStateAliases(wantedState);
   const cityOk = !wantedCity || haystack.includes(wantedCity);
   const stateOk =
     !wantedState ||
     haystack.includes(wantedState) ||
-    (stateAliases[wantedState] || []).some((alias) => haystack.includes(alias));
+    aliases.some((alias) => haystack.includes(alias));
   return cityOk && stateOk;
 }
 
@@ -211,14 +277,27 @@ function matchesRequestedCategory(
   query: string
 ): boolean {
   const normalizedQuery = stripAccents(query);
-  if (!normalizedQuery.includes('pizza')) return true;
   const extra = (item.extratags as Record<string, string> | undefined) || {};
   const haystack = stripAccents(
-    [item.name, item.type, extra.cuisine, extra.amenity, extra.shop, item.display_name]
+    [item.name, item.type, item.class, extra.cuisine, extra.amenity, extra.shop, item.display_name]
       .filter(Boolean)
       .join(' ')
   );
-  return haystack.includes('pizza') || haystack.includes('pizzaria');
+
+  if (normalizedQuery.includes('pizza')) {
+    return haystack.includes('pizza') || haystack.includes('pizzaria');
+  }
+
+  if (normalizedQuery.includes('pet shop') || normalizedQuery.includes('petshop')) {
+    return (
+      extra.shop === 'pet' ||
+      extra.shop === 'pet_grooming' ||
+      extra.amenity === 'veterinary' ||
+      /\bpet\b|petshop|veterin|agrovet|banho|tosa|racao|animal|cao|gato|bicho/.test(haystack)
+    );
+  }
+
+  return true;
 }
 
 function filterPlacesByRequestedLocation(
@@ -228,7 +307,7 @@ function filterPlacesByRequestedLocation(
   if (!options.city && !options.state) return response;
   const city = normalizedLocation(options.city || '');
   const state = normalizedLocation(options.state || '');
-  const aliases = state === 'sc' ? ['santa catarina'] : state === 'santa catarina' ? ['sc'] : [];
+  const aliases = getStateAliases(state);
   const places = response.places.filter((place) => {
     const address = normalizedLocation(place.address);
     const cityOk = !city || address.includes(city);
@@ -682,14 +761,68 @@ function formatOsmAddress(tags: Record<string, string>, fallbackCity?: string, f
  * 1. Fast Nominatim POI search with address & extratags.
  * 2. Overpass API bbox query if Nominatim returns few results.
  */
+function scorePlaceCompleteness(place: PlaceSearchResult): number {
+  return (
+    (place.phone ? 3 : 0) +
+    (place.website ? 2 : 0) +
+    (place.openingHours ? 1 : 0) +
+    (place.email ? 1 : 0) +
+    (place.address && !place.address.includes('não informado') ? 1 : 0)
+  );
+}
+
+function mergeOsmPlaces(primary: PlaceSearchResult[], secondary: PlaceSearchResult[]): PlaceSearchResult[] {
+  const merged = new Map<string, PlaceSearchResult>();
+
+  const register = (place: PlaceSearchResult) => {
+    const normName = stripAccents(place.name).replace(/[^a-z0-9]/g, '');
+    if (!normName) return;
+    const existing = merged.get(normName);
+    if (!existing) {
+      merged.set(normName, place);
+      return;
+    }
+    merged.set(normName, {
+      ...existing,
+      address:
+        existing.address && !existing.address.includes('não informado')
+          ? existing.address
+          : place.address,
+      phone: existing.phone || place.phone,
+      website: existing.website || place.website,
+      email: existing.email || place.email,
+      openingHours: existing.openingHours || place.openingHours,
+      instagram: existing.instagram || place.instagram,
+      lat: existing.lat ?? place.lat,
+      lng: existing.lng ?? place.lng,
+      mapsUrl: existing.mapsUrl || place.mapsUrl,
+      types: existing.types?.length ? existing.types : place.types,
+    });
+  };
+
+  for (const p of primary) register(p);
+  for (const p of secondary) register(p);
+
+  return Array.from(merged.values()).sort(
+    (a, b) => scorePlaceCompleteness(b) - scorePlaceCompleteness(a)
+  );
+}
+
+/**
+ * Search local businesses via free OpenStreetMap (Nominatim + Overpass API).
+ * Requires zero API keys or external containers, and also supports a custom
+ * self-hosted Overpass endpoint (`OVERPASS_URL`).
+ */
 export async function searchViaOpenStreetMap(
-  options: SearchPlacesOptions
+  options: SearchPlacesOptions,
+  customOverpassUrl?: string
 ): Promise<SearchPlacesResponse> {
   const userAgent = 'WooChat-Prospecting/1.0 (https://wootech.com.br)';
   const locationParts = [options.query, options.city, options.state, 'Brasil'].filter(Boolean);
   const fullSearchQuery = locationParts.join(' ');
+  const nominatimPlaces: PlaceSearchResult[] = [];
 
-  // 1. Direct Nominatim POI Search (Instant, highly reliable and requires no keys)
+  // 1. Fast Nominatim POI Search
   try {
     const nomUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
       fullSearchQuery
@@ -703,200 +836,245 @@ export async function searchViaOpenStreetMap(
     if (res.ok) {
       const items = (await res.json()) as Array<Record<string, unknown>>;
       if (Array.isArray(items) && items.length > 0) {
-        const places: PlaceSearchResult[] = items
-          .filter((item) => matchesRequestedLocation(item, options.city, options.state))
-          .filter((item) => matchesRequestedCategory(item, options.query))
-          .map((item, idx): PlaceSearchResult | null => {
-            const extra = (item.extratags as Record<string, string>) || {};
-            const lat = Number(item.lat);
-            const lng = Number(item.lon);
-            const rawName = String(item.name || '').trim();
-            const displayName = String(item.display_name || '').trim();
-            const name = rawName || displayName.split(',')[0].trim();
-            if (!name) return null;
+        for (let idx = 0; idx < items.length; idx++) {
+          const item = items[idx];
+          if (!matchesRequestedLocation(item, options.city, options.state)) continue;
+          if (!matchesRequestedCategory(item, options.query)) continue;
 
-            return {
-              placeId: `osm-${item.osm_type || 'node'}-${item.osm_id || idx}`,
-              name,
-              address: displayName,
-              phone:
-                extra.phone ||
-                extra['contact:phone'] ||
-                extra['contact:whatsapp'] ||
-                extra['contact:mobile'] ||
-                undefined,
-              website: extra.website || extra['contact:website'] || extra.url || undefined,
-              email: extra.email || extra['contact:email'] || undefined,
-              types: item.type ? [String(item.type)] : [],
-              lat: Number.isFinite(lat) ? lat : undefined,
-              lng: Number.isFinite(lng) ? lng : undefined,
-              mapsUrl:
-                Number.isFinite(lat) && Number.isFinite(lng)
-                  ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`
-                  : undefined,
-              source: 'openstreetmap',
-            };
-          })
-          .filter((p): p is PlaceSearchResult => p !== null);
+          const extra = (item.extratags as Record<string, string>) || {};
+          const lat = Number(item.lat);
+          const lng = Number(item.lon);
+          const rawName = String(item.name || '').trim();
+          const displayName = String(item.display_name || '').trim();
+          const name = rawName || displayName.split(',')[0].trim();
+          if (!name) continue;
 
-        if (places.length > 0) {
-          places.sort((a, b) => {
-            const scoreA = (a.phone ? 2 : 0) + (a.website ? 1 : 0);
-            const scoreB = (b.phone ? 2 : 0) + (b.website ? 1 : 0);
-            return scoreB - scoreA;
+          nominatimPlaces.push({
+            placeId: `osm-${item.osm_type || 'node'}-${item.osm_id || idx}`,
+            name,
+            address: displayName,
+            phone:
+              extra.phone ||
+              extra['contact:phone'] ||
+              extra['contact:whatsapp'] ||
+              extra['contact:mobile'] ||
+              undefined,
+            website: extra.website || extra['contact:website'] || extra.url || undefined,
+            email: extra.email || extra['contact:email'] || undefined,
+            openingHours: extra.opening_hours || undefined,
+            instagram: extra['contact:instagram'] || extra.instagram || undefined,
+            types: item.type ? [String(item.type)] : [],
+            lat: Number.isFinite(lat) ? lat : undefined,
+            lng: Number.isFinite(lng) ? lng : undefined,
+            mapsUrl:
+              Number.isFinite(lat) && Number.isFinite(lng)
+                ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`
+                : undefined,
+            source: 'openstreetmap',
           });
-
-          return {
-            places,
-            providerUsed: 'openstreetmap',
-            notice:
-              'Busca realizada pelo Motor WooChat Instantâneo (Gratuito, sem necessidade de chaves). Para extração profunda com emails e redes sociais, configure uma chave ou instância em Configurações > Central de Integrações.',
-          };
         }
       }
     }
   } catch {
-    // Continue to Overpass fallback
+    // Continue to Overpass
   }
 
-  // If no city/state is given, return empty if Nominatim had zero items
+  // If no city/state is given, return Nominatim results directly
   if (!options.city && !options.state) {
+    const sorted = mergeOsmPlaces(nominatimPlaces, []);
     return {
-      places: [],
+      places: sorted,
       providerUsed: 'openstreetmap',
-      notice: 'Nenhum resultado encontrado no modo gratuito para esta busca.',
+      notice:
+        sorted.length > 0
+          ? 'Busca realizada pelo Motor WooChat Instantâneo (OpenStreetMap gratuito).'
+          : 'Nenhum resultado encontrado no modo gratuito para esta busca.',
     };
   }
 
-  // 2. Resolve city/state bounding box via Nominatim and query Overpass
-  const nomParams = new URLSearchParams({
-    format: 'jsonv2',
-    limit: '1',
-    country: 'Brazil',
-  });
-  if (options.city) nomParams.set('city', options.city);
-  if (options.state) nomParams.set('state', options.state);
+  // 2. Query Overpass API when Nominatim alone returned fewer than 10 results
+  let overpassPlaces: PlaceSearchResult[] = [];
+  let overpassQueryUsed: string | undefined;
+  let overpassError: ProspectingError | null = null;
 
-  const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?${nomParams.toString()}`, {
-    headers: { 'User-Agent': userAgent, 'Accept-Language': 'pt-BR,pt;q=0.9' },
-    signal: AbortSignal.timeout(8000),
-  });
-
-  if (!nomRes.ok) {
-    throw new ProspectingError(`Falha ao localizar região no motor WooChat (HTTP ${nomRes.status}).`, 502);
-  }
-
-  const nomData = (await nomRes.json()) as Array<{ boundingbox?: [string, string, string, string] }>;
-  const bboxRaw = nomData[0]?.boundingbox;
-  if (!bboxRaw || bboxRaw.length !== 4) {
-    return {
-      places: [],
-      providerUsed: 'openstreetmap',
-      notice: 'Cidade/UF não localizada. Tente ajustar a ortografia.',
-    };
-  }
-
-  // Nominatim boundingbox is [south, north, west, east] -> Overpass expects (south,west,north,east)
-  const [south, north, west, east] = bboxRaw.map(Number);
-  const bbox = `${south},${west},${north},${east}`;
-  const tagFilters = extractOsmTagFilters(options.query);
-
-  const statements = tagFilters
-    .map((filter) => `nwr${filter}["name"](${bbox});`)
-    .join('\n  ');
-
-  const overpassQuery = `[out:json][timeout:15];\n(\n  ${statements}\n);\nout center 60;`;
-
-  const endpoints = [
-    'https://overpass-api.de/api/interpreter',
-    'https://lz4.overpass-api.de/api/interpreter',
-  ];
-
-  let osmJson: { elements?: Array<Record<string, unknown>> } | null = null;
-  let lastStatus = 502;
-
-  for (const endpoint of endpoints) {
+  if (nominatimPlaces.length < 10) {
     try {
-      const ovRes = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-          'User-Agent': userAgent,
-        },
-        body: `data=${encodeURIComponent(overpassQuery)}`,
-        signal: AbortSignal.timeout(10000),
+      const nomParams = new URLSearchParams({
+        format: 'jsonv2',
+        limit: '5',
+        addressdetails: '1',
+        country: 'Brazil',
       });
-      lastStatus = ovRes.status;
-      if (ovRes.ok) {
-        osmJson = (await ovRes.json()) as { elements?: Array<Record<string, unknown>> };
-        break;
+      if (options.city) nomParams.set('city', options.city);
+      if (options.state) nomParams.set('state', options.state);
+
+      const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?${nomParams.toString()}`, {
+        headers: { 'User-Agent': userAgent, 'Accept-Language': 'pt-BR,pt;q=0.9' },
+        signal: AbortSignal.timeout(8000),
+      });
+
+      if (!nomRes.ok) {
+        overpassError = new ProspectingError(
+          `Falha ao localizar região no motor WooChat (HTTP ${nomRes.status}).`,
+          502
+        );
+      } else {
+        const nomData = (await nomRes.json()) as Array<{
+          osm_type?: string;
+          osm_id?: number;
+          boundingbox?: [string, string, string, string];
+          display_name?: string;
+          address?: Record<string, unknown>;
+        }>;
+
+        const matchedCandidates = Array.isArray(nomData)
+          ? nomData.filter((item) =>
+              matchesRequestedLocation(item as unknown as Record<string, unknown>, options.city, options.state)
+            )
+          : [];
+        const candidates = matchedCandidates.length > 0 ? matchedCandidates : nomData || [];
+        const preferred =
+          candidates.find((c) => c.osm_type === 'relation' && Number(c.osm_id) > 0) ||
+          candidates.find((c) => Array.isArray(c.boundingbox) && c.boundingbox.length === 4);
+
+        if (preferred) {
+          const tagFilters = extractOsmTagFilters(options.query);
+          let overpassQuery = '';
+
+          if (preferred.osm_type === 'relation' && Number(preferred.osm_id) > 0) {
+            const areaId = 3600000000 + Number(preferred.osm_id);
+            const statements = tagFilters
+              .map((filter) => `nwr${filter}["name"](area.searchArea);`)
+              .join('\n  ');
+            overpassQuery = `[out:json][timeout:20];\narea(${areaId})->.searchArea;\n(\n  ${statements}\n);\nout center 80;`;
+          } else if (preferred.boundingbox && preferred.boundingbox.length === 4) {
+            const [south, north, west, east] = preferred.boundingbox.map(Number);
+            const bbox = `${south},${west},${north},${east}`;
+            const statements = tagFilters
+              .map((filter) => `nwr${filter}["name"](${bbox});`)
+              .join('\n  ');
+            overpassQuery = `[out:json][timeout:20];\n(\n  ${statements}\n);\nout center 80;`;
+          }
+
+          if (overpassQuery) {
+            overpassQueryUsed = overpassQuery;
+            const endpoints = Array.from(
+              new Set(
+                [
+                  customOverpassUrl,
+                  process.env.OVERPASS_URL,
+                  'https://overpass-api.de/api/interpreter',
+                  'https://overpass.kumi.systems/api/interpreter',
+                  'https://lz4.overpass-api.de/api/interpreter',
+                  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+                ]
+                  .map((u) => (u || '').trim())
+                  .filter(Boolean)
+              )
+            );
+
+            let osmJson: { elements?: Array<Record<string, unknown>> } | null = null;
+            let lastStatus = 502;
+
+            for (const endpoint of endpoints) {
+              try {
+                const ovRes = await fetch(endpoint, {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                    'User-Agent': userAgent,
+                  },
+                  body: `data=${encodeURIComponent(overpassQuery)}`,
+                  signal: AbortSignal.timeout(12000),
+                });
+                lastStatus = ovRes.status;
+                if (ovRes.ok) {
+                  osmJson = (await ovRes.json()) as { elements?: Array<Record<string, unknown>> };
+                  break;
+                }
+              } catch {
+                // try next mirror
+              }
+            }
+
+            if (!osmJson) {
+              overpassError = new ProspectingError(
+                `O motor WooChat Instantâneo está com alta demanda no momento. Tente novamente em alguns segundos ou conecte uma chave dedicada na Central de Integrações.`,
+                lastStatus === 429 ? 429 : 503
+              );
+            } else {
+              const seen = new Set<string>();
+              for (const el of osmJson.elements || []) {
+                const tags = (el.tags as Record<string, string>) || {};
+                const name = (tags.name || '').trim();
+                if (!name) continue;
+
+                const dedupeKey = `${stripAccents(name)}|${stripAccents(tags['addr:street'] || '')}`;
+                if (seen.has(dedupeKey)) continue;
+                seen.add(dedupeKey);
+
+                const center = el.center as { lat?: number; lon?: number } | undefined;
+                const lat = typeof el.lat === 'number' ? el.lat : center?.lat;
+                const lng = typeof el.lon === 'number' ? el.lon : center?.lon;
+                const phone =
+                  tags.phone ||
+                  tags['contact:phone'] ||
+                  tags['contact:whatsapp'] ||
+                  tags['contact:mobile'] ||
+                  undefined;
+                const website = tags.website || tags['contact:website'] || tags.url || undefined;
+                const email = tags.email || tags['contact:email'] || undefined;
+                const category =
+                  tags.amenity || tags.shop || tags.office || tags.healthcare || tags.leisure || tags.tourism;
+
+                overpassPlaces.push({
+                  placeId: `osm-${String(el.type || 'node')}-${String(el.id || overpassPlaces.length)}`,
+                  name,
+                  address: formatOsmAddress(tags, options.city, options.state),
+                  phone,
+                  website,
+                  email,
+                  openingHours: tags.opening_hours || undefined,
+                  instagram: tags['contact:instagram'] || tags.instagram || undefined,
+                  types: category ? [category] : [],
+                  lat,
+                  lng,
+                  mapsUrl:
+                    lat && lng
+                      ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=18/${lat}/${lng}`
+                      : undefined,
+                  source: 'openstreetmap',
+                });
+              }
+            }
+          }
+        }
       }
-    } catch {
-      // try next mirror
+    } catch (err) {
+      if (err instanceof ProspectingError) {
+        overpassError = err;
+      }
     }
   }
 
-  if (!osmJson) {
-    throw new ProspectingError(
-      `O motor WooChat Instantâneo está com alta demanda no momento. Tente novamente em alguns segundos ou conecte uma chave dedicada na Central de Integrações.`,
-      lastStatus === 429 ? 429 : 503
-    );
+  const combined = mergeOsmPlaces(overpassPlaces, nominatimPlaces);
+  const filtered = filterPlacesByRequestedLocation(
+    { places: combined, providerUsed: 'openstreetmap' },
+    options
+  ).places.slice(0, 50);
+
+  if (filtered.length === 0 && overpassError) {
+    throw overpassError;
   }
-
-  const seen = new Set<string>();
-  const places: PlaceSearchResult[] = [];
-
-  for (const el of osmJson.elements || []) {
-    const tags = (el.tags as Record<string, string>) || {};
-    const name = (tags.name || '').trim();
-    if (!name) continue;
-
-    const dedupeKey = `${name.toLowerCase()}|${tags['addr:street'] || ''}`;
-    if (seen.has(dedupeKey)) continue;
-    seen.add(dedupeKey);
-
-    const center = el.center as { lat?: number; lon?: number } | undefined;
-    const lat = typeof el.lat === 'number' ? el.lat : center?.lat;
-    const lng = typeof el.lon === 'number' ? el.lon : center?.lon;
-    const phone =
-      tags.phone ||
-      tags['contact:phone'] ||
-      tags['contact:whatsapp'] ||
-      tags['contact:mobile'] ||
-      undefined;
-    const website = tags.website || tags['contact:website'] || tags.url || undefined;
-    const email = tags.email || tags['contact:email'] || undefined;
-    const category = tags.amenity || tags.shop || tags.office || tags.healthcare || tags.leisure || tags.tourism;
-
-    places.push({
-      placeId: `osm-${String(el.type || 'node')}-${String(el.id || places.length)}`,
-      name,
-      address: formatOsmAddress(tags, options.city, options.state),
-      phone,
-      website,
-      email,
-      types: category ? [category] : [],
-      lat,
-      lng,
-      mapsUrl: lat && lng
-        ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=18/${lat}/${lng}`
-        : undefined,
-      source: 'openstreetmap',
-    });
-  }
-
-  // Prioritize places with phone/website first
-  places.sort((a, b) => {
-    const scoreA = (a.phone ? 2 : 0) + (a.website ? 1 : 0);
-    const scoreB = (b.phone ? 2 : 0) + (b.website ? 1 : 0);
-    return scoreB - scoreA;
-  });
 
   return {
-    places: places.slice(0, 50),
+    places: filtered,
     providerUsed: 'openstreetmap',
+    overpassQuery: overpassQueryUsed,
     notice:
-      'Resultados obtidos via OpenStreetMap (100% gratuito). Para cobertura completa e telefones do Google Maps, configure Google Maps Scraper (Docker) ou Serper.dev em Configurações > Central de Integrações.',
+      filtered.length > 0
+        ? 'Resultados obtidos gratuitamente via OpenStreetMap (Nominatim + Overpass API). Use Google Maps, LinkedIn e CNPJ.Today para diagnóstico complementar.'
+        : 'Nenhum resultado encontrado no OpenStreetMap para os filtros informados.',
   };
 }
 
@@ -1040,26 +1218,45 @@ export async function searchPlacesForTenant(
     target = 'openstreetmap';
   }
 
-  switch (target) {
-    case 'scraper_kit':
-      return searchViaScraperKit(options, {
-        baseUrl: scraperKitUrl || String(cfg.baseUrl || process.env.SCRAPER_KIT_URL || '').trim(),
-        apiKey: String(creds.apiKey || process.env.SCRAPER_KIT_API_KEY || '').trim() || undefined,
-      }).then((result) => filterPlacesByRequestedLocation(result, options));
-    case 'gosom':
-      return searchViaGosomScraper(options, {
-        baseUrl: gosomUrl || String(cfg.baseUrl || process.env.GOSOM_SCRAPER_URL || '').trim(),
-        apiKey: String(creds.apiKey || process.env.GOSOM_SCRAPER_API_KEY || '').trim() || undefined,
-      }).then((result) => filterPlacesByRequestedLocation(result, options));
-    case 'serper':
-      return searchViaSerper(options, String(creds.apiKey || serperKey || '').trim())
-        .then((result) => filterPlacesByRequestedLocation(result, options));
-    case 'google_places':
-      return searchViaLegacyGooglePlaces(options, googleKey)
-        .then((result) => filterPlacesByRequestedLocation(result, options));
-    case 'openstreetmap':
-    default:
-      return searchViaOpenStreetMap(options);
+  const overpassUrl = String(cfg.overpassUrl || process.env.OVERPASS_URL || '').trim() || undefined;
+  const isAutoMode = !requestedProvider && (!configuredProvider || configuredProvider === 'auto');
+
+  const runProvider = async (providerTarget: ResolvedMapsProvider): Promise<SearchPlacesResponse> => {
+    switch (providerTarget) {
+      case 'scraper_kit':
+        return searchViaScraperKit(options, {
+          baseUrl: scraperKitUrl || String(cfg.baseUrl || process.env.SCRAPER_KIT_URL || '').trim(),
+          apiKey: String(creds.apiKey || process.env.SCRAPER_KIT_API_KEY || '').trim() || undefined,
+        }).then((result) => filterPlacesByRequestedLocation(result, options));
+      case 'gosom':
+        return searchViaGosomScraper(options, {
+          baseUrl: gosomUrl || String(cfg.baseUrl || process.env.GOSOM_SCRAPER_URL || '').trim(),
+          apiKey: String(creds.apiKey || process.env.GOSOM_SCRAPER_API_KEY || '').trim() || undefined,
+        }).then((result) => filterPlacesByRequestedLocation(result, options));
+      case 'serper':
+        return searchViaSerper(options, String(creds.apiKey || serperKey || '').trim())
+          .then((result) => filterPlacesByRequestedLocation(result, options));
+      case 'google_places':
+        return searchViaLegacyGooglePlaces(options, googleKey)
+          .then((result) => filterPlacesByRequestedLocation(result, options));
+      case 'openstreetmap':
+      default:
+        return searchViaOpenStreetMap(options, overpassUrl);
+    }
+  };
+
+  try {
+    return await runProvider(target);
+  } catch (err) {
+    if (isAutoMode && target !== 'openstreetmap') {
+      const osmFallback = await searchViaOpenStreetMap(options, overpassUrl);
+      const reason = err instanceof Error ? err.message : 'motor dedicado indisponível';
+      return {
+        ...osmFallback,
+        notice: `Motor dedicado (${target}) indisponível no momento (${reason}). Resultados obtidos automaticamente via OpenStreetMap/Overpass gratuito.`,
+      };
+    }
+    throw err;
   }
 }
 

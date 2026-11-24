@@ -34,6 +34,9 @@ import {
   Building,
   Copy,
   Check,
+  BookmarkCheck,
+  Clock,
+  FolderOpen,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -59,6 +62,7 @@ import {
 
 interface ProspectingLead {
   id: string;
+  list_id?: string | null;
   name: string;
   trade_name?: string;
   phone?: string;
@@ -66,6 +70,7 @@ interface ProspectingLead {
   cnpj?: string;
   city?: string;
   state?: string;
+  address?: string;
   website?: string;
   source: string;
   status: string;
@@ -79,12 +84,34 @@ interface ProspectingLead {
   decision_maker_title?: string;
 }
 
+interface SavedSearchList {
+  id: string;
+  name: string;
+  description?: string | null;
+  filters?: Record<string, unknown>;
+  leads_count: number;
+  search_type?: string;
+  provider_used?: string | null;
+  last_run_at?: string | null;
+  created_at: string;
+}
+
 function buildMapsSearchUrl(lead: ProspectingLead) {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([lead.name, lead.city, lead.state].filter(Boolean).join(', '))}`;
 }
 
 function buildLinkedInSearchUrl(lead: ProspectingLead) {
   return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${lead.name} proprietário sócio gerente comercial operações`)}`;
+}
+
+function buildCnpjTodaySearchUrl(term?: string) {
+  if (!term) return 'https://cnpj.today/pesquisar';
+  return `https://cnpj.today/pesquisar?q=${encodeURIComponent(term)}`;
+}
+
+function buildOverpassTurboUrl(query?: string | null) {
+  if (!query) return 'https://overpass-turbo.eu/';
+  return `https://overpass-turbo.eu/?Q=${encodeURIComponent(query)}`;
 }
 
 const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
@@ -97,7 +124,7 @@ const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
 };
 
 export default function ProspectingPage() {
-  const [tab, setTab] = useState<'radar' | 'maps' | 'cnpj' | 'leads' | 'import'>('radar');
+  const [tab, setTab] = useState<'radar' | 'maps' | 'cnpj' | 'saved' | 'leads' | 'import'>('radar');
 
   // --- TAB 0: Radar CNPJ (Receita Federal - Zero HD) ---
   const [radarCnae, setRadarCnae] = useState('5611201');
@@ -133,19 +160,27 @@ export default function ProspectingPage() {
   const [mapsResults, setMapsResults] = useState<PlaceSearchResult[]>([]);
   const [mapsNotice, setMapsNotice] = useState<string | null>(null);
   const [mapsProviderUsed, setMapsProviderUsed] = useState<string | null>(null);
+  const [mapsOverpassQuery, setMapsOverpassQuery] = useState<string | null>(null);
   const [selectedPlaces, setSelectedPlaces] = useState<Record<string, boolean>>({});
   const [savingPlaces, setSavingPlaces] = useState(false);
 
   // --- TAB 2: CNPJ Lookup ---
   const [cnpjInput, setCnpjInput] = useState('');
+  const [cnpjProvider, setCnpjProvider] = useState('auto');
   const [cnpjLoading, setCnpjLoading] = useState(false);
   const [cnpjResult, setCnpjResult] = useState<EnrichedCompany | null>(null);
+
+  // --- TAB SAVED: Pesquisas Salvas ---
+  const [savedLists, setSavedLists] = useState<SavedSearchList[]>([]);
+  const [savedListsLoading, setSavedListsLoading] = useState(false);
+  const [savingSearch, setSavingSearch] = useState(false);
 
   // --- TAB 3: Leads Management ---
   const [leads, setLeads] = useState<ProspectingLead[]>([]);
   const [leadsLoading, setLeadsLoading] = useState(false);
   const [leadsSearch, setLeadsSearch] = useState('');
   const [leadsStatus, setLeadsStatus] = useState('all');
+  const [selectedListFilter, setSelectedListFilter] = useState('all');
   const [selectedLeads, setSelectedLeads] = useState<Record<string, boolean>>({});
   const [convertingLeads, setConvertingLeads] = useState(false);
   const [qualifyingLeads, setQualifyingLeads] = useState(false);
@@ -157,6 +192,22 @@ export default function ProspectingPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importingFile, setImportingFile] = useState(false);
 
+  // Load Saved Searches
+  const loadSavedLists = useCallback(async () => {
+    try {
+      setSavedListsLoading(true);
+      const res = await fetch('/api/prospecting/lists');
+      const json = await res.json();
+      if (res.ok) {
+        setSavedLists(json.lists || []);
+      }
+    } catch {
+      // ignore initial background failure
+    } finally {
+      setSavedListsLoading(false);
+    }
+  }, []);
+
   // Load Leads list
   const loadLeads = useCallback(async () => {
     try {
@@ -164,6 +215,7 @@ export default function ProspectingPage() {
       const params = new URLSearchParams();
       if (leadsStatus !== 'all') params.set('status', leadsStatus);
       if (leadsSearch.trim()) params.set('q', leadsSearch.trim());
+      if (selectedListFilter !== 'all') params.set('listId', selectedListFilter);
 
       const res = await fetch(`/api/prospecting/leads?${params.toString()}`);
       const json = await res.json();
@@ -175,11 +227,19 @@ export default function ProspectingPage() {
     } finally {
       setLeadsLoading(false);
     }
-  }, [leadsStatus, leadsSearch]);
+  }, [leadsStatus, leadsSearch, selectedListFilter]);
 
   useEffect(() => {
+    loadSavedLists();
+  }, [loadSavedLists]);
+
+  useEffect(() => {
+    if (tab === 'saved') {
+      loadSavedLists();
+    }
     if (tab === 'leads') {
       loadLeads();
+      loadSavedLists();
       fetch('/api/cadences')
         .then((r) => r.json())
         .then((d) => {
@@ -192,7 +252,7 @@ export default function ProspectingPage() {
         })
         .catch(() => { });
     }
-  }, [tab, loadLeads, selectedCadenceId]);
+  }, [tab, loadLeads, loadSavedLists, selectedCadenceId]);
 
   // Load Pipelines list for Funnel Conversion
   useEffect(() => {
@@ -333,6 +393,7 @@ export default function ProspectingPage() {
     setMapsResults([]);
     setMapsNotice(null);
     setMapsProviderUsed(null);
+    setMapsOverpassQuery(null);
     setSelectedPlaces({});
 
     try {
@@ -355,6 +416,7 @@ export default function ProspectingPage() {
       setMapsResults(json.places || []);
       setMapsNotice(json.notice || null);
       setMapsProviderUsed(json.providerUsed || null);
+      setMapsOverpassQuery(json.overpassQuery || null);
       if ((json.places || []).length === 0) {
         toast.info('Nenhuma empresa encontrada com os filtros informados.');
       } else {
@@ -430,6 +492,173 @@ export default function ProspectingPage() {
     }
   };
 
+  // Save current Maps search as a persistent list in the system
+  const handleSaveMapsSearch = async () => {
+    const selected = mapsResults.filter((p) => selectedPlaces[p.placeId]);
+    const sourcePlaces = selected.length > 0 ? selected : mapsResults;
+    if (sourcePlaces.length === 0) {
+      toast.error('Realize uma busca antes de salvar a pesquisa.');
+      return;
+    }
+
+    const locationLabel = [mapsCity.trim(), mapsState.trim()].filter(Boolean).join(' / ');
+    const listName = [mapsQuery.trim() || 'Prospecção no Mapa', locationLabel]
+      .filter(Boolean)
+      .join(' — ');
+
+    setSavingSearch(true);
+    try {
+      const res = await fetch('/api/prospecting/lists', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: listName,
+          description: `Pesquisa salva via ${PROVIDER_DISPLAY_NAMES[mapsProviderUsed || mapsProvider] || mapsProviderUsed || 'Mapa'} (${sourcePlaces.length} empresas).`,
+          searchType: 'maps',
+          providerUsed: mapsProviderUsed || mapsProvider,
+          filters: {
+            query: mapsQuery.trim(),
+            city: mapsCity.trim(),
+            state: mapsState.trim(),
+            provider: mapsProvider,
+          },
+          leads: sourcePlaces.map((p) => ({
+            name: p.name,
+            tradeName: p.name,
+            city: mapsCity.trim() || undefined,
+            state: mapsState.trim() || undefined,
+            address: p.address || undefined,
+            rating: p.rating,
+            source: p.source === 'openstreetmap' ? 'openstreetmap' : 'google_places',
+            googleMapsUrl:
+              p.mapsUrl ||
+              `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([p.name, mapsCity, mapsState].filter(Boolean).join(', '))}`,
+            linkedinCompanyUrl: `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${p.name} proprietário sócio gerente comercial`)}`,
+            sourceMetadata: {
+              provider: p.source || mapsProviderUsed || 'openstreetmap',
+              placeId: p.placeId,
+              mapsUrl: p.mapsUrl,
+              openingHours: p.openingHours,
+              instagram: p.instagram,
+            },
+            website: p.website,
+            phone: p.phone,
+            email: p.email,
+            tags: [mapsQuery.trim(), mapsCity.trim(), mapsState.trim()].filter(Boolean),
+          })),
+        }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Erro ao salvar pesquisa.');
+      toast.success(json.message || 'Pesquisa salva no sistema!');
+      await loadSavedLists();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(msg);
+    } finally {
+      setSavingSearch(false);
+    }
+  };
+
+  // Save current Radar search as a persistent list in the system
+  const handleSaveRadarSearch = async () => {
+    const selected = radarResults.filter((l) => selectedRadarLeads[l.cnpj]);
+    const sourceLeads = selected.length > 0 ? selected : radarResults;
+    if (sourceLeads.length === 0) {
+      toast.error('Realize uma busca no Radar antes de salvar.');
+      return;
+    }
+
+    const effectiveCnae = radarCustomCnae.trim() ? radarCustomCnae.replace(/\D/g, '') : radarCnae;
+    const preset = CNAE_PRESETS.find((p) => p.code === effectiveCnae);
+    const locationLabel = [radarCity.trim(), radarUf !== 'ALL' ? radarUf : 'Brasil'].filter(Boolean).join(' / ');
+    const listName = `Radar ${preset?.label || effectiveCnae} — ${locationLabel}`;
+
+    setSavingSearch(true);
+    try {
+      const res = await fetch('/api/prospecting/lists', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: listName,
+          description: `Pesquisa salva do Radar Receita Federal (CNAE ${effectiveCnae}).`,
+          searchType: 'radar',
+          providerUsed: radarProviderUsed || 'radar_receita_federal',
+          filters: {
+            cnae: effectiveCnae,
+            uf: radarUf,
+            city: radarCity.trim(),
+            days: radarDays,
+            minCapital: radarMinCapital,
+          },
+          leads: sourceLeads.map((l) => ({
+            name: l.nomeFantasia || l.razaoSocial,
+            tradeName: l.nomeFantasia,
+            legalName: l.razaoSocial,
+            cnpj: l.cnpj,
+            city: l.municipio,
+            state: l.uf,
+            address: l.enderecoCompleto,
+            phone: l.whatsapp || l.telefone,
+            email: l.email,
+            cnaePrincipal: l.cnaePrincipal,
+            registrationStatus: l.situacao,
+            decisionMakerName: l.decisor?.nome,
+            decisionMakerTitle: l.decisor?.cargo,
+            source: 'radar_receita_federal',
+            tags: ['Radar CNPJ', l.cnaePrincipal, l.uf].filter(Boolean),
+          })),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Erro ao salvar pesquisa do Radar.');
+      toast.success(json.message || 'Pesquisa salva no sistema!');
+      await loadSavedLists();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(msg);
+    } finally {
+      setSavingSearch(false);
+    }
+  };
+
+  const handleDeleteSavedList = async (id: string) => {
+    try {
+      const res = await fetch(`/api/prospecting/lists/${id}`, { method: 'DELETE' });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Erro ao excluir pesquisa salva.');
+      toast.success('Pesquisa salva removida.');
+      if (selectedListFilter === id) setSelectedListFilter('all');
+      await loadSavedLists();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(msg);
+    }
+  };
+
+  const handleOpenSavedList = (list: SavedSearchList) => {
+    setSelectedListFilter(list.id);
+    setTab('leads');
+  };
+
+  const handleRerunSavedList = (list: SavedSearchList) => {
+    const f = (list.filters || {}) as Record<string, unknown>;
+    if (list.search_type === 'radar') {
+      if (typeof f.cnae === 'string') setRadarCnae(f.cnae);
+      if (typeof f.uf === 'string') setRadarUf(f.uf);
+      if (typeof f.city === 'string') setRadarCity(f.city);
+      if (typeof f.days === 'number') setRadarDays(f.days);
+      setTab('radar');
+    } else {
+      if (typeof f.query === 'string') setMapsQuery(f.query);
+      if (typeof f.city === 'string') setMapsCity(f.city);
+      if (typeof f.state === 'string') setMapsState(f.state);
+      if (typeof f.provider === 'string') setMapsProvider(f.provider);
+      setTab('maps');
+    }
+  };
+
   // Handle CNPJ Lookup
   const handleCnpjSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -443,7 +672,9 @@ export default function ProspectingPage() {
     setCnpjResult(null);
 
     try {
-      const res = await fetch(`/api/prospecting/cnpj/${clean}`);
+      const res = await fetch(
+        `/api/prospecting/cnpj/${clean}?provider=${encodeURIComponent(cnpjProvider)}`
+      );
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Falha ao consultar CNPJ na Receita.');
 
@@ -624,15 +855,18 @@ export default function ProspectingPage() {
 
       {/* Tabs Bar */}
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
-        <TabsList className="grid grid-cols-5 max-w-3xl bg-muted/70 p-1 rounded-xl">
+        <TabsList className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 max-w-5xl bg-muted/70 p-1 rounded-xl h-auto gap-1">
           <TabsTrigger value="radar" className="text-xs gap-1.5 font-medium">
-            <Radio className="h-4 w-4 text-emerald-500 animate-pulse" /> Radar CNPJ (Receita)
+            <Radio className="h-4 w-4 text-emerald-500 animate-pulse" /> Radar CNPJ
           </TabsTrigger>
           <TabsTrigger value="maps" className="text-xs gap-1.5">
-            <MapPin className="h-4 w-4" /> Prospecção no Mapa
+            <MapPin className="h-4 w-4" /> Mapa & OSM
           </TabsTrigger>
           <TabsTrigger value="cnpj" className="text-xs gap-1.5">
             <Building2 className="h-4 w-4" /> Consulta CNPJ
+          </TabsTrigger>
+          <TabsTrigger value="saved" className="text-xs gap-1.5">
+            <BookmarkCheck className="h-4 w-4 text-primary" /> Pesquisas Salvas ({savedLists.length})
           </TabsTrigger>
           <TabsTrigger value="leads" className="text-xs gap-1.5">
             <Users className="h-4 w-4" /> Leads ({leads.length})
@@ -777,6 +1011,7 @@ export default function ProspectingPage() {
                     onChange={(e) => setRadarDays(Number(e.target.value))}
                     className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   >
+                    <option value={0}>Qualquer período (Todas as ativas)</option>
                     <option value={30}>Últimos 30 dias (Empresas Novas)</option>
                     <option value={60}>Últimos 60 dias</option>
                     <option value={90}>Últimos 90 dias (Recomendado)</option>
@@ -923,6 +1158,28 @@ export default function ProspectingPage() {
                       ? 'Desmarcar Todas'
                       : 'Selecionar Todas'}
                   </Button>
+
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={savingSearch}
+                    onClick={handleSaveRadarSearch}
+                    className="text-xs h-9"
+                  >
+                    {savingSearch ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <BookmarkCheck className="h-3.5 w-3.5 mr-1.5 text-primary" />}
+                    Salvar Pesquisa
+                  </Button>
+
+                  <a
+                    href={buildCnpjTodaySearchUrl([radarCity, radarUf !== 'ALL' ? radarUf : '', radarCnae].filter(Boolean).join(' '))}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <Button size="sm" variant="outline" type="button" className="text-xs h-9">
+                      <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
+                      CNPJ.Today
+                    </Button>
+                  </a>
 
                   <Button
                     size="sm"
@@ -1266,12 +1523,48 @@ export default function ProspectingPage() {
                 <span>{mapsNotice}</span>
               </div>
             )}
+
+            <div className="mt-4 pt-3 border-t border-border/40 flex flex-wrap items-center gap-2 text-[11px]">
+              <span className="text-muted-foreground font-medium mr-1">Ferramentas gratuitas integradas:</span>
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([mapsQuery || 'pet shop', mapsCity, mapsState].filter(Boolean).join(' '))}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border/60 hover:bg-muted text-foreground"
+              >
+                <MapPin className="h-3 w-3 text-emerald-500" /> Google Maps
+              </a>
+              <a
+                href={buildOverpassTurboUrl(mapsOverpassQuery)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border/60 hover:bg-muted text-foreground"
+              >
+                <Compass className="h-3 w-3 text-primary" /> Overpass Turbo (OSM)
+              </a>
+              <a
+                href={buildCnpjTodaySearchUrl([mapsQuery, mapsCity, mapsState].filter(Boolean).join(' '))}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border/60 hover:bg-muted text-foreground"
+              >
+                <Building2 className="h-3 w-3 text-blue-500" /> CNPJ.Today
+              </a>
+              <a
+                href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent([mapsQuery || 'empresa', mapsCity, 'sócio proprietário'].filter(Boolean).join(' '))}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border/60 hover:bg-muted text-foreground"
+              >
+                <Users className="h-3 w-3 text-sky-600" /> LinkedIn Sócios
+              </a>
+            </div>
           </div>
 
           {/* Results List */}
           {mapsResults.length > 0 && (
             <div className="p-6 rounded-2xl border border-border/70 bg-card space-y-4 shadow-xs">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h3 className="font-semibold text-sm text-foreground flex items-center gap-2">
                     Empresas Localizadas ({mapsResults.length})
@@ -1282,11 +1575,11 @@ export default function ProspectingPage() {
                     )}
                   </h3>
                   <p className="text-xs text-muted-foreground">
-                    Selecione as empresas que deseja enviar para sua lista de prospecção.
+                    Selecione as empresas para importar para Leads ou salve a pesquisa completa no sistema.
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     size="sm"
                     variant="outline"
@@ -1298,6 +1591,21 @@ export default function ProspectingPage() {
                     className="text-xs"
                   >
                     Selecionar Todas
+                  </Button>
+
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={savingSearch}
+                    onClick={handleSaveMapsSearch}
+                    className="text-xs"
+                  >
+                    {savingSearch ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
+                    ) : (
+                      <BookmarkCheck className="h-3.5 w-3.5 mr-1 text-primary" />
+                    )}
+                    Salvar Pesquisa no Sistema
                   </Button>
 
                   <Button
@@ -1320,7 +1628,7 @@ export default function ProspectingPage() {
                 {mapsResults.map((place) => (
                   <div
                     key={place.placeId}
-                    className="py-3.5 flex items-start justify-between gap-4 hover:bg-muted/30 px-3 rounded-xl transition-all"
+                    className="py-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-4 hover:bg-muted/30 px-3 rounded-xl transition-all"
                   >
                     <div className="flex items-start gap-3">
                       <input
@@ -1361,6 +1669,11 @@ export default function ProspectingPage() {
                               <Mail className="h-3 w-3 text-primary" /> {place.email}
                             </span>
                           )}
+                          {place.openingHours && (
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="h-3 w-3 text-amber-500" /> {place.openingHours}
+                            </span>
+                          )}
                           {place.website && (
                             <a
                               href={place.website.startsWith('http') ? place.website : `https://${place.website}`}
@@ -1378,24 +1691,46 @@ export default function ProspectingPage() {
                               rel="noreferrer"
                               className="inline-flex items-center gap-1 hover:underline"
                             >
-                              <ExternalLink className="h-3 w-3" /> Mapa
+                              <ExternalLink className="h-3 w-3" /> OSM
                             </a>
                           )}
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                       <a
-                        href={`https://www.google.com/search?q=${encodeURIComponent(
-                          `${place.name} ${mapsCity || ''} CNPJ`.trim()
+                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                          `${place.name} ${mapsCity || ''} ${mapsState || ''}`.trim()
                         )}`}
                         target="_blank"
                         rel="noreferrer"
                       >
                         <Button size="sm" variant="outline" type="button" className="text-xs h-8">
+                          <MapPin className="h-3.5 w-3.5 mr-1 text-emerald-500" />
+                          Maps
+                        </Button>
+                      </a>
+                      <a
+                        href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(
+                          `${place.name} proprietário sócio gerente`
+                        )}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <Button size="sm" variant="outline" type="button" className="text-xs h-8">
+                          <Users className="h-3.5 w-3.5 mr-1 text-sky-600" />
+                          LinkedIn
+                        </Button>
+                      </a>
+                      <a
+                        href={buildCnpjTodaySearchUrl(`${place.name} ${mapsCity || ''}`.trim())}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <Button size="sm" variant="outline" type="button" className="text-xs h-8">
                           <Building2 className="h-3.5 w-3.5 mr-1 text-primary" />
-                          Achar CNPJ
+                          CNPJ.Today
                         </Button>
                       </a>
                     </div>
@@ -1415,16 +1750,32 @@ export default function ProspectingPage() {
               Consulta de CNPJ, Dados Fiscais e Quadro de Sócios (QSA)
             </h2>
             <p className="text-xs text-muted-foreground mb-4">
-              Consulte dados públicos da Receita Federal gratuitamente (BrasilAPI, Minha Receita, OpenCNPJ e CNPJá) com identificação de decisores (QSA) e cache de 30 dias.
+              Consulte dados públicos da Receita Federal gratuitamente (CNPJ.ws até 3 req/min, BrasilAPI, Minha Receita, OpenCNPJ, CNPJá e base PostgreSQL local) com identificação de decisores (QSA) e cache de 30 dias.
             </p>
 
-            <form onSubmit={handleCnpjSearch} className="flex gap-3 max-w-md">
+            <form onSubmit={handleCnpjSearch} className="flex flex-col sm:flex-row gap-3 max-w-2xl">
               <Input
                 placeholder="00.000.000/0001-91"
                 value={cnpjInput}
                 onChange={(e) => setCnpjInput(e.target.value)}
-                className="text-sm font-mono"
+                className="text-sm font-mono flex-1"
               />
+              <select
+                aria-label="Provedor CNPJ"
+                value={cnpjProvider}
+                onChange={(e) => setCnpjProvider(e.target.value)}
+                className="rounded-md border border-input bg-background px-3 py-1.5 text-xs font-medium h-9"
+              >
+                <option value="auto">Automático (Cascata Gratuita)</option>
+                <option value="cnpjws">CNPJ.ws (3 req/min gratuito)</option>
+                <option value="brasilapi">BrasilAPI</option>
+                <option value="opencnpj">OpenCNPJ</option>
+                <option value="cnpja">CNPJá</option>
+                <option value="minhareceita">Minha Receita</option>
+                <option value="cnpjtoday">CNPJ.Today</option>
+                <option value="receitaws">ReceitaWS</option>
+                <option value="pg_local">PostgreSQL Local (Receita)</option>
+              </select>
               <Button type="submit" disabled={cnpjLoading} className="bg-primary text-primary-foreground shrink-0">
                 {cnpjLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4 mr-1" />}
                 Consultar
@@ -1482,8 +1833,13 @@ export default function ProspectingPage() {
                             cnpj: cnpjResult.cnpj,
                             city: cnpjResult.municipio,
                             state: cnpjResult.uf,
+                            address: [cnpjResult.logradouro, cnpjResult.numero, cnpjResult.bairro].filter(Boolean).join(', '),
                             phone: cnpjResult.telefone,
                             email: cnpjResult.email,
+                            cnaePrincipal: cnpjResult.cnaePrincipal,
+                            registrationStatus: cnpjResult.situacaoCadastral,
+                            decisionMakerName: cnpjResult.qsa.find((s) => s.is_decisor)?.nome,
+                            decisionMakerTitle: cnpjResult.qsa.find((s) => s.is_decisor)?.qualificacao,
                             source: 'cnpj_lookup',
                             tags: ['Consulta CNPJ', cnpjResult.porte || ''],
                           },
@@ -1502,7 +1858,7 @@ export default function ProspectingPage() {
               </div>
 
               {/* Company Metrics Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
                 <div className="p-3 rounded-xl bg-muted/40 border border-border/40">
                   <span className="text-muted-foreground block mb-0.5">Atividade Principal (CNAE):</span>
                   <p className="font-semibold text-foreground">
@@ -1520,8 +1876,20 @@ export default function ProspectingPage() {
                 <div className="p-3 rounded-xl bg-muted/40 border border-border/40">
                   <span className="text-muted-foreground block mb-0.5">Localização:</span>
                   <p className="font-semibold text-foreground">
-                    {cnpjResult.municipio} - {cnpjResult.uf} (CEP: {cnpjResult.cep})
+                    {[cnpjResult.logradouro, cnpjResult.numero, cnpjResult.bairro].filter(Boolean).join(', ')}
+                    {cnpjResult.municipio ? ` • ${cnpjResult.municipio} - ${cnpjResult.uf}` : ''}
+                    {cnpjResult.cep ? ` (CEP: ${cnpjResult.cep})` : ''}
                   </p>
+                </div>
+
+                <div className="p-3 rounded-xl bg-muted/40 border border-border/40">
+                  <span className="text-muted-foreground block mb-0.5">Contato Cadastral:</span>
+                  <p className="font-semibold text-foreground">
+                    {cnpjResult.telefone || 'Sem telefone'}
+                  </p>
+                  {cnpjResult.email && (
+                    <p className="text-muted-foreground truncate mt-0.5">{cnpjResult.email}</p>
+                  )}
                 </div>
               </div>
 
@@ -1535,24 +1903,142 @@ export default function ProspectingPage() {
                   {cnpjResult.qsa.map((socio, idx) => (
                     <div
                       key={idx}
-                      className="p-3.5 rounded-xl border border-border/60 bg-muted/20 flex items-center justify-between"
+                      className="p-3.5 rounded-xl border border-border/60 bg-muted/20 flex items-center justify-between gap-2"
                     >
                       <div>
                         <p className="text-sm font-semibold text-foreground">{socio.nome}</p>
                         <p className="text-xs text-muted-foreground">{socio.qualificacao}</p>
                       </div>
 
-                      {socio.is_decisor && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 border border-amber-500/20">
-                          👑 DECISOR
-                        </span>
-                      )}
+                      <div className="flex items-center gap-2 shrink-0">
+                        {socio.is_decisor && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 border border-amber-500/20">
+                            DECISOR
+                          </span>
+                        )}
+                        <a
+                          href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(
+                            `${socio.nome} ${cnpjResult.nomeFantasia || cnpjResult.razaoSocial}`
+                          )}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[10px] hover:bg-muted"
+                        >
+                          <ExternalLink className="h-3 w-3" /> LinkedIn
+                        </a>
+                      </div>
                     </div>
                   ))}
                 </div>
               </div>
             </div>
           )}
+        </TabsContent>
+
+        {/* ============================================================ */}
+        {/* TAB SAVED: PESQUISAS SALVAS                                  */}
+        {/* ============================================================ */}
+        <TabsContent value="saved" className="space-y-6 mt-6">
+          <div className="p-6 rounded-2xl border border-border/70 bg-card space-y-4 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/50 pb-4">
+              <div>
+                <h2 className="text-base font-semibold text-foreground flex items-center gap-2">
+                  <BookmarkCheck className="h-5 w-5 text-primary" />
+                  Pesquisas Salvas no Sistema ({savedLists.length})
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Acesse suas segmentações e listas de prospecção salvas (Overpass OSM, Radar CNPJ, Google Maps Scraper e planilhas).
+                </p>
+              </div>
+              <Button variant="outline" size="sm" onClick={loadSavedLists} className="text-xs">
+                <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
+                Atualizar
+              </Button>
+            </div>
+
+            {savedListsLoading ? (
+              <div className="p-10 flex justify-center">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              </div>
+            ) : savedLists.length === 0 ? (
+              <div className="p-10 text-center text-sm text-muted-foreground">
+                Nenhuma pesquisa salva ainda. Faça uma busca em <strong>Mapa & OSM</strong> ou <strong>Radar CNPJ</strong> e clique em <strong>Salvar Pesquisa no Sistema</strong>.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {savedLists.map((list) => {
+                  const f = (list.filters || {}) as Record<string, unknown>;
+                  return (
+                    <div
+                      key={list.id}
+                      className="p-4 rounded-xl border border-border/60 bg-background/60 flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="font-semibold text-sm text-foreground">{list.name}</h3>
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-primary/10 text-primary font-semibold shrink-0">
+                            {list.leads_count} leads
+                          </span>
+                        </div>
+                        {list.description && (
+                          <p className="text-xs text-muted-foreground">{list.description}</p>
+                        )}
+                        <div className="flex flex-wrap gap-1.5 pt-1 text-[10px] text-muted-foreground">
+                          {Boolean(f.query) && (
+                            <span className="px-2 py-0.5 rounded bg-muted">Nicho: {String(f.query)}</span>
+                          )}
+                          {Boolean(f.city) && (
+                            <span className="px-2 py-0.5 rounded bg-muted">
+                              {String(f.city)}{f.state ? ` / ${String(f.state)}` : ''}
+                            </span>
+                          )}
+                          {Boolean(f.cnae) && (
+                            <span className="px-2 py-0.5 rounded bg-muted">CNAE: {String(f.cnae)}</span>
+                          )}
+                          {list.provider_used && (
+                            <span className="px-2 py-0.5 rounded bg-muted uppercase">
+                              {PROVIDER_DISPLAY_NAMES[list.provider_used] || list.provider_used}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/40">
+                        <span className="text-[11px] text-muted-foreground">
+                          Salva em {new Date(list.created_at).toLocaleDateString('pt-BR')}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleRerunSavedList(list)}
+                            className="text-xs h-8"
+                          >
+                            <RefreshCw className="h-3 w-3 mr-1" /> Reabrir Filtros
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={() => handleOpenSavedList(list)}
+                            className="text-xs h-8 bg-primary text-primary-foreground"
+                          >
+                            <FolderOpen className="h-3 w-3 mr-1" /> Ver Leads
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => handleDeleteSavedList(list.id)}
+                            className="text-xs h-8 text-rose-600 hover:text-rose-700"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </TabsContent>
 
         {/* ============================================================ */}
@@ -1572,6 +2058,20 @@ export default function ProspectingPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Filtrar por pesquisa salva"
+                  value={selectedListFilter}
+                  onChange={(e) => setSelectedListFilter(e.target.value)}
+                  className="rounded-lg border border-input bg-background px-3 py-1.5 text-xs font-medium max-w-[220px]"
+                >
+                  <option value="all">Todas as Pesquisas</option>
+                  {savedLists.map((list) => (
+                    <option key={list.id} value={list.id}>
+                      {list.name} ({list.leads_count})
+                    </option>
+                  ))}
+                </select>
+
                 <select
                   value={leadsStatus}
                   onChange={(e) => setLeadsStatus(e.target.value)}
@@ -1651,7 +2151,7 @@ export default function ProspectingPage() {
               </div>
             ) : leads.length === 0 ? (
               <div className="p-12 text-center text-muted-foreground text-sm">
-                Nenhum lead encontrado. Use a aba &ldquo;Google Maps&rdquo; ou &ldquo;Importar Planilha&rdquo; para adicionar contatos.
+                Nenhum lead encontrado. Use a aba &ldquo;Mapa & OSM&rdquo;, &ldquo;Pesquisas Salvas&rdquo; ou &ldquo;Importar Planilha&rdquo; para adicionar contatos.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -1695,6 +2195,17 @@ export default function ProspectingPage() {
                         <td className="py-3 px-3">
                           <div className="font-semibold text-foreground text-sm">{lead.name}</div>
                           {lead.cnpj && <div className="text-[11px] font-mono text-muted-foreground">{lead.cnpj}</div>}
+                          {lead.address && <div className="text-[11px] text-muted-foreground truncate max-w-[260px]">{lead.address}</div>}
+                          {lead.website && (
+                            <a
+                              href={lead.website.startsWith('http') ? lead.website : `https://${lead.website}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline mt-0.5"
+                            >
+                              <Globe className="h-3 w-3" /> {lead.website}
+                            </a>
+                          )}
                         </td>
                         <td className="py-3 px-3">
                           {lead.phone ? (
@@ -1717,6 +2228,7 @@ export default function ProspectingPage() {
                           <div className="flex flex-wrap gap-1.5">
                             <a href={lead.google_maps_url || buildMapsSearchUrl(lead)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[10px] hover:bg-muted"><MapPin className="h-3 w-3" /> Maps</a>
                             <a href={lead.linkedin_company_url || buildLinkedInSearchUrl(lead)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[10px] hover:bg-muted"><ExternalLink className="h-3 w-3" /> LinkedIn</a>
+                            <a href={buildCnpjTodaySearchUrl([lead.name, lead.city].filter(Boolean).join(' '))} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[10px] hover:bg-muted"><Building2 className="h-3 w-3" /> CNPJ.Today</a>
                           </div>
                           <div className="mt-1 text-[10px] text-muted-foreground">{lead.google_diagnostic_status === 'confirmado' ? 'Google confirmado' : lead.google_diagnostic_status === 'perfil_nao_confirmado' ? 'Google não confirmado' : 'Google pendente'}{lead.decision_maker_name ? ` · ${lead.decision_maker_name}` : ''}</div>
                         </td>

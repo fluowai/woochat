@@ -2,20 +2,23 @@
 # WooChat / Woodesk Comercial — Stack Opcional de Prospecção B2B Self-Hosted
 # Rede Overlay Externa: woo-network
 #
-# Suba esta stack separada no Portainer caso queira:
-#   1. Extração direta do Google Maps sem pagar API (gosom/google-maps-scraper)
-#   2. Base local própria da Receita Federal (cuducos/minha-receita)
-#   3. Um endpoint interno de descoberta pode ser conectado ao Radar via
-#      PROSPECTING_DISCOVERY_URL; o app não fabrica leads quando ele não existe.
+# Integra os repositórios open-source da stack de prospecção:
+#   1. gosom/google-maps-scraper        -> woocrm-gmaps-scraper (Maps/Sites)
+#   2. drolbr/Overpass-API (wiktorn)    -> woocrm-overpass (OpenStreetMap local)
+#   3. caiopizzol/cnpj-data-pipeline    -> woocrm-cnpj-db + woocrm-cnpj-pipeline
+#   4. alexjesustech/dados-abertos-cnpj -> services/cnpj-pipeline/run-local-sqlite.ps1
+#   5. jonathands/dados-abertos-receita-cnpj -> atalho de releases para carga rápida
 #
-# Após subir, configure na Central de Integrações do WooChat (ou via env vars):
+# Após subir, configure no WooChat (env vars ou Central de Integrações):
 #   GOSOM_SCRAPER_URL=http://woocrm-gmaps-scraper:8080
-#   MINHA_RECEITA_URL=http://woocrm-minha-receita:8000
+#   OVERPASS_URL=http://woocrm-overpass/api/interpreter
+#   CNPJ_DATABASE_URL=postgresql://cnpj:SENHA_FORTE@woocrm-cnpj-db:5432/cnpj
 # ==============================================================================
 
 version: '3.8'
 
 services:
+  # 1. Google Maps Scraper (gosom/google-maps-scraper)
   woocrm-gmaps-scraper:
     image: gosom/google-maps-scraper:latest
     networks:
@@ -32,23 +35,66 @@ services:
         limits:
           memory: 1536M
 
-  # Defina OVERPASS_URL no WooChat para usar este serviço.
-
-  # CNPJ.Today e CNPJ.ws são consumidos pelo WooChat via HTTPS e chave,
-  # pois não fornecem uma imagem oficial self-hosted.
-  # Minha Receita também é possível, mas requer ETL/base local de grande porte;
-  # não é habilitada por padrão para evitar subir um container sem dados.
-
+  # 2. Overpass API Local (drolbr/Overpass-API via wiktorn/overpass-api)
+  # Padrão: extrato da Região Sul do Brasil (SC/PR/RS) do Geofabrik (~350MB compactado).
+  # Para Brasil inteiro, defina OVERPASS_PLANET_URL=https://download.geofabrik.de/south-america/brazil-latest.osm.bz2
   woocrm-overpass:
-    image: openzonedev/overpass-api:latest
+    image: wiktorn/overpass-api:latest
     networks:
       - woo-network
+    environment:
+      - OVERPASS_MODE=init
+      - OVERPASS_PLANET_URL=${OVERPASS_PLANET_URL:-https://download.geofabrik.de/south-america/brazil/sul-latest.osm.bz2}
+      - OVERPASS_DIFF_URL=${OVERPASS_DIFF_URL:-https://download.openstreetmap.fr/replication/south-america/brazil/sul/minute/}
+      - OVERPASS_META=no
+      - OVERPASS_RULES_LOAD=10
     volumes:
       - overpass-db:/db
     deploy:
       replicas: 1
       restart_policy:
         condition: any
+      resources:
+        limits:
+          memory: 2048M
+
+  # 3. Banco PostgreSQL dedicado da Receita Federal (caiopizzol/cnpj-data-pipeline)
+  woocrm-cnpj-db:
+    image: postgres:16-alpine
+    networks:
+      - woo-network
+    environment:
+      - POSTGRES_DB=cnpj
+      - POSTGRES_USER=cnpj
+      - POSTGRES_PASSWORD=${CNPJ_DB_PASSWORD:?required}
+    volumes:
+      - cnpj-pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cnpj -d cnpj"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+
+  # 4. Pipeline ETL Receita -> PostgreSQL (sob demanda com --profile etl)
+  woocrm-cnpj-pipeline:
+    build:
+      context: ./services/cnpj-pipeline
+    profiles:
+      - etl
+    networks:
+      - woo-network
+    depends_on:
+      - woocrm-cnpj-db
+    environment:
+      - POSTGRES_URI=postgresql://cnpj:${CNPJ_DB_PASSWORD:?required}@woocrm-cnpj-db:5432/cnpj
+      - DATABASE_URL=postgresql://cnpj:${CNPJ_DB_PASSWORD:?required}@woocrm-cnpj-db:5432/cnpj
+      - CNPJ_RELEASES_REPO=${CNPJ_RELEASES_REPO:-jonathands/dados-abertos-receita-cnpj}
+    volumes:
+      - cnpj-etl-data:/data
 
 networks:
   woo-network:
@@ -61,4 +107,7 @@ volumes:
     name: gmaps-scraper-data
   overpass-db:
     name: overpass-db
-
+  cnpj-pg-data:
+    name: cnpj-pg-data
+  cnpj-etl-data:
+    name: cnpj-etl-data

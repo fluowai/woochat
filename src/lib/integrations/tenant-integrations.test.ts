@@ -43,6 +43,27 @@ describe('Tenant Integrations Service', () => {
     }
   });
 
+  it('validates cnpj_provider with public CNPJ.ws', async () => {
+    const originalFetch = globalThis.fetch;
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ razao_social: 'BANCO DO BRASIL SA' }),
+    } as unknown as Response);
+    globalThis.fetch = fetchMock;
+
+    try {
+      const res = await testIntegrationConnection('cnpj_provider', {}, { provider: 'cnpjws' });
+      expect(res.ok).toBe(true);
+      expect(fetchMock).toHaveBeenCalledWith(
+        'https://publica.cnpj.ws/cnpj/00000000000191',
+        expect.any(Object)
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it('validates google_places openstreetmap provider without API key', async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = vi.fn().mockResolvedValue({

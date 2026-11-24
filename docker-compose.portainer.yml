@@ -96,6 +96,7 @@ services:
       - PROSPECTING_DISCOVERY_URL=${PROSPECTING_DISCOVERY_URL:-}
       - CNPJ_TODAY_API_KEY=${CNPJ_TODAY_API_KEY:-}
       - OVERPASS_URL=${OVERPASS_URL:-}
+      - CNPJ_DATABASE_URL=${CNPJ_DATABASE_URL:-}
 
     deploy:
       replicas: 1

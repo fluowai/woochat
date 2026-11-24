@@ -8,6 +8,7 @@ export async function GET(request: Request) {
 
     const status = searchParams.get('status');
     const search = searchParams.get('q');
+    const listId = searchParams.get('listId');
     const limit = Math.min(Number(searchParams.get('limit') || 50), 200);
     const offset = Number(searchParams.get('offset') || 0);
 
@@ -17,6 +18,10 @@ export async function GET(request: Request) {
       .eq('account_id', ctx.accountId)
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1);
+
+    if (listId && listId !== 'all') {
+      query = query.eq('list_id', listId);
+    }
 
     if (status && status !== 'all') {
       query = query.eq('status', status);

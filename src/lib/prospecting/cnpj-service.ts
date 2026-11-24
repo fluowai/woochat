@@ -1,11 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
 import { ProspectingError } from './errors';
+import { isLocalCnpjDbConfigured, lookupLocalCnpjPostgres } from './cnpj-pg-service';
 
 export type CnpjProvider =
   | 'auto'
+  | 'pg_local'
   | 'brasilapi'
   | 'minhareceita'
   | 'opencnpj'
+  | 'cnpjws'
   | 'cnpja'
   | 'cnpjtoday'
   | 'receitaws';
@@ -74,6 +77,21 @@ async function waitForCnpjTodaySlot(): Promise<void> {
   const waitMs = Math.max(0, 1000 - (Date.now() - cnpjTodayLastRequest));
   if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
   cnpjTodayLastRequest = Date.now();
+  release();
+}
+
+// Public CNPJ.ws allows up to 3 requests/minute per IP.
+let cnpjWsQueue: Promise<void> = Promise.resolve();
+let cnpjWsLastRequest = 0;
+async function waitForCnpjWsSlot(): Promise<void> {
+  if (process.env.NODE_ENV === 'test') return;
+  const previous = cnpjWsQueue;
+  let release!: () => void;
+  cnpjWsQueue = new Promise<void>((resolve) => { release = resolve; });
+  await previous;
+  const waitMs = Math.max(0, 20500 - (Date.now() - cnpjWsLastRequest));
+  if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+  cnpjWsLastRequest = Date.now();
   release();
 }
 
@@ -289,6 +307,93 @@ async function fetchFromCnpjToday(cnpjClean: string, apiKey?: string): Promise<E
   };
 }
 
+async function fetchFromCnpjWs(cnpjClean: string, apiKey?: string): Promise<EnrichedCompany> {
+  if (!apiKey) {
+    await waitForCnpjWsSlot();
+  }
+  const endpoint = apiKey
+    ? `https://comercial.cnpj.ws/cnpj/${cnpjClean}`
+    : `https://publica.cnpj.ws/cnpj/${cnpjClean}`;
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (apiKey) headers['x_api_token'] = apiKey;
+
+  const res = await fetch(endpoint, { headers, signal: AbortSignal.timeout(10000) });
+  if (!res.ok) {
+    if (res.status === 404) {
+      throw new ProspectingError(`CNPJ ${formatCnpj(cnpjClean)} não encontrado no CNPJ.ws.`, 404);
+    }
+    if (res.status === 429) {
+      const retryAfter = res.headers.get('retry-after');
+      throw new ProspectingError(
+        `CNPJ.ws atingiu o limite da API pública (3 consultas/min)${retryAfter ? `; tente em ${retryAfter}s` : '.'}`,
+        429
+      );
+    }
+    throw new ProspectingError(`CNPJ.ws retornou HTTP ${res.status}`, 502);
+  }
+
+  const data = (await res.json()) as Record<string, unknown>;
+  const est = (data.estabelecimento as Record<string, unknown>) || {};
+  const porteObj = (data.porte as Record<string, unknown>) || {};
+  const naturezaObj = (data.natureza_juridica as Record<string, unknown>) || {};
+  const mainActivity = (est.atividade_principal as Record<string, unknown>) || {};
+  const sideActivities = Array.isArray(est.atividades_secundarias)
+    ? (est.atividades_secundarias as Array<Record<string, unknown>>)
+    : [];
+  const cidadeObj = (est.cidade as Record<string, unknown>) || {};
+  const estadoObj = (est.estado as Record<string, unknown>) || {};
+  const rawSocios = Array.isArray(data.socios) ? (data.socios as Array<Record<string, unknown>>) : [];
+
+  const phone =
+    [est.ddd1, est.telefone1].map((v) => String(v || '').trim()).filter(Boolean).join('') ||
+    [est.ddd2, est.telefone2].map((v) => String(v || '').trim()).filter(Boolean).join('') ||
+    undefined;
+
+  const logradouro = [est.tipo_logradouro, est.logradouro]
+    .map((v) => String(v || '').trim())
+    .filter(Boolean)
+    .join(' ');
+
+  return {
+    cnpj: cnpjClean,
+    razaoSocial: String(data.razao_social || ''),
+    nomeFantasia: est.nome_fantasia ? String(est.nome_fantasia) : undefined,
+    cnaePrincipal: mainActivity.id ? String(mainActivity.id) : undefined,
+    cnaePrincipalDesc: mainActivity.descricao ? String(mainActivity.descricao) : undefined,
+    cnaesSecundarios: sideActivities.map((c) => ({
+      codigo: String(c.id || ''),
+      descricao: String(c.descricao || ''),
+    })),
+    naturezaJuridica: naturezaObj.descricao ? String(naturezaObj.descricao) : undefined,
+    porte: String(porteObj.descricao || porteObj.id || '') || undefined,
+    situacaoCadastral: String(est.situacao_cadastral || 'ATIVA').toUpperCase(),
+    dataAbertura: est.data_inicio_atividade ? String(est.data_inicio_atividade) : undefined,
+    capitalSocial: Number(data.capital_social || 0) || 0,
+    logradouro: logradouro || undefined,
+    numero: est.numero ? String(est.numero) : undefined,
+    complemento: est.complemento ? String(est.complemento) : undefined,
+    bairro: est.bairro ? String(est.bairro) : undefined,
+    municipio: cidadeObj.nome ? String(cidadeObj.nome) : undefined,
+    uf: estadoObj.sigla ? String(estadoObj.sigla) : undefined,
+    cep: est.cep ? String(est.cep) : undefined,
+    telefone: phone,
+    email: est.email ? String(est.email) : undefined,
+    qsa: rawSocios.map((s) => {
+      const qualObj = (s.qualificacao_socio as Record<string, unknown>) || {};
+      const paisObj = (s.pais as Record<string, unknown>) || {};
+      const qual = String(qualObj.descricao || s.qualificacao || '');
+      return {
+        nome: String(s.nome || ''),
+        qualificacao: qual,
+        pais_origem: paisObj.nome ? String(paisObj.nome) : undefined,
+        nome_representante_legal: s.nome_representante ? String(s.nome_representante) : undefined,
+        is_decisor: isDecisionMaker(qual),
+      };
+    }),
+    providerUsed: 'cnpjws',
+  };
+}
+
 async function fetchFromCnpja(cnpjClean: string, apiKey?: string): Promise<EnrichedCompany> {
   const endpoint = apiKey
     ? `https://api.cnpja.com/office/${cnpjClean}`
@@ -428,19 +533,40 @@ export async function fetchCnpjOnline(
 ): Promise<EnrichedCompany> {
   const provider = (options.provider || 'auto').toLowerCase();
 
+  if (provider === 'pg_local') {
+    const local = await lookupLocalCnpjPostgres(cnpjClean);
+    if (!local) {
+      throw new ProspectingError(
+        `CNPJ ${formatCnpj(cnpjClean)} não encontrado no PostgreSQL local (ou CNPJ_DATABASE_URL não configurada).`,
+        404
+      );
+    }
+    return local;
+  }
   if (provider === 'brasilapi') return fetchFromBrasilApi(cnpjClean);
   if (provider === 'minhareceita') return fetchFromMinhaReceita(cnpjClean, options.baseUrl);
   if (provider === 'opencnpj') return fetchFromOpenCnpj(cnpjClean);
   if (provider === 'cnpjtoday') return fetchFromCnpjToday(cnpjClean, options.apiKey);
-  if (provider === 'cnpja' || provider === 'cnpjws') return fetchFromCnpja(cnpjClean, options.apiKey);
+  if (provider === 'cnpjws') return fetchFromCnpjWs(cnpjClean, options.apiKey);
+  if (provider === 'cnpja') return fetchFromCnpja(cnpjClean, options.apiKey);
   if (provider === 'receitaws') return fetchFromReceitaWs(cnpjClean, options.apiKey);
 
-  // 'auto': free cascade across Receita Federal open-data providers
+  // 'auto': free cascade across local PostgreSQL (if set) + Receita Federal open-data providers
   const attempts: Array<() => Promise<EnrichedCompany>> = [
+    ...(isLocalCnpjDbConfigured()
+      ? [
+          async () => {
+            const local = await lookupLocalCnpjPostgres(cnpjClean);
+            if (!local) throw new ProspectingError('Não encontrado na base local.', 404);
+            return local;
+          },
+        ]
+      : []),
     ...(process.env.CNPJ_TODAY_API_KEY ? [() => fetchFromCnpjToday(cnpjClean)] : []),
     () => fetchFromBrasilApi(cnpjClean),
     () => fetchFromMinhaReceita(cnpjClean, options.baseUrl),
     () => fetchFromOpenCnpj(cnpjClean),
+    () => fetchFromCnpjWs(cnpjClean, options.apiKey),
     () => fetchFromCnpja(cnpjClean),
     () => fetchFromReceitaWs(cnpjClean),
   ];
