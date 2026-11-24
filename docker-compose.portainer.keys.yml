@@ -315,10 +315,16 @@ services:
     image: ghcr.io/jamiepine/voicebox:latest
     container_name: woocrm-voicebox
     restart: unless-stopped
+    command:
+      - uvicorn
+      - backend.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "17493"
     networks:
       - woo-network
     environment:
-      - PORT=17493
       - HOST=0.0.0.0
       - ENVIRONMENT=production
       - HF_HOME=/data/models
@@ -339,11 +345,11 @@ services:
       labels:
         - "traefik.enable=false"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:17493/health || exit 1"]
+      test: ["CMD", "curl", "-f", "http://localhost:17493/health"]
       interval: 30s
       timeout: 10s
-      retries: 3
-      start_period: 40s
+      retries: 5
+      start_period: 120s
 
 # ==============================================================================
 # Redes (Network Topology - Docker Swarm)

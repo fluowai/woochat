@@ -9182,7 +9182,6 @@ CREATE INDEX IF NOT EXISTS idx_prospecting_leads_account_google_status
   ON public.prospecting_leads (account_id, google_diagnostic_status);
 
 
-
 -- ------------------------------------------------------------
 -- VERIFICAÇÃO FINAL DE ESQUEMA (CI ASSERTIONS)
 -- ------------------------------------------------------------

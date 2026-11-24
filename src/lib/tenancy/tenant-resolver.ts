@@ -121,9 +121,13 @@ async function loadHostRow(key: string): Promise<TenantHostRow | null | 'error'>
   }
 }
 
+function cleanEnv(val?: string | null): string {
+  return (val ?? '').trim().replace(/^["']|["']$/g, '');
+}
+
 function resolvePlatformContext(key: string): TenantContext | null {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const supabaseUrl = cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const anonKey = cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
   if (!supabaseUrl || !anonKey) {
     logResolveError(key, 'platform_env_missing');
     return null;
@@ -230,7 +234,7 @@ export async function resolveTenantByHost(
 export async function resolveSupabaseConnection(host: string) {
   const tenant = await resolveTenantByHost(host);
   return {
-    url: tenant?.supabaseUrl ?? process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    anonKey: tenant?.anonKey.reveal() ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    url: cleanEnv(tenant?.supabaseUrl ?? process.env.NEXT_PUBLIC_SUPABASE_URL),
+    anonKey: cleanEnv(tenant?.anonKey.reveal() ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
   };
 }

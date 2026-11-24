@@ -1,5 +1,30 @@
 # DEV/WORKLOG.md — o que mudou
 
+## 2026-11-24 — Resolução de Erro 400 no Carregamento de Planos e Implementação Completa de Edição, Criação e Exclusão de Planos e Cotas
+
+- **Contexto & Demanda**:
+  - Usuário reportou erro HTTP 400 (Bad Request) na tela `/platform/plans` (`GET /api/plans`) no console DevTools.
+  - O painel de planos não carregava os planos existentes para edição, permitindo apenas criar novos planos sem possibilidade de editar ou excluir os planos existentes (ex.: Woodesk Starter, Pro, Enterprise).
+- **Causa Raiz**:
+  - `src/app/api/plans/route.ts`: a consulta PostgREST utilizava `.select('..., plan_limits(*)')` aninhado, falhando com 400 no cache de relacionamento de schema PostgREST.
+  - `src/app/api/plans/[id]/route.ts`: usava `.match({ reseller_id: null })` que gerava `WHERE reseller_id = null` em SQL (falhando com 404 em planos globais) e não possuía o método HTTP `DELETE`.
+  - `src/components/plans/plan-management-panel.tsx`: o painel não tratava erro amigavelmente, não possuía botão de exclusão e não sincronizava atualizações com os cards superiores.
+- **Implementações**:
+  1. *API de Planos (`src/app/api/plans/route.ts` e `src/app/api/plans/[id]/route.ts`)*:
+     - Refatorada a busca de `plans` e `plan_limits` em duas etapas seguras (com `.in('plan_id', planIds)`), eliminando completamente o erro de relacionamento PostgREST.
+     - Corrigido o filtro de escopo `access.mega ? query.is('reseller_id', null) : query.eq('reseller_id', access.resellerId)`.
+     - Implementado o método `DELETE /api/plans/[id]` com checagem de integridade referencial: se o plano possuir assinaturas (`subscriptions`) ou revendas vinculadas, ele é desativado (`is_active = false`) para preservar integridade relacional; caso contrário, é feita a exclusão definitiva em cascata.
+     - Suporte completo a `PATCH /api/plans/[id]` atualizando nome, descrição, status ativo e todas as cotas (`max_users`, `max_channels`, `max_automations`, `max_contacts`, `max_ai_tokens_monthly`).
+  2. *Interface de Gerenciamento (`src/components/plans/plan-management-panel.tsx` e `src/app/(dashboard)/platform/plans/page.tsx`)*:
+     - Interface aprimorada com listagem em cards de todos os planos com badges de status ("Ativo" / "Inativo") e visualização clara de cotas.
+     - Formulário completo para criar novo plano com slug/código sanitizado e validações.
+     - Formulário de edição inline pré-preenchido permitindo alterar cotas de canais WhatsApp, assentos, contatos, automações, tokens de IA e status ativo.
+     - Botão de exclusão com diálogo de confirmação seguro.
+     - Callback `onChanged` comunicando alterações em tempo real para os cards superiores da página.
+- **Validação**:
+  - `npx tsc --noEmit`: compilação limpa com 0 erros.
+  - `npx vitest run src/lib/platform/plan-quotas.test.ts`: 2/2 testes aprovados.
+
 ## 2026-11-21 — Correção dos Funis de Tarô (IA) e Assessoria B2B, i18n de Nós de Voz e Tipagem Estrita
 
 - **Contexto & Demanda**:
@@ -2751,4 +2776,11 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Conversão do Radar passou a atualizar o lead de prospecção existente quando o CNPJ já foi importado, evitando histórico duplicado.
 - A tabela de leads ganhou atalhos nativos para pesquisa no Google Maps e LinkedIn, sem API, scraping ou credenciais.
 - Verificação: `git diff --check` e bundle de migrações executados. Os runners globais de ESLint/Vitest/TypeScript ficaram sem saída no Windows nesta sessão; repetir em CI ou ambiente Linux antes de publicar.
+
+## 2026-11-24 — Sanitização de credenciais Supabase e correção do erro "Invalid API key"
+
+- Adicionado tratamento defensivo contra aspas literais e espaços em `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` em `resellerAdminClient`, `getSupabaseAdmin`, `tenant-resolver`, `proxy.ts` e `client.ts`.
+- Evita falhas de autenticação (`tenant_resolve_error: Invalid API key`) causadas por variáveis de ambiente injetadas entre aspas no Docker Compose / Portainer.
+- Verificação: typecheck e testes de tenant resolver e proxy aprovados com 100% de sucesso.
+
 

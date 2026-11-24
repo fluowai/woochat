@@ -10,10 +10,14 @@ import { createClient } from "@supabase/supabase-js";
 
 let _admin: ReturnType<typeof createClient> | null = null;
 
+function sanitize(val?: string | null): string {
+  return (val ?? '').trim().replace(/^["']|["']$/g, '');
+}
+
 export function getSupabaseAdmin() {
   if (_admin) return _admin;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = sanitize(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const key = sanitize(process.env.SUPABASE_SERVICE_ROLE_KEY);
   if (!url || !key) {
     throw new Error(
       "[supabase/admin] NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set",

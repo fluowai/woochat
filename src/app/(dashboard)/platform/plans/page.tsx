@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { ShieldAlert, Clock, ArrowLeft, Layers, Users, Smartphone, BookUser, Zap, CheckCircle2 } from "lucide-react";
+import { ShieldAlert, Clock, ArrowLeft, Users, Smartphone, BookUser, Zap, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -24,9 +24,9 @@ export default function PlatformPlansPage() {
   const [loading, setLoading] = useState(true);
   const [plans, setPlans] = useState<PlanItem[]>([]);
 
-  useEffect(() => {
-    async function loadPlans() {
-      setLoading(true);
+  const loadPlans = useCallback(async () => {
+    setLoading(true);
+    try {
       const response = await fetch('/api/platform/plans', { cache: 'no-store' });
       const payload = (await response.json().catch(() => ({}))) as {
         plans?: Array<{
@@ -91,11 +91,14 @@ export default function PlatformPlansPage() {
           },
         ]);
       }
+    } finally {
       setLoading(false);
     }
-
-    loadPlans();
   }, []);
+
+  useEffect(() => {
+    void loadPlans();
+  }, [loadPlans]);
 
   if (authLoading || loading) {
     return (
@@ -221,7 +224,7 @@ export default function PlatformPlansPage() {
           );
         })}
       </div>
-      <PlanManagementPanel />
+      <PlanManagementPanel onChanged={loadPlans} />
     </div>
   );
 }

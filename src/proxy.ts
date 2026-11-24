@@ -48,9 +48,11 @@ export async function proxy(request: NextRequest) {
     request: { headers: requestHeaders },
   });
 
+  const cleanEnv = (val?: string | null) => (val ?? '').trim().replace(/^["']|["']$/g, '');
+
   const supabase = createServerClient(
-    tenantConfig?.url ?? process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    tenantConfig?.anonKey ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    cleanEnv(tenantConfig?.url ?? process.env.NEXT_PUBLIC_SUPABASE_URL),
+    cleanEnv(tenantConfig?.anonKey ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
     {
       cookies: {
         getAll() {

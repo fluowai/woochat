@@ -18,8 +18,9 @@ function tenantConfig(): TenantClientConfig | null {
 export function createClient() {
   const tenant = tenantConfig()
 
-  const supabaseUrl = tenant?.u || process.env.NEXT_PUBLIC_SUPABASE_URL!
-  const supabaseAnonKey = tenant?.a || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+  const clean = (val?: string | null) => (val ?? '').trim().replace(/^["']|["']$/g, '');
+  const supabaseUrl = clean(tenant?.u || process.env.NEXT_PUBLIC_SUPABASE_URL)
+  const supabaseAnonKey = clean(tenant?.a || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
 
   const cacheKey = `${supabaseUrl}|${supabaseAnonKey}`
   const existing = browserClients.get(cacheKey)
