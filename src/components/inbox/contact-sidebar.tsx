@@ -60,9 +60,9 @@ export function ContactSidebar({ contact, conversation, onClose }: ContactSideba
   // Accordion (Sanfona) states for sections
   const [openSections, setOpenSections] = useState({
     sla: true,
-    tags: true,
+    tags: false,
     deals: false,
-    notes: true,
+    notes: false,
   });
 
   const toggleSection = (section: keyof typeof openSections) => {

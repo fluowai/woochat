@@ -312,9 +312,8 @@ export function ConversationList({
   const activeFilter = FILTER_OPTIONS.find((o) => o.value === filter);
 
   return (
-    // Responsive width: 380px on desktop (lg), 420px on xl, 440px on 2xl
-    // Gives plenty of room for tabs, badges, and message snippets without feeling cramped.
-    <div className="flex h-full w-full flex-col border-r border-border bg-card lg:w-[380px] xl:w-[420px] 2xl:w-[440px] shrink-0">
+    // Compact operator layout: reserve more space for the active conversation.
+    <div className="flex h-full w-full flex-col border-r border-border bg-card lg:w-[320px] xl:w-[350px] 2xl:w-[370px] shrink-0">
       {/* Search + Filter */}
       <div className="space-y-2 border-b border-border p-3">
         {/* Segmented Chat Type Switcher */}
