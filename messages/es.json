@@ -2709,6 +2709,7 @@
       "nameRequired": "El nombre del flujo es obligatorio.",
       "entryRequired": "Elige un nodo de entrada antes de activar.",
       "needsNode": "Un flujo necesita al menos un nodo antes de activarse.",
+      "pipelineRequired": "Vincula este embudo a un pipeline del CRM antes de activarlo.",
       "entryMissing": "El nodo de entrada \"{id}\" no existe.",
       "duplicateNodeKey": "node_key duplicado: \"{key}\".",
       "unreachable": "El nodo \"{key}\" no es accesible desde el nodo de entrada.",

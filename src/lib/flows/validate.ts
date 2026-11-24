@@ -54,6 +54,7 @@ interface NodeInput {
 export function validateFlowForActivation(
   flow: FlowInput,
   nodes: NodeInput[],
+  options: { requirePipeline?: boolean } = {},
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
 
@@ -69,6 +70,21 @@ export function validateFlowForActivation(
 
   // ---- trigger ----
   issues.push(...validateTrigger(flow.trigger_type, flow.trigger_config));
+
+  // Every active funnel must have an explicit CRM destination. Falling back
+  // silently to the first pipeline makes independently-created funnels
+  // indistinguishable in the sales board and can route a lead incorrectly.
+  if (options.requirePipeline) {
+    const pipelineId = flow.trigger_config.pipeline_id;
+    if (typeof pipelineId !== "string" || !pipelineId.trim()) {
+      issues.push({
+        severity: "error",
+        scope: "flow",
+        field: "trigger_config.pipeline_id",
+        message: t("pipelineRequired"),
+      });
+    }
+  }
 
   // ---- graph integrity ----
   if (!flow.entry_node_id) {

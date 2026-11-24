@@ -73,7 +73,7 @@ export async function POST(
     const [{ data: flow }, { data: nodes }] = await Promise.all([
       admin
         .from('flows')
-        .select('name, trigger_type, trigger_config, entry_node_id')
+        .select('name, account_id, trigger_type, trigger_config, entry_node_id')
         .eq('id', id)
         .maybeSingle(),
       admin
@@ -96,7 +96,25 @@ export async function POST(
         node_type: string
         config: Record<string, unknown>
       }>,
+      { requirePipeline: true },
     )
+    const pipelineId = (flow.trigger_config as Record<string, unknown>).pipeline_id
+    if (typeof pipelineId === 'string' && pipelineId.trim()) {
+      const { data: pipeline } = await admin
+        .from('pipelines')
+        .select('id')
+        .eq('id', pipelineId)
+        .eq('account_id', flow.account_id)
+        .maybeSingle()
+      if (!pipeline) {
+        issues.push({
+          severity: 'error',
+          scope: 'flow',
+          field: 'trigger_config.pipeline_id',
+          message: 'O pipeline selecionado não pertence a esta conta.',
+        })
+      }
+    }
     const blockers = issues.filter((i) => i.severity === 'error')
     if (blockers.length > 0) {
       return NextResponse.json(

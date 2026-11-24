@@ -2709,6 +2709,7 @@
       "nameRequired": "O nome do fluxo é obrigatório.",
       "entryRequired": "Escolha um nó de entrada antes de ativar.",
       "needsNode": "Um fluxo precisa de pelo menos um nó antes da ativação.",
+      "pipelineRequired": "Vincule este funil a um pipeline do CRM antes de ativá-lo.",
       "entryMissing": "O nó de entrada \"{id}\" não existe.",
       "duplicateNodeKey": "node_key duplicado: \"{key}\".",
       "unreachable": "O nó \"{key}\" não pode ser alcançado a partir do nó de entrada.",

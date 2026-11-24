@@ -813,7 +813,7 @@ async function executeHandoff(
   run: FlowRunRow,
   node: FlowNodeRow,
 ): Promise<void> {
-  const cfg = node.config as { assign_to?: string; note?: string };
+  const cfg = node.config as { assign_to?: string; note?: string; completion_message?: string };
   const convUpdate: Record<string, unknown> = {
     status: "pending",
     updated_at: new Date().toISOString(),
@@ -830,6 +830,22 @@ async function executeHandoff(
     assigned_to: cfg.assign_to ?? null,
   });
   await endRun(db, run.id, "handed_off", "handoff_node");
+}
+
+async function sendCompletionMessage(
+  run: FlowRunRow,
+  node: FlowNodeRow,
+  fallback: string,
+): Promise<void> {
+  if (!run.conversation_id || !run.contact_id) return;
+  const cfg = node.config as { completion_message?: string };
+  await engineSendText({
+    accountId: run.account_id,
+    userId: run.user_id,
+    conversationId: run.conversation_id,
+    contactId: run.contact_id,
+    text: interpolateVars(cfg.completion_message?.trim() || fallback, run.vars),
+  });
 }
 
 /**
@@ -1478,11 +1494,21 @@ async function advanceFromNodeKey(
     }
     if (node.node_type === "handoff") {
       await syncFlowRunToPipelineDeal(db, run);
+      await sendCompletionMessage(
+        run,
+        node,
+        "Obrigado por compartilhar seus dados! Nosso time foi notificado e dará continuidade ao seu atendimento em breve.",
+      );
       await executeHandoff(db, run, node);
       return { outcome: "handed_off" };
     }
     if (node.node_type === "end") {
       await syncFlowRunToPipelineDeal(db, run);
+      await sendCompletionMessage(
+        run,
+        node,
+        "Obrigado por participar! Recebemos seus dados e, se houver uma recompensa ou material, ele será enviado conforme combinado. Até breve!",
+      );
       await logEvent(db, run.id, "completed", node.node_key);
       await endRun(db, run.id, "completed", "end_node");
       return { outcome: "completed" };

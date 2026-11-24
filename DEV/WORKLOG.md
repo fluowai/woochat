@@ -2804,3 +2804,10 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Verificação: typecheck e testes de tenant resolver e proxy aprovados com 100% de sucesso.
 
 
+# 2026-11-24 — Funis vinculados ao pipeline e encerramento orientado ao lead
+
+- Novos funis criados pelo builder normal ou pela geração por IA agora recebem automaticamente um pipeline CRM da conta (criando o pipeline/etapa padrão quando necessário).
+- A ativação valida que `pipeline_id` existe e pertence à mesma conta; funis sem destino não são ativados.
+- O motor mantém o contador atômico de execuções e passou a enviar mensagem obrigatória ao finalizar: aviso de equipe no handoff e agradecimento/orientação de recompensa no nó final, com `completion_message` opcional para ebook, bônus ou outra entrega.
+- Verificação: testes focados de flows/IA — 3 arquivos, 63 testes aprovados; `git diff --check` aprovado. `npm run typecheck` ficou sem saída por mais de 90 segundos no runner Windows e foi interrompido.
+

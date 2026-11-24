@@ -2709,6 +2709,7 @@
       "nameRequired": "Flow name is required.",
       "entryRequired": "Pick an entry node before activating.",
       "needsNode": "A flow needs at least one node before activation.",
+      "pipelineRequired": "Link this funnel to a CRM pipeline before activating it.",
       "entryMissing": "Entry node \"{id}\" doesn't exist.",
       "duplicateNodeKey": "Duplicate node_key \"{key}\".",
       "unreachable": "Node \"{key}\" is unreachable from the entry node.",

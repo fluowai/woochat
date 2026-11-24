@@ -112,6 +112,8 @@ export interface HandoffNodeConfig {
    * node fires. Leave unset to flip the status without assignment.
    */
   assign_to?: string;
+  /** Message sent to the lead before the conversation is handed to the team. */
+  completion_message?: string;
 }
 
 /**
@@ -180,8 +182,11 @@ export interface SetTagNodeConfig {
   next_node_key: string;
 }
 
-// Terminal nodes carry no config — they just stop the run.
-export type EndNodeConfig = Record<string, never>;
+// Terminal nodes stop the run and may optionally deliver the promised asset
+// or a custom thank-you/confirmation message to the lead.
+export interface EndNodeConfig {
+  completion_message?: string;
+}
 
 // ============================================================
 // Extended Typebot-compatible Node Configs

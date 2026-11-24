@@ -80,6 +80,36 @@ export async function POST(request: Request) {
     )
   }
 
+  // New funnels are born linked to a real CRM destination. This prevents a
+  // draft created by the normal builder or by the AI builder from becoming a
+  // chat-only funnel by accident.
+  let defaultPipelineId: string | null = null
+  const { data: defaultPipeline } = await supabase
+    .from('pipelines')
+    .select('id')
+    .eq('account_id', accountId)
+    .order('created_at', { ascending: true })
+    .limit(1)
+    .maybeSingle()
+  defaultPipelineId = defaultPipeline?.id ?? null
+  if (!defaultPipelineId) {
+    const { data: createdPipeline, error: pipelineError } = await supabase
+      .from('pipelines')
+      .insert({ user_id: userId, account_id: accountId, name: 'Funil Comercial' })
+      .select('id')
+      .single()
+    if (pipelineError || !createdPipeline) {
+      return NextResponse.json({ error: 'Não foi possível preparar o pipeline comercial padrão.' }, { status: 500 })
+    }
+    defaultPipelineId = createdPipeline.id
+    await supabase.from('pipeline_stages').insert({
+      pipeline_id: defaultPipelineId,
+      name: 'Novo Lead',
+      position: 0,
+      color: '#3b82f6',
+    })
+  }
+
   const body = (await request.json().catch(() => null)) as
     | {
         name?: string
@@ -127,7 +157,7 @@ export async function POST(request: Request) {
         description: template.description,
         status: 'draft',
         trigger_type: template.trigger_type,
-        trigger_config: template.trigger_config,
+        trigger_config: { ...template.trigger_config, pipeline_id: defaultPipelineId, auto_create_deal: true },
         entry_node_id: template.entry_node_id,
       })
       .select()
@@ -176,7 +206,7 @@ export async function POST(request: Request) {
       description: body.description ?? null,
       status: 'draft',
       trigger_type,
-      trigger_config: body.trigger_config ?? {},
+      trigger_config: { ...(body.trigger_config ?? {}), pipeline_id: (body.trigger_config?.pipeline_id as string | undefined) || defaultPipelineId, auto_create_deal: true },
       entry_node_id: body.entry_node_id || (body.nodes && body.nodes[0]?.node_key) || null,
     })
     .select()
