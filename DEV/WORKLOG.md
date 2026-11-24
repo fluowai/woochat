@@ -1,5 +1,19 @@
 # DEV/WORKLOG.md — o que mudou
 
+## 2026-11-24 — Correção da criação de múltiplas linhas WooCalls
+
+- O modal de conexão agora permite informar o nome da linha antes de criar a sessão e envia esse nome ao motor WaCalls.
+- A abertura de uma nova linha não cria mais uma sessão automaticamente com o nome padrão; a criação ocorre somente após `Gerar QR Code`.
+- Linhas existentes continuam pareando pelo identificador próprio, mantendo QR Codes e sessões isolados para múltiplas linhas.
+- Verificação: teste da rota WooCalls 11/11, ESLint dos arquivos alterados e `git diff --check` aprovados. O typecheck excedeu 90 segundos no runner Windows sem emitir diagnóstico.
+
+## 2026-11-24 — Separação visual e classificação de planos
+
+- A tela global de planos agora separa cards de usuários finais e revendas, mantendo os planos existentes classificados como `user`.
+- O modal de criação permite selecionar `Usuário final` ou `Revenda`; a escolha é persistida na coluna `plans.audience` pela migração `102_plan_audience.sql`.
+- Planos de revenda aparecem abaixo dos planos de usuários com seus próprios limites de operação e continuam editáveis pelos cards.
+- Verificação: bundle de migrações regenerado e `git diff --check` sem erros. O typecheck foi iniciado, mas excedeu o limite operacional do ambiente Windows sem emitir diagnóstico.
+
 ## 2026-11-24 — Planos editáveis isolados para revendas
 
 - O portal da revenda passou a apresentar explicitamente o gerenciamento como **Planos da Revenda e Cotas**, deixando claro que os planos oficiais globais não são alterados nessa área.

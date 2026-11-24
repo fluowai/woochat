@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
   Loader2,
   RefreshCw,
@@ -39,9 +40,11 @@ export function WooCallsConnectModal({
   const [qrCode, setQrCode] = useState<string | null>(null);
   const [status, setStatus] = useState<'idle' | 'loading' | 'scan_qr' | 'connected' | 'offline' | 'error'>('idle');
   const [phone, setPhone] = useState<string | null>(null);
+  const [sessionName, setSessionName] = useState('');
   const [countdown, setCountdown] = useState(40);
   const eventSourceRef = useRef<EventSource | null>(null);
   const sessionIdRef = useRef<string | null>(null);
+  const sessionNameRef = useRef('');
   const requestInProgress = useRef(false);
 
   const fetchSession = useCallback(async (create = false) => {
@@ -60,7 +63,7 @@ export function WooCallsConnectModal({
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(sessionId
               ? { action: 'pair', sessionId }
-              : { action: 'start_session' }),
+              : { action: 'start_session', name: sessionNameRef.current.trim() }),
           })
         : await fetch(url, { cache: 'no-store' });
       if (!res.ok) {
@@ -107,7 +110,14 @@ export function WooCallsConnectModal({
 
     // Initial check
     sessionIdRef.current = targetSessionId ?? null;
-    void fetchSession(true);
+    const initialName = targetSessionName ?? '';
+    sessionNameRef.current = initialName;
+    setSessionName(initialName);
+    if (targetSessionId) {
+      void fetchSession(true);
+    } else {
+      setStatus('idle');
+    }
 
     // Subscribe to SSE stream for instantaneous QR & pairing events
     try {
@@ -140,7 +150,7 @@ export function WooCallsConnectModal({
         eventSourceRef.current = null;
       }
     };
-  }, [open, fetchSession, targetSessionId]);
+  }, [open, fetchSession, targetSessionId, targetSessionName]);
 
   // Polling while waiting for user to scan QR code OR while generating
   useEffect(() => {
@@ -265,6 +275,28 @@ export function WooCallsConnectModal({
 
           {(status === 'scan_qr' || status === 'loading' || status === 'idle') && (
             <div className="flex flex-col items-center justify-center space-y-4 pt-2">
+              {!sessionIdRef.current && (
+                <div className="w-full space-y-1.5">
+                  <label htmlFor="woocalls-session-name" className="text-xs font-medium text-foreground">
+                    Nome da linha
+                  </label>
+                  <Input
+                    id="woocalls-session-name"
+                    value={sessionName}
+                    onChange={(event) => {
+                      sessionNameRef.current = event.target.value;
+                      setSessionName(event.target.value);
+                    }}
+                    placeholder="Ex.: Comercial, Suporte ou Vendas"
+                    maxLength={80}
+                    disabled={loading || status === 'loading'}
+                    autoFocus
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Você poderá criar várias linhas, cada uma com seu próprio QR Code.
+                  </p>
+                </div>
+              )}
               {(loading || status === 'loading') && !qrCode ? (
                 <div className="flex h-56 w-56 flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-muted/20">
                   <Loader2 className="h-8 w-8 animate-spin text-emerald-500 mb-2" />
@@ -291,6 +323,7 @@ export function WooCallsConnectModal({
                   <Button
                     size="sm"
                     onClick={() => fetchSession(true)}
+                    disabled={!sessionName.trim() || loading}
                     className="mt-3 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
                   >
                     Gerar QR Code
