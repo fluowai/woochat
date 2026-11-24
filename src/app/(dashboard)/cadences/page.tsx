@@ -7,19 +7,12 @@ import {
   Play,
   Pause,
   MessageSquare,
-  Mail,
-  Phone,
-  CheckSquare,
   Clock,
   Sparkles,
   Trash2,
   Edit2,
   Users,
-  Send,
   Loader2,
-  CheckCircle2,
-  AlertCircle,
-  HelpCircle,
   TrendingUp,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -214,8 +207,8 @@ export default function CadencesPage() {
       toast.success(editingId ? 'Cadência atualizada com sucesso!' : 'Cadência criada com sucesso!');
       setEditorOpen(false);
       fetchCadences();
-    } catch (err: any) {
-      toast.error(err.message || 'Erro ao salvar cadência');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao salvar cadência');
     } finally {
       setSavingCadence(false);
     }
@@ -256,8 +249,8 @@ export default function CadencesPage() {
       if (!res.ok) throw new Error(data.error);
       toast.success(data.message || `${data.processed} disparos processados na fila!`);
       fetchCadences();
-    } catch (err: any) {
-      toast.error(err.message || 'Erro ao processar fila');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao processar fila');
     } finally {
       setProcessingQueue(false);
     }

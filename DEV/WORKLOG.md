@@ -1,5 +1,11 @@
 # DEV/WORKLOG.md — o que mudou
 
+## 2026-11-24 — Correção dos gates de CI após commits recentes
+
+- Corrigido o fallback legado da rota de planos para manter o tipo `audience` consistente mesmo quando a coluna ainda não existe no ambiente.
+- Removidos imports não utilizados e usos de `any` da página de cadências, que faziam o ESLint falhar no CI.
+- Verificação local: o runner Windows ficou sem saída ao executar ESLint/TypeScript; a causa foi confirmada pelos annotations do GitHub Actions.
+
 ## 2026-11-24 — Correção da criação de múltiplas linhas WooCalls
 
 - O modal de conexão agora permite informar o nome da linha antes de criar a sessão e envia esse nome ao motor WaCalls.

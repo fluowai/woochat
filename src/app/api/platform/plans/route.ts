@@ -55,7 +55,9 @@ export async function GET(request: Request) {
       query = query.eq('is_active', true);
     }
 
-    let { data, error } = await query;
+    const primaryResult = await query;
+    let data = primaryResult.data as unknown as RawPlan[] | null;
+    let error = primaryResult.error;
     // Keep the platform screen readable while an older deployment is awaiting
     // the additive audience migration.
     if (error && /audience/i.test(error.message)) {
@@ -65,13 +67,15 @@ export async function GET(request: Request) {
         .is('reseller_id', null)
         .order('created_at', { ascending: true });
       if (activeOnly) legacyQuery.eq('is_active', true);
-      ({ data, error } = await legacyQuery);
+      const legacyResult = await legacyQuery;
+      data = legacyResult.data as unknown as RawPlan[] | null;
+      error = legacyResult.error;
     }
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
-    const rawPlans = (data ?? []) as unknown as RawPlan[];
+    const rawPlans = data ?? [];
     const planIds = rawPlans.map((plan) => plan.id);
 
     const { data: limitRows, error: limitsError } = planIds.length
