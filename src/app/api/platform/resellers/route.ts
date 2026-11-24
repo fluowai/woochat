@@ -20,7 +20,10 @@ export async function GET() {
     const { data: resellers, error } = await db
       .from('resellers')
       .select(
-        '*, reseller_members(*), accounts(id), plan:plans(id, code, name)'
+        // `resellers.plan_id` and `plans.reseller_id` both relate these
+        // tables. Pin the relationship to the reseller's selected plan so
+        // PostgREST does not reject the request as ambiguous (PGRST201).
+        '*, reseller_members(*), accounts(id), plan:plans!resellers_plan_id_fkey(id, code, name)'
       )
       .order('created_at', { ascending: false });
 

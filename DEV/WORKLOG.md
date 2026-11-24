@@ -2737,3 +2737,9 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Corrigidos avisos de hooks e navegação interna nos arquivos envolvidos no relatório do CI.
 - Verificação local: typecheck aprovado, lint com 0 erros, 113 testes relevantes aprovados e build de produção aprovado com 159 páginas geradas.
 
+## 2026-11-23 — Correção da listagem de revendas
+
+- Corrigido o `GET /api/platform/resellers`, que retornava HTTP 400 no painel por relação ambígua entre `resellers` e `plans` após a adição de planos por revenda.
+- A consulta agora fixa explicitamente `resellers_plan_id_fkey` ao carregar o plano selecionado da revenda.
+- Verificação: teste da rota — 4/4; `git diff --check` sem erros. ESLint ficou sem saída no runner Windows.
+
