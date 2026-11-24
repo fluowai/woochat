@@ -11,6 +11,7 @@ import {
   KeyRound,
   Clock,
   Trash2,
+  Pencil,
 } from 'lucide-react';
 import {
   Card,
@@ -23,28 +24,23 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { CreateResellerDialog } from './create-reseller-dialog';
-
-interface ResellerItem {
-  id: string;
-  name: string;
-  slug: string;
-  document?: string | null;
-  contactEmail: string;
-  status: 'active' | 'suspended' | 'trial';
-  createdAt: string;
-  membersCount: number;
-  companiesCount: number;
-  plan?: { name: string } | null;
-  subscriptionStatus?: string | null;
-  subscriptionEndsAt?: string | null;
-}
+import { EditResellerDialog } from './edit-reseller-dialog';
+import {
+  FALLBACK_PLANS,
+  type PlatformPlanItem,
+  type ResellerItem,
+} from './types';
 
 export function ResellersPanel({ canManage = false }: { canManage?: boolean }) {
   const { enterReseller } = useAuth();
   const [resellers, setResellers] = useState<ResellerItem[]>([]);
+  const [plans, setPlans] = useState<PlatformPlanItem[]>(FALLBACK_PLANS);
   const [loading, setLoading] = useState(true);
   const [enteringId, setEnteringId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [editingReseller, setEditingReseller] = useState<ResellerItem | null>(
+    null
+  );
 
   const handleEnterReseller = async (reseller: ResellerItem) => {
     try {
@@ -80,6 +76,18 @@ export function ResellersPanel({ canManage = false }: { canManage?: boolean }) {
   useEffect(() => {
     loadResellers();
   }, [loadResellers]);
+
+  useEffect(() => {
+    if (!canManage) return;
+    fetch('/api/platform/plans')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.plans) && data.plans.length > 0) {
+          setPlans(data.plans);
+        }
+      })
+      .catch(() => undefined);
+  }, [canManage]);
 
   const toggleStatus = async (reseller: ResellerItem) => {
     const nextStatus = reseller.status === 'active' ? 'suspended' : 'active';
@@ -261,6 +269,17 @@ export function ResellersPanel({ canManage = false }: { canManage?: boolean }) {
                           <span>Acessar</span>
                         </Button>
                         <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setEditingReseller(r)}
+                          disabled={deletingId === r.id || enteringId === r.id}
+                          className="h-8 cursor-pointer gap-1.5 text-xs"
+                          title={`Editar dados e plano de ${r.name}`}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          <span>Editar</span>
+                        </Button>
+                        <Button
                           variant={isActive ? 'destructive' : 'outline'}
                           size="sm"
                           onClick={() => toggleStatus(r)}
@@ -294,6 +313,16 @@ export function ResellersPanel({ canManage = false }: { canManage?: boolean }) {
           </div>
         )}
       </CardContent>
+
+      <EditResellerDialog
+        reseller={editingReseller}
+        open={Boolean(editingReseller)}
+        onOpenChange={(open) => {
+          if (!open) setEditingReseller(null);
+        }}
+        plans={plans}
+        onUpdated={loadResellers}
+      />
     </Card>
   );
 }

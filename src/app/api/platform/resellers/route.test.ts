@@ -206,5 +206,91 @@ describe('/api/platform/resellers', () => {
       expect(json.success).toBe(true);
       expect(json.reseller.status).toBe('suspended');
     });
+
+    it('updates full reseller metadata and commercial plan fields', async () => {
+      mocks.requirePlatformRole.mockResolvedValue({ userId: 'mega-1' });
+
+      const req = new Request('http://localhost/api/platform/resellers', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          resellerId: 'res-1',
+          name: 'Wootech Sistemas Atualizada',
+          slug: 'wootech-atualizada',
+          contactEmail: 'NOVO@WOOTECH.COM.BR',
+          document: '12.345.678/0001-90',
+          status: 'active',
+          planId: 'plan-ent-1',
+          subscriptionStatus: 'past_due',
+          subscriptionEndsAt: '2027-06-15',
+          notes: 'Contrato anual renovado',
+        }),
+      });
+
+      const res = await PATCH(req);
+      expect(res.status).toBe(200);
+      expect(mocks.adminUpdate).toHaveBeenCalledWith('resellers', {
+        status: 'active',
+        name: 'Wootech Sistemas Atualizada',
+        slug: 'wootech-atualizada',
+        contact_email: 'novo@wootech.com.br',
+        document: '12.345.678/0001-90',
+        plan_id: 'plan-ent-1',
+        subscription_status: 'past_due',
+        subscription_ends_at: '2027-06-15T12:00:00.000Z',
+        notes: 'Contrato anual renovado',
+      });
+    });
+
+    it('clears optional fields when sent as null or empty string', async () => {
+      mocks.requirePlatformRole.mockResolvedValue({ userId: 'mega-1' });
+
+      const req = new Request('http://localhost/api/platform/resellers', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          resellerId: 'res-1',
+          document: '',
+          planId: null,
+          subscriptionEndsAt: null,
+          notes: '',
+        }),
+      });
+
+      const res = await PATCH(req);
+      expect(res.status).toBe(200);
+      expect(mocks.adminUpdate).toHaveBeenCalledWith('resellers', {
+        document: null,
+        plan_id: null,
+        subscription_ends_at: null,
+        notes: null,
+      });
+    });
+
+    it('rejects invalid subscriptionEndsAt or subscriptionStatus', async () => {
+      mocks.requirePlatformRole.mockResolvedValue({ userId: 'mega-1' });
+
+      const badDateReq = new Request('http://localhost/api/platform/resellers', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          resellerId: 'res-1',
+          subscriptionEndsAt: 'data-invalida',
+        }),
+      });
+      const badDateRes = await PATCH(badDateReq);
+      expect(badDateRes.status).toBe(400);
+
+      const badStatusReq = new Request('http://localhost/api/platform/resellers', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          resellerId: 'res-1',
+          subscriptionStatus: 'invalido',
+        }),
+      });
+      const badStatusRes = await PATCH(badStatusReq);
+      expect(badStatusRes.status).toBe(400);
+    });
   });
 });

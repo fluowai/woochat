@@ -5,7 +5,7 @@
 # Repositório Principal: https://github.com/fluowai/woochat
 # Domínio Principal: https://woochat.wootech.com.br (e woocrm.wootech.com.br)
 # Motor WhatsApp: WAHA HTTP API
-# Motor VoIP: desativado durante a migração do provedor
+# Motor VoIP: WaCalls (WhatsApp VoIP WebRTC em Go)
 # Motor Funis: WooFunnel Typebot (https://github.com/fluowai/woofunnel)
 # ==============================================================================
 
@@ -56,6 +56,7 @@ services:
       - WAHA_API_KEY=${WAHA_API_KEY:?required}
       - WAHA_WEBHOOK_SECRET=${WAHA_WEBHOOK_SECRET:?required}
       - WAHA_WEBHOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/waha
+      - WAHA_ALLOW_QUERY_SECRET=${WAHA_ALLOW_QUERY_SECRET:-true}
 
       # Armazenamento MinIO S3 Dedicado (WooChat)
       - STORAGE_PROVIDER=minio
@@ -70,6 +71,14 @@ services:
       - TYPEBOT_BUILDER_URL=https://builder.woocrm.wootech.com.br
       - TYPEBOT_VIEWER_URL=https://bot.woocrm.wootech.com.br
 
+      # Motor de Voz VoIP (WaCalls)
+      - WACALLS_BASE_URL=http://woocrm-wacalls:8080
+      - NEXT_PUBLIC_WACALLS_URL=https://calls.wootech.com.br
+
+      # FreeLLM Proxy (IA)
+      - FREELLM_BASE_URL=${FREELLM_BASE_URL:-https://free.wootech.com.br/v1}
+      - FREELLM_API_KEY=${FREELLM_API_KEY:-}
+
       # Voicebox — Motor de Síntese de Voz (TTS), Clonagem Zero-Shot e Transcrição (STT)
       - VOICEBOX_BASE_URL=http://woocrm-voicebox:17493
       - VOICEBOX_API_KEY=${VOICEBOX_API_KEY:-wootech_voicebox_secret_key_2026}
@@ -79,10 +88,14 @@ services:
       - REDIS_URL=redis://woocrm-redis:6379
 
       # Prospecção B2B (Opcional — sem estas vars usa OpenStreetMap e BrasilAPI gratuitos)
-      - GOSOM_SCRAPER_URL=${GOSOM_SCRAPER_URL:-}
+      - GOSOM_SCRAPER_URL=${GOSOM_SCRAPER_URL:-http://woocrm-gmaps-scraper:8080}
       - GOSOM_SCRAPER_API_KEY=${GOSOM_SCRAPER_API_KEY:-}
       - SERPER_API_KEY=${SERPER_API_KEY:-}
       - MINHA_RECEITA_URL=${MINHA_RECEITA_URL:-}
+      # Prospecção B2B — motores internos e APIs externas autorizadas
+      - PROSPECTING_DISCOVERY_URL=${PROSPECTING_DISCOVERY_URL:-}
+      - CNPJ_TODAY_API_KEY=${CNPJ_TODAY_API_KEY:-}
+      - OVERPASS_URL=${OVERPASS_URL:-}
 
     deploy:
       replicas: 1
@@ -95,7 +108,18 @@ services:
         - 'traefik.http.routers.woocrm.entrypoints=websecure'
         - 'traefik.http.routers.woocrm.tls=true'
         - 'traefik.http.routers.woocrm.tls.certresolver=letsencrypt'
+        - 'traefik.http.routers.woocrm.service=woocrm'
         - 'traefik.http.services.woocrm.loadbalancer.server.port=3000'
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://localhost:3000/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
   # ----------------------------------------------------------------------------
   # 2. Motor de WhatsApp: WAHA
@@ -106,6 +130,7 @@ services:
     environment:
       - WHATSAPP_DEFAULT_ENGINE=${WHATSAPP_DEFAULT_ENGINE:-NOWEB}
       - WAHA_API_KEY=${WAHA_API_KEY:?required}
+      - WAHA_API_KEY_EXCLUDE_PATH=ping,health
       - WAHA_DASHBOARD_USERNAME=${WAHA_DASHBOARD_USERNAME:-admin}
       - WAHA_DASHBOARD_PASSWORD=${WAHA_DASHBOARD_PASSWORD:?required}
       - WHATSAPP_HOOK_URL=http://woocrm-app:3000/api/whatsapp/webhooks/waha
@@ -118,6 +143,12 @@ services:
       replicas: 1
       restart_policy:
         condition: any
+    healthcheck:
+      test: ['CMD', 'wget', '--spider', '-q', 'http://localhost:3000/ping']
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   # ----------------------------------------------------------------------------
   # 3. Motor Isolado de Voz: WaCalls (WhatsApp VoIP WebRTC em Go)
@@ -175,6 +206,29 @@ services:
       replicas: 1
       restart_policy:
         condition: any
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # 4b. Google Maps Scraper — interno, sem expor a porta ao público
+  woocrm-gmaps-scraper:
+    image: gosom/google-maps-scraper:latest
+    networks:
+      - woo-network
+    command: ["-data-folder", "/gmapsdata"]
+    volumes:
+      - gmaps-playwright-cache:/opt
+      - gmaps-scraper-data:/gmapsdata
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+      resources:
+        limits:
+          memory: 1536M
+
 
   # ----------------------------------------------------------------------------
   # 5. Agendador Automático de Tarefas em Segundo Plano (HTTP Cron)
@@ -187,17 +241,20 @@ services:
       - woocrm-app
     environment:
       - CRON_SECRET=${AUTOMATION_CRON_SECRET:?required}
-    command: >
-      sh -c "
-      apk add --no-cache curl tzdata &&
-      cp /usr/share/zoneinfo/America/Sao_Paulo /etc/localtime &&
-      echo '* * * * * curl -sf -H \"Authorization: Bearer $$CRON_SECRET\" http://woocrm-app:3000/api/automations/cron > /dev/null 2>&1' > /etc/crontabs/root &&
-      echo '* * * * * curl -sf -H \"Authorization: Bearer $$CRON_SECRET\" http://woocrm-app:3000/api/flows/cron > /dev/null 2>&1' >> /etc/crontabs/root &&
-      echo '* * * * * curl -sf -X POST -H \"Authorization: Bearer $$CRON_SECRET\" http://woocrm-app:3000/api/cadences/queue > /dev/null 2>&1' >> /etc/crontabs/root &&
-      echo '*/5 * * * * curl -sf -H \"Authorization: Bearer $$CRON_SECRET\" http://woocrm-app:3000/api/stacks/heartbeat > /dev/null 2>&1' >> /etc/crontabs/root &&
-      echo 'Cron scheduler pronto e ativo para woochat.wootech.com.br' &&
-      crond -f -l 8
-      "
+    command:
+      - sh
+      - -c
+      - |
+        apk add --no-cache curl tzdata &&
+        cp /usr/share/zoneinfo/America/Sao_Paulo /etc/localtime &&
+        printf '%s\n' \
+          "* * * * * curl -sf -H 'Authorization: Bearer $$CRON_SECRET' http://woocrm-app:3000/api/automations/cron > /dev/null 2>&1" \
+          "* * * * * curl -sf -H 'Authorization: Bearer $$CRON_SECRET' http://woocrm-app:3000/api/flows/cron > /dev/null 2>&1" \
+          "* * * * * curl -sf -X POST -H 'Authorization: Bearer $$CRON_SECRET' http://woocrm-app:3000/api/cadences/queue > /dev/null 2>&1" \
+          "*/5 * * * * curl -sf -H 'Authorization: Bearer $$CRON_SECRET' http://woocrm-app:3000/api/stacks/heartbeat > /dev/null 2>&1" \
+          > /etc/crontabs/root &&
+        echo 'Cron scheduler pronto e ativo para woochat.wootech.com.br' &&
+        crond -f -l 8
     deploy:
       replicas: 1
       restart_policy:
@@ -220,6 +277,11 @@ services:
       replicas: 1
       restart_policy:
         condition: any
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U typebot -d typebot']
+      interval: 15s
+      timeout: 5s
+      retries: 5
 
   # ----------------------------------------------------------------------------
   # 7. Criador de Funis / Builder Oficial (fluowai/woofunnel)
@@ -250,6 +312,7 @@ services:
         - 'traefik.http.routers.typebot-builder.entrypoints=websecure'
         - 'traefik.http.routers.typebot-builder.tls=true'
         - 'traefik.http.routers.typebot-builder.tls.certresolver=letsencrypt'
+        - 'traefik.http.routers.typebot-builder.service=typebot-builder'
         - 'traefik.http.services.typebot-builder.loadbalancer.server.port=3000'
 
   # ----------------------------------------------------------------------------
@@ -279,6 +342,7 @@ services:
         - 'traefik.http.routers.typebot-viewer.entrypoints=websecure'
         - 'traefik.http.routers.typebot-viewer.tls=true'
         - 'traefik.http.routers.typebot-viewer.tls.certresolver=letsencrypt'
+        - 'traefik.http.routers.typebot-viewer.service=typebot-viewer'
         - 'traefik.http.services.typebot-viewer.loadbalancer.server.port=3000'
 
   # ----------------------------------------------------------------------------
@@ -292,8 +356,7 @@ services:
     environment:
       - REGISTRY_PROXY_REMOTEURL=https://ghcr.io
       - REGISTRY_PROXY_USERNAME=fluowai
-      # Substitua este marcador pelo token GitHub com permissao read:packages.
-      - REGISTRY_PROXY_PASSWORD=COLE_SEU_TOKEN_GITHUB_AQUI
+      - REGISTRY_PROXY_PASSWORD=${GHCR_TOKEN:-}
       - REGISTRY_STORAGE_DELETE_ENABLED=false
     volumes:
       - woocrm-hub-data:/var/lib/registry
@@ -305,6 +368,7 @@ services:
       - 'traefik.http.routers.woocrm-hub.tls=true'
       - 'traefik.http.routers.woocrm-hub.tls.certresolver=letsencrypt'
       - 'traefik.http.routers.woocrm-hub.priority=100'
+      - 'traefik.http.routers.woocrm-hub.service=woocrm-hub'
       - 'traefik.http.services.woocrm-hub.loadbalancer.server.port=5000'
     deploy:
       replicas: 1
@@ -318,19 +382,24 @@ services:
         - 'traefik.http.routers.woocrm-hub.tls=true'
         - 'traefik.http.routers.woocrm-hub.tls.certresolver=letsencrypt'
         - 'traefik.http.routers.woocrm-hub.priority=100'
+        - 'traefik.http.routers.woocrm-hub.service=woocrm-hub'
         - 'traefik.http.services.woocrm-hub.loadbalancer.server.port=5000'
 
   # ----------------------------------------------------------------------------
-  # 9. Motor de Voz IA: Voicebox (Síntese TTS, Clonagem Zero-Shot e Transcrição STT)
+  # 10. Motor de Voz IA: Voicebox (Síntese TTS, Clonagem Zero-Shot e Transcrição STT)
   # ----------------------------------------------------------------------------
   woocrm-voicebox:
     image: ghcr.io/jamiepine/voicebox:latest
-    container_name: woocrm-voicebox
-    restart: unless-stopped
+    command:
+      - uvicorn
+      - backend.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "17493"
     networks:
       - woo-network
     environment:
-      - PORT=17493
       - HOST=0.0.0.0
       - ENVIRONMENT=production
       - HF_HOME=/data/models
@@ -351,11 +420,11 @@ services:
       labels:
         - "traefik.enable=false"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:17493/health || exit 1"]
+      test: ['CMD', 'curl', '-f', 'http://localhost:17493/health']
       interval: 30s
       timeout: 10s
-      retries: 3
-      start_period: 40s
+      retries: 5
+      start_period: 120s
 
 # ==============================================================================
 # Redes (Network Topology - Docker Swarm)
@@ -385,3 +454,7 @@ volumes:
     name: woocrm-voicebox-profiles
   woocrm-voicebox-history:
     name: woocrm-voicebox-history
+  gmaps-playwright-cache:
+    name: gmaps-playwright-cache
+  gmaps-scraper-data:
+    name: gmaps-scraper-data

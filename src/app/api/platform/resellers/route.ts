@@ -79,6 +79,7 @@ export async function GET() {
       createdAt: r.created_at,
       membersCount: membersByReseller.get(r.id) ?? 0,
       companiesCount: accountsByReseller.get(r.id) ?? 0,
+      planId: r.plan_id ?? null,
       plan: r.plan_id ? plansById.get(r.plan_id) ?? null : null,
       subscriptionStatus: r.subscription_status ?? null,
       subscriptionEndsAt: r.subscription_ends_at ?? null,
@@ -379,7 +380,13 @@ export async function PATCH(request: Request) {
       resellerId?: unknown;
       status?: unknown;
       name?: unknown;
+      slug?: unknown;
       contactEmail?: unknown;
+      document?: unknown;
+      planId?: unknown;
+      subscriptionStatus?: unknown;
+      subscriptionEndsAt?: unknown;
+      notes?: unknown;
     } | null;
 
     const resellerId =
@@ -402,8 +409,84 @@ export async function PATCH(request: Request) {
     if (typeof body?.name === 'string' && body.name.trim()) {
       updates.name = body.name.trim();
     }
+    if (body && 'slug' in body) {
+      const normalizedSlug =
+        typeof body.slug === 'string'
+          ? body.slug
+              .trim()
+              .toLowerCase()
+              .replace(/[^a-z0-9_-]/g, '-')
+              .replace(/^-+|-+$/g, '')
+          : '';
+      if (!normalizedSlug) {
+        return NextResponse.json({ error: 'Slug inválido.' }, { status: 400 });
+      }
+      updates.slug = normalizedSlug;
+    }
     if (typeof body?.contactEmail === 'string' && body.contactEmail.trim()) {
       updates.contact_email = body.contactEmail.trim().toLowerCase();
+    }
+    if (body && 'document' in body) {
+      updates.document =
+        typeof body.document === 'string'
+          ? body.document.trim() || null
+          : null;
+    }
+    if (body && 'planId' in body) {
+      updates.plan_id =
+        typeof body.planId === 'string' && body.planId.trim()
+          ? body.planId.trim()
+          : null;
+    }
+    if (
+      body &&
+      'subscriptionStatus' in body &&
+      body.subscriptionStatus !== undefined &&
+      body.subscriptionStatus !== null &&
+      body.subscriptionStatus !== ''
+    ) {
+      if (
+        typeof body.subscriptionStatus !== 'string' ||
+        !['active', 'trial', 'past_due', 'suspended', 'canceled'].includes(
+          body.subscriptionStatus
+        )
+      ) {
+        return NextResponse.json(
+          { error: 'Status da assinatura inválido.' },
+          { status: 400 }
+        );
+      }
+      updates.subscription_status = body.subscriptionStatus;
+    }
+    if (body && 'subscriptionEndsAt' in body) {
+      if (
+        body.subscriptionEndsAt === null ||
+        (typeof body.subscriptionEndsAt === 'string' &&
+          !body.subscriptionEndsAt.trim())
+      ) {
+        updates.subscription_ends_at = null;
+      } else if (typeof body.subscriptionEndsAt === 'string') {
+        const trimmed = body.subscriptionEndsAt.trim();
+        const parsed = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+          ? new Date(`${trimmed}T12:00:00.000Z`)
+          : new Date(trimmed);
+        if (Number.isNaN(parsed.getTime())) {
+          return NextResponse.json(
+            { error: 'A data de vencimento é inválida.' },
+            { status: 400 }
+          );
+        }
+        updates.subscription_ends_at = parsed.toISOString();
+      } else {
+        return NextResponse.json(
+          { error: 'A data de vencimento é inválida.' },
+          { status: 400 }
+        );
+      }
+    }
+    if (body && 'notes' in body) {
+      updates.notes =
+        typeof body.notes === 'string' ? body.notes.trim() || null : null;
     }
 
     if (Object.keys(updates).length === 0) {
@@ -419,13 +502,22 @@ export async function PATCH(request: Request) {
       .from('resellers')
       .update(updates)
       .eq('id', resellerId)
-      .select('id, name, slug, contact_email, status, created_at')
+      .select(
+        'id, name, slug, document, contact_email, status, created_at, plan_id, subscription_status, subscription_ends_at, notes'
+      )
       .single();
 
     if (updErr || !updated) {
+      const duplicateSlug =
+        (updErr as { code?: string } | null)?.code === '23505' ||
+        /duplicate|unique/i.test(updErr?.message ?? '');
       return NextResponse.json(
-        { error: updErr?.message ?? 'Erro ao atualizar revenda.' },
-        { status: 400 }
+        {
+          error: duplicateSlug
+            ? 'Já existe outra revenda usando este slug.'
+            : (updErr?.message ?? 'Erro ao atualizar revenda.'),
+        },
+        { status: duplicateSlug ? 409 : 400 }
       );
     }
 

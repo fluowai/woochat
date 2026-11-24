@@ -48,6 +48,23 @@ export interface TenantItem {
   createdAt: string;
 }
 
+export interface ResellerItem {
+  id: string;
+  name: string;
+  slug: string;
+  document?: string | null;
+  contactEmail: string;
+  status: 'active' | 'suspended' | 'trial';
+  createdAt: string;
+  membersCount: number;
+  companiesCount: number;
+  planId?: string | null;
+  plan?: { id: string; code?: string; name: string } | null;
+  subscriptionStatus?: string | null;
+  subscriptionEndsAt?: string | null;
+  notes?: string | null;
+}
+
 export const FALLBACK_PLANS: PlatformPlanItem[] = [
   {
     id: 'starter',
