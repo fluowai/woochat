@@ -87,7 +87,24 @@ vi.mock('@/lib/resellers/admin-client', () => ({
       }
       if (table === 'reseller_members') {
         return {
+          select: () => ({
+            in: async () => ({ data: [{ reseller_id: 'res-1' }], error: null }),
+          }),
           upsert: async () => ({ error: null }),
+        };
+      }
+      if (table === 'accounts') {
+        return {
+          select: () => ({
+            in: async () => ({ data: [{ id: 'acc-1', reseller_id: 'res-1' }], error: null }),
+          }),
+        };
+      }
+      if (table === 'plans') {
+        return {
+          select: () => ({
+            in: async () => ({ data: [], error: null }),
+          }),
         };
       }
       if (table === 'audit_log') {

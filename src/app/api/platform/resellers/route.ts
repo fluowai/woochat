@@ -19,19 +19,14 @@ export async function GET() {
 
     const { data: resellers, error } = await db
       .from('resellers')
-      .select(
-        // `resellers.plan_id` and `plans.reseller_id` both relate these
-        // tables. Pin the relationship to the reseller's selected plan so
-        // PostgREST does not reject the request as ambiguous (PGRST201).
-        '*, reseller_members(*), accounts(id), plan:plans!resellers_plan_id_fkey(id, code, name)'
-      )
+      .select('*')
       .order('created_at', { ascending: false });
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
-    type ResellerWithRelations = {
+    type ResellerRow = {
       id: string;
       name: string;
       slug: string;
@@ -39,17 +34,42 @@ export async function GET() {
       contact_email: string;
       status: string;
       created_at: string;
-      reseller_members?: Array<{ id: string; user_id: string; role: string }>;
-      accounts?: Array<{ id: string }>;
-      plan?: { id: string; code: string; name: string } | null;
+      plan_id?: string | null;
       subscription_status?: string;
       subscription_ends_at?: string | null;
       notes?: string | null;
     };
 
-    const formatted = (
-      (resellers ?? []) as unknown as ResellerWithRelations[]
-    ).map((r) => ({
+    const resellerRows = (resellers ?? []) as unknown as ResellerRow[];
+    const resellerIds = resellerRows.map((reseller) => reseller.id);
+    const planIds = resellerRows
+      .map((reseller) => reseller.plan_id)
+      .filter((planId): planId is string => Boolean(planId));
+
+    const [{ data: members }, { data: accounts }, { data: plans }] =
+      await Promise.all([
+        resellerIds.length
+          ? db.from('reseller_members').select('reseller_id').in('reseller_id', resellerIds)
+          : Promise.resolve({ data: [], error: null }),
+        resellerIds.length
+          ? db.from('accounts').select('id, reseller_id').in('reseller_id', resellerIds)
+          : Promise.resolve({ data: [], error: null }),
+        planIds.length
+          ? db.from('plans').select('id, code, name').in('id', planIds)
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+
+    const membersByReseller = new Map<string, number>();
+    for (const member of members ?? []) {
+      membersByReseller.set(member.reseller_id, (membersByReseller.get(member.reseller_id) ?? 0) + 1);
+    }
+    const accountsByReseller = new Map<string, number>();
+    for (const account of accounts ?? []) {
+      accountsByReseller.set(account.reseller_id, (accountsByReseller.get(account.reseller_id) ?? 0) + 1);
+    }
+    const plansById = new Map((plans ?? []).map((plan) => [plan.id, plan]));
+
+    const formatted = resellerRows.map((r) => ({
       id: r.id,
       name: r.name,
       slug: r.slug,
@@ -57,9 +77,9 @@ export async function GET() {
       contactEmail: r.contact_email,
       status: r.status,
       createdAt: r.created_at,
-      membersCount: r.reseller_members?.length ?? 0,
-      companiesCount: r.accounts?.length ?? 0,
-      plan: r.plan ?? null,
+      membersCount: membersByReseller.get(r.id) ?? 0,
+      companiesCount: accountsByReseller.get(r.id) ?? 0,
+      plan: r.plan_id ? plansById.get(r.plan_id) ?? null : null,
       subscriptionStatus: r.subscription_status ?? null,
       subscriptionEndsAt: r.subscription_ends_at ?? null,
       notes: r.notes ?? null,
