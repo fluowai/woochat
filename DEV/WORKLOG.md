@@ -2743,3 +2743,12 @@ Formato: `[data] o quê · por quê · arquivos`.
 - A consulta agora fixa explicitamente `resellers_plan_id_fkey` ao carregar o plano selecionado da revenda.
 - Verificação: teste da rota — 4/4; `git diff --check` sem erros. ESLint ficou sem saída no runner Windows.
 
+# 2026-11-23 — Prospecção CNPJ, Google Maps e LinkedIn
+
+- Criada a migração aditiva `100_prospecting_qualification.sql` com filtros cadastrais, competência da fonte, status/link/notas do diagnóstico manual do Google, campos do decisor do LinkedIn, foco comercial e vínculo do contato convertido.
+- Corrigida a lista de fontes para aceitar `radar_receita_federal` e `openstreetmap`.
+- Importação de leads passou a usar upsert por `account_id,cnpj`, preservando registros existentes; CNPJ continua texto e mantém zeros à esquerda.
+- Conversão do Radar passou a atualizar o lead de prospecção existente quando o CNPJ já foi importado, evitando histórico duplicado.
+- A tabela de leads ganhou atalhos nativos para pesquisa no Google Maps e LinkedIn, sem API, scraping ou credenciais.
+- Verificação: `git diff --check` e bundle de migrações executados. Os runners globais de ESLint/Vitest/TypeScript ficaram sem saída no Windows nesta sessão; repetir em CI ou ambiente Linux antes de publicar.
+

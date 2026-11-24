@@ -374,3 +374,16 @@ Evolução de testes:
 | ESLint direcionado | ⚠️ sem saída no runner Windows; não declarado aprovado |
 | Teste real do webhook | ⏳ depende de credenciais e payload do ambiente AbacatePay |
 | Migração Supabase | ⏳ criada, ainda não aplicada |
+# 2026-11-23 — Prospecção CNPJ/Maps/LinkedIn
+
+| Verificação | Resultado |
+|---|---|
+| Integridade do diff | ✅ `git diff --check` |
+| Bundle de banco | ✅ `node scripts/bundle-migrations.mjs` — inclui a migração 100 |
+| Lint | ⚠️ runner Windows sem saída após início; não declarado aprovado |
+| Testes direcionados | ⚠️ runner Windows sem saída após início; não declarado aprovado |
+| Typecheck | ⚠️ runner Windows sem saída após início; não declarado aprovado |
+
+## Fontes/repositórios usados
+
+Esta entrega alterou somente o repositório atual da Wootech. Nenhum repositório externo foi clonado ou executado; Google Maps e LinkedIn usam apenas URLs de pesquisa abertas no navegador. Os pipelines CNPJ externos permanecem referências para implantação futura e não foram incorporados nesta alteração.

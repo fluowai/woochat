@@ -124,8 +124,12 @@ export async function POST(request: Request) {
           });
         }
 
-        // Record in prospecting_leads as converted for historical tracking
-        await ctx.supabase.from('prospecting_leads').insert({
+        // Record once in prospecting_leads as converted for historical tracking
+        const normalizedCnpj = rl.cnpj ? rl.cnpj.replace(/[^0-9A-Za-z]/g, '').toUpperCase() : null;
+        const { data: existingProspect } = normalizedCnpj
+          ? await ctx.supabase.from('prospecting_leads').select('id').eq('account_id', ctx.accountId).eq('cnpj', normalizedCnpj).maybeSingle()
+          : { data: null };
+        const prospectPayload = {
           account_id: ctx.accountId,
           name: contactName,
           trade_name: rl.nomeFantasia || rl.razaoSocial,
@@ -133,14 +137,16 @@ export async function POST(request: Request) {
           phone: cleanPhone,
           phone_normalized: cleanPhone,
           email: rl.email,
-          cnpj: rl.cnpj ? rl.cnpj.replace(/\D/g, '') : null,
+          cnpj: normalizedCnpj,
           city: rl.municipio,
           state: rl.uf,
           source: 'radar_receita_federal',
           status: 'converted_to_crm',
           converted_contact_id: contactId,
           tags: ['Radar Receita', rl.cnaeDescricao || rl.cnaePrincipal || 'CNPJ'],
-        });
+        };
+        if (existingProspect) await ctx.supabase.from('prospecting_leads').update(prospectPayload).eq('id', existingProspect.id);
+        else await ctx.supabase.from('prospecting_leads').insert(prospectPayload);
 
         convertedCount++;
       }

@@ -72,6 +72,19 @@ interface ProspectingLead {
   score?: number;
   score_tier?: string;
   created_at: string;
+  google_diagnostic_status?: 'nao_verificado' | 'confirmado' | 'perfil_nao_confirmado';
+  google_maps_url?: string;
+  linkedin_company_url?: string;
+  decision_maker_name?: string;
+  decision_maker_title?: string;
+}
+
+function buildMapsSearchUrl(lead: ProspectingLead) {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([lead.name, lead.city, lead.state].filter(Boolean).join(', '))}`;
+}
+
+function buildLinkedInSearchUrl(lead: ProspectingLead) {
+  return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${lead.name} proprietário sócio gerente comercial operações`)}`;
 }
 
 const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
@@ -1661,6 +1674,7 @@ export default function ProspectingPage() {
                       <th className="py-2.5 px-3">Telefone</th>
                       <th className="py-2.5 px-3">Cidade / UF</th>
                       <th className="py-2.5 px-3">Origem</th>
+                      <th className="py-2.5 px-3">Qualificação</th>
                       <th className="py-2.5 px-3">Score ICP</th>
                       <th className="py-2.5 px-3">Status</th>
                     </tr>
@@ -1698,6 +1712,13 @@ export default function ProspectingPage() {
                           <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-muted text-muted-foreground uppercase">
                             {lead.source}
                           </span>
+                        </td>
+                        <td className="py-3 px-3">
+                          <div className="flex flex-wrap gap-1.5">
+                            <a href={lead.google_maps_url || buildMapsSearchUrl(lead)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[10px] hover:bg-muted"><MapPin className="h-3 w-3" /> Maps</a>
+                            <a href={lead.linkedin_company_url || buildLinkedInSearchUrl(lead)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[10px] hover:bg-muted"><ExternalLink className="h-3 w-3" /> LinkedIn</a>
+                          </div>
+                          <div className="mt-1 text-[10px] text-muted-foreground">{lead.google_diagnostic_status === 'confirmado' ? 'Google confirmado' : lead.google_diagnostic_status === 'perfil_nao_confirmado' ? 'Google não confirmado' : 'Google pendente'}{lead.decision_maker_name ? ` · ${lead.decision_maker_name}` : ''}</div>
                         </td>
                         <td className="py-3 px-3">
                           {lead.score !== null && lead.score !== undefined ? (

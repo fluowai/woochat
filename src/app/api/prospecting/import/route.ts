@@ -62,6 +62,8 @@ export async function POST(request: Request) {
         'csv_import',
         'xlsx_import',
         'manual',
+        'radar_receita_federal',
+        'openstreetmap',
       ]);
 
       leadsToInsert = body.leads.map((l: Record<string, unknown>) => {
@@ -76,7 +78,8 @@ export async function POST(request: Request) {
           phone: l.phone ? String(l.phone) : undefined,
           phone_normalized: l.phoneNormalized ? String(l.phoneNormalized) : undefined,
           email: l.email ? String(l.email) : undefined,
-          cnpj: l.cnpj ? String(l.cnpj).replace(/\D/g, '') : undefined,
+          // CNPJ is a text identifier: keep leading zeroes, but normalize punctuation.
+          cnpj: l.cnpj ? String(l.cnpj).replace(/[^0-9A-Za-z]/g, '').toUpperCase() : undefined,
           city: l.city ? String(l.city) : undefined,
           state: l.state ? String(l.state) : undefined,
           address: l.address ? String(l.address) : undefined,
@@ -107,7 +110,7 @@ export async function POST(request: Request) {
 
     const { data, error } = await ctx.supabase
       .from('prospecting_leads')
-      .insert(rows)
+      .upsert(rows, { onConflict: 'account_id,cnpj', ignoreDuplicates: false })
       .select('id');
 
     if (error) throw error;
@@ -115,7 +118,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       count: data?.length || 0,
-      message: `${data?.length || 0} leads importados para o módulo de prospecção!`,
+      message: `${data?.length || 0} leads importados ou atualizados sem duplicar CNPJs.`,
     });
   } catch (err) {
     return toErrorResponse(err);

@@ -66,3 +66,23 @@ export async function DELETE(request: Request) {
     return toErrorResponse(err);
   }
 }
+
+export async function PATCH(request: Request) {
+  try {
+    const ctx = await getCurrentAccount();
+    const body = await request.json().catch(() => ({}));
+    const leadId = typeof body.leadId === 'string' ? body.leadId : '';
+    if (!leadId) return NextResponse.json({ error: 'leadId obrigatório.' }, { status: 400 });
+    const allowed = [
+      'google_diagnostic_status', 'google_maps_url', 'google_diagnostic_at', 'google_notes',
+      'linkedin_company_url', 'decision_maker_name', 'decision_maker_title', 'decision_maker_url',
+      'decision_maker_source', 'decision_maker_verified_at', 'commercial_focus', 'priority_reason',
+    ] as const;
+    const updates: Record<string, unknown> = {};
+    for (const key of allowed) if (body[key] !== undefined) updates[key] = body[key];
+    if (!Object.keys(updates).length) return NextResponse.json({ error: 'Nenhum campo atualizável.' }, { status: 400 });
+    const { data, error } = await ctx.supabase.from('prospecting_leads').update(updates).eq('id', leadId).eq('account_id', ctx.accountId).select('*').single();
+    if (error) throw error;
+    return NextResponse.json({ lead: data });
+  } catch (err) { return toErrorResponse(err); }
+}

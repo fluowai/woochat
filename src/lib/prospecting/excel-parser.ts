@@ -118,7 +118,7 @@ export function parseSpreadsheetBuffer(buffer: Buffer | ArrayBuffer): ParseResul
       phone: rawPhone || undefined,
       phoneNormalized,
       email: rawEmail || undefined,
-      cnpj: rawCnpj.replace(/\D/g, '') || undefined,
+      cnpj: rawCnpj.replace(/[^0-9A-Za-z]/g, '').toUpperCase() || undefined,
       city: rawCity || undefined,
       state: rawState || undefined,
       website: rawWebsite || undefined,
