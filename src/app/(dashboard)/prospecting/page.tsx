@@ -894,7 +894,7 @@ export default function ProspectingPage() {
                     Empresas Localizadas no Radar ({radarResults.length})
                     {radarProviderUsed && (
                       <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-semibold">
-                        {radarProviderUsed}
+                        WooChat Leads
                       </span>
                     )}
                   </h3>
@@ -1456,7 +1456,7 @@ export default function ProspectingPage() {
                     )}
                     {cnpjResult.providerUsed && (
                       <span className="text-[10px] px-2 py-0.5 rounded bg-muted text-muted-foreground font-medium uppercase">
-                        Fonte: {cnpjResult.providerUsed}
+                        WooChat Leads
                       </span>
                     )}
                   </div>

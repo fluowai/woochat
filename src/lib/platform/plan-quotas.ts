@@ -7,7 +7,7 @@ function getSupabaseAdmin() {
   return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
 }
 
-export type QuotaResource = 'prospecting_leads' | 'cadences' | 'daily_emails' | 'channels';
+export type QuotaResource = 'prospecting_leads' | 'prospecting_queries' | 'cadences' | 'daily_emails' | 'channels';
 
 export interface QuotaCheckResult {
   allowed: boolean;
@@ -19,6 +19,7 @@ export interface QuotaCheckResult {
 
 export const DEFAULT_PLAN_QUOTAS = {
   max_prospecting_leads_month: 1000,
+  max_prospecting_queries_month: 100,
   max_cadences: 10,
   max_daily_outbound_emails: 150,
   max_channels: 1,
@@ -63,7 +64,7 @@ export async function checkAccountQuota(
 
   const { data: subscription } = await supabase
     .from('subscriptions')
-    .select('plan_id, status')
+    .select('plan_id, status, created_at')
     .eq('account_id', accountId)
     .maybeSingle();
 
@@ -73,13 +74,14 @@ export async function checkAccountQuota(
   ) {
     const { data: planLimit } = await supabase
       .from('plan_limits')
-      .select('max_prospecting_leads_month, max_cadences, max_daily_outbound_emails, max_channels, allow_ai_sdr')
+      .select('max_prospecting_leads_month, max_prospecting_queries_month, max_cadences, max_daily_outbound_emails, max_channels, allow_ai_sdr')
       .eq('plan_id', subscription.plan_id)
       .maybeSingle();
 
     if (planLimit) {
       limits = {
         max_prospecting_leads_month: planLimit.max_prospecting_leads_month ?? limits.max_prospecting_leads_month,
+        max_prospecting_queries_month: planLimit.max_prospecting_queries_month ?? limits.max_prospecting_queries_month,
         max_cadences: planLimit.max_cadences ?? limits.max_cadences,
         max_daily_outbound_emails: planLimit.max_daily_outbound_emails ?? limits.max_daily_outbound_emails,
         max_channels: planLimit.max_channels ?? limits.max_channels,
@@ -98,6 +100,20 @@ export async function checkAccountQuota(
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
     const { count } = await supabase
       .from('prospecting_leads')
+      .select('*', { count: 'exact', head: true })
+      .eq('account_id', accountId)
+      .gte('created_at', startOfMonth);
+    current = count || 0;
+    if (subscription?.status === 'trial') {
+      const started = subscription.created_at ? Date.parse(subscription.created_at) : NaN;
+      const expired = !Number.isFinite(started) || Date.now() >= started + 3 * 24 * 60 * 60 * 1000;
+      limit = expired ? 0 : Math.min(limit, 20);
+    }
+  } else if (resource === 'prospecting_queries') {
+    limit = limits.max_prospecting_queries_month;
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+    const { count } = await supabase
+      .from('prospecting_searches')
       .select('*', { count: 'exact', head: true })
       .eq('account_id', accountId)
       .gte('created_at', startOfMonth);

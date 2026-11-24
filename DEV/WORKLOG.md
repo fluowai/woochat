@@ -1,5 +1,19 @@
 # DEV/WORKLOG.md — o que mudou
 
+## 2026-11-24 — Marca WooChat no front e quotas de prospecção
+
+- Ocultados nomes de provedores técnicos na interface e nas respostas públicas; o cliente vê apenas `WooChat Leads`.
+- Adicionada quota mensal de consultas de prospecção e enforcement no Radar.
+- Conversão para CRM valida no backend o limite de leads qualificados antes de inserir qualquer lead.
+- Contas em `trial` têm janela de 3 dias e limite máximo de 20 leads qualificados.
+- Criada a migração `101_prospecting_query_quotas.sql` para auditar consultas por conta.
+
+## 2026-11-24 — Integração CNPJ.Today com controle de conformidade
+
+- Adicionado o provedor `cnpjtoday` ao enriquecimento individual de CNPJ, usando `CNPJ_TODAY_API_KEY` somente no backend.
+- Consultas do CNPJ.Today são espaçadas e serializadas por processo, com tratamento explícito de HTTP 429 e `Retry-After`.
+- Não foi implementada rotação de IP, identidade ou chave para contornar bloqueios; o failover continua limitado a provedores configurados e autorizados.
+
 ## 2026-11-24 — Radar sem dados sintéticos e descoberta configurável
 
 - Removido o fallback que gerava empresas, CNPJs, sócios, telefones e datas fictícios na tela de prospecção.

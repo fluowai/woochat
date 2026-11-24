@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
+import { checkAccountQuota } from '@/lib/platform/plan-quotas';
 
 export async function POST(request: Request) {
   try {
@@ -66,6 +67,8 @@ export async function POST(request: Request) {
 
     // 2. Process Raw Leads (from Radar stateless search)
     if (hasRawLeads && rawLeads) {
+      const quota = await checkAccountQuota(ctx.accountId, 'prospecting_leads', rawLeads.length);
+      if (!quota.allowed) return NextResponse.json({ error: 'Limite de leads qualificados do seu plano atingido.', quota }, { status: 429 });
       for (const rl of rawLeads) {
         const rawPhone = rl.whatsapp || rl.telefone || '';
         const cleanPhone = rawPhone ? normalizePhone(rawPhone) : null;

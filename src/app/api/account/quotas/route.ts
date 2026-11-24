@@ -6,8 +6,9 @@ export async function GET() {
   try {
     const ctx = await getCurrentAccount();
 
-    const [leadsQuota, cadencesQuota, emailsQuota] = await Promise.all([
+    const [leadsQuota, queriesQuota, cadencesQuota, emailsQuota] = await Promise.all([
       checkAccountQuota(ctx.accountId, 'prospecting_leads', 0),
+      checkAccountQuota(ctx.accountId, 'prospecting_queries', 0),
       checkAccountQuota(ctx.accountId, 'cadences', 0),
       checkAccountQuota(ctx.accountId, 'daily_emails', 0),
     ]);
@@ -15,6 +16,7 @@ export async function GET() {
     return NextResponse.json({
       quotas: {
         prospectingLeads: leadsQuota,
+        prospectingQueries: queriesQuota,
         cadences: cadencesQuota,
         dailyEmails: emailsQuota,
       },
