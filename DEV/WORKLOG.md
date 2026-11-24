@@ -1,5 +1,19 @@
 # DEV/WORKLOG.md — o que mudou
 
+## 2026-11-24 — Planos editáveis isolados para revendas
+
+- O portal da revenda passou a apresentar explicitamente o gerenciamento como **Planos da Revenda e Cotas**, deixando claro que os planos oficiais globais não são alterados nessa área.
+- Mantido o isolamento por `plans.reseller_id`: a API `/api/plans` lista e cria somente planos da revenda autenticada, enquanto `/api/plans/[id]` valida o mesmo escopo em edição e exclusão.
+- Adicionado rollback na criação quando o registro de `plan_limits` falhar, evitando planos de revenda órfãos.
+- Verificação: `git diff --check` sem erros.
+
+## 2026-11-24 — Stack de prospecção pronta para Portainer
+
+- Adicionado o Google Maps Scraper à stack principal, conectado internamente por `GOSOM_SCRAPER_URL`.
+- Adicionada stack opcional com Overpass local e volumes persistentes para dados OSM.
+- CNPJ.Today e CNPJ.ws permanecem como APIs externas consumidas pelo backend com chave, pois não oferecem imagem oficial self-hosted.
+- Documentado o deploy em `DEV/deployment-prospecting.md` e reforçada a necessidade de rotacionar credenciais que foram coladas em texto.
+
 ## 2026-11-24 — Marca WooChat no front e quotas de prospecção
 
 - Ocultados nomes de provedores técnicos na interface e nas respostas públicas; o cliente vê apenas `WooChat Leads`.
@@ -2810,4 +2824,18 @@ Formato: `[data] o quê · por quê · arquivos`.
 - A ativação valida que `pipeline_id` existe e pertence à mesma conta; funis sem destino não são ativados.
 - O motor mantém o contador atômico de execuções e passou a enviar mensagem obrigatória ao finalizar: aviso de equipe no handoff e agradecimento/orientação de recompensa no nó final, com `completion_message` opcional para ebook, bônus ou outra entrega.
 - Verificação: testes focados de flows/IA — 3 arquivos, 63 testes aprovados; `git diff --check` aprovado. `npm run typecheck` ficou sem saída por mais de 90 segundos no runner Windows e foi interrompido.
+
+# 2026-11-24 — Correção de mensagens WAHA em payloads Baileys
+
+- O webhook WAHA passou a normalizar texto em formatos legados e atuais:
+  `body`, `text` string, `text.body`, `conversation` e
+  `extendedTextMessage.text`, além de legendas de mídia.
+- Isso evita que uma instância marcada como conectada descarte mensagens
+  recebidas antes da criação de conversa/mensagem quando o payload não usa o
+  campo `body` legado.
+- Adicionados testes regressivos para texto aninhado do Baileys e para `text`
+  como string.
+- Verificação: teste do webhook WAHA — 9/9; typecheck aprovado; lint do
+  arquivo sem erros (apenas avisos de `any` já existentes/compatíveis com o
+  parser do payload); `git diff --check` aprovado.
 

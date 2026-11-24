@@ -260,6 +260,57 @@ describe('POST /api/whatsapp/webhooks/waha', () => {
     expect(state.channels[1].connection_state).toBe('connected');
   });
 
+  it('persists Baileys nested conversation text when WAHA does not send body', async () => {
+    const res = await POST(
+      new NextRequest('http://localhost:2109/api/whatsapp/webhooks/waha', {
+        method: 'POST',
+        headers: { 'x-waha-webhook-secret': 'test-secret-123' },
+        body: JSON.stringify({
+          event: 'message',
+          session: 'account_acct_1_vendas_01_aaaa1111',
+          payload: {
+            id: 'false_5511888887777@c.us_MSG_NESTED',
+            from: '5511888887777@c.us',
+            fromMe: false,
+            _data: {
+              key: { remoteJid: '5511888887777@c.us' },
+              message: { conversation: 'Mensagem recebida pelo WAHA' },
+            },
+          },
+        }),
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(state.messages).toHaveLength(1);
+    expect(state.messages[0]).toMatchObject({
+      content_type: 'text',
+      content_text: 'Mensagem recebida pelo WAHA',
+    });
+  });
+
+  it('accepts WAHA text when the top-level text field is a string', async () => {
+    const res = await POST(
+      new NextRequest('http://localhost:2109/api/whatsapp/webhooks/waha', {
+        method: 'POST',
+        headers: { 'x-waha-webhook-secret': 'test-secret-123' },
+        body: JSON.stringify({
+          event: 'message.any',
+          session: 'account_acct_1_suporte_02_bbbb2222',
+          payload: {
+            id: 'false_5511777666555@c.us_MSG_TEXT',
+            from: '5511777666555@c.us',
+            fromMe: false,
+            text: 'Texto no formato string',
+          },
+        }),
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(state.messages[0]?.content_text).toBe('Texto no formato string');
+  });
+
   it('extracts real phone from _data.key.remoteJidAlt when from is @lid, uses customer _data.pushName instead of me.pushName, and rewrites localhost media URLs', async () => {
     const res = await POST(
       new NextRequest(

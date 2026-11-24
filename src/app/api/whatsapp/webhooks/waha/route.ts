@@ -53,6 +53,33 @@ function resolveContentType(
   return 'text';
 }
 
+/**
+ * WAHA has emitted more than one message shape across its engines/versions.
+ * Keep the webhook tolerant here so a connected session never silently drops
+ * a text message just because it arrived as a Baileys nested payload instead
+ * of the legacy `body` field.
+ */
+function resolveMessageText(message: any): string | null {
+  const nested = message?._data?.message || message?.message || {};
+  const candidates = [
+    message?.body,
+    typeof message?.text === 'string' ? message.text : null,
+    message?.text?.body,
+    message?.caption,
+    nested?.conversation,
+    nested?.extendedTextMessage?.text,
+    nested?.imageMessage?.caption,
+    nested?.videoMessage?.caption,
+    nested?.documentMessage?.caption,
+  ];
+
+  const value = candidates.find(
+    (candidate): candidate is string =>
+      typeof candidate === 'string' && candidate.trim().length > 0,
+  );
+  return value?.trim() || null;
+}
+
 const SESSION_STATUS_VALUES = new Set([
   'WORKING',
   'CONNECTED',
@@ -279,14 +306,7 @@ export async function POST(request: NextRequest) {
     (fromMe ? message.to : message.from) ||
     message.from ||
     null;
-  const text: string | null =
-    message.body ||
-    message.text?.body ||
-    message.caption ||
-    message._data?.message?.imageMessage?.caption ||
-    message._data?.message?.videoMessage?.caption ||
-    message._data?.message?.documentMessage?.caption ||
-    null;
+  const text = resolveMessageText(message);
   const mediaObj =
     message.media && typeof message.media === 'object' ? message.media : null;
   const rawMediaUrl: string | null =
