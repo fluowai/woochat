@@ -31,6 +31,14 @@ interface PlanItem {
   description?: string;
   isActive: boolean;
   audience: "user" | "reseller";
+  reseller: {
+    maxClients: number;
+    maxUsersPerClient: number;
+    maxChannelsPerClient: number;
+    allowWhiteLabel: boolean;
+    allowCustomDomain: boolean;
+    allowClientBilling: boolean;
+  };
   limits: {
     maxUsers: number;
     maxChannels: number;
@@ -52,6 +60,12 @@ type FormState = {
   maxAutomations: string;
   maxContacts: string;
   maxAiTokensMonthly: string;
+  maxResellerClients: string;
+  maxUsersPerClient: string;
+  maxChannelsPerClient: string;
+  allowWhiteLabel: boolean;
+  allowCustomDomain: boolean;
+  allowClientBilling: boolean;
 };
 
 const defaultForm: FormState = {
@@ -65,6 +79,12 @@ const defaultForm: FormState = {
   maxAutomations: "10",
   maxContacts: "1000",
   maxAiTokensMonthly: "100000",
+  maxResellerClients: "0",
+  maxUsersPerClient: "0",
+  maxChannelsPerClient: "0",
+  allowWhiteLabel: false,
+  allowCustomDomain: false,
+  allowClientBilling: false,
 };
 
 export default function PlatformPlansPage() {
@@ -95,6 +115,7 @@ export default function PlatformPlansPage() {
             maxAutomations?: number;
             maxAiTokensMonthly?: number;
           };
+          reseller?: Partial<PlanItem["reseller"]>;
         }>;
       };
 
@@ -107,6 +128,14 @@ export default function PlatformPlansPage() {
             description: p.description ?? "",
             isActive: p.isActive !== false,
             audience: p.audience === "reseller" ? "reseller" : "user",
+            reseller: {
+              maxClients: p.reseller?.maxClients ?? 0,
+              maxUsersPerClient: p.reseller?.maxUsersPerClient ?? 0,
+              maxChannelsPerClient: p.reseller?.maxChannelsPerClient ?? 0,
+              allowWhiteLabel: p.reseller?.allowWhiteLabel ?? false,
+              allowCustomDomain: p.reseller?.allowCustomDomain ?? false,
+              allowClientBilling: p.reseller?.allowClientBilling ?? false,
+            },
             limits: {
               maxUsers: p.limits?.maxUsers ?? 5,
               maxChannels: p.limits?.maxChannels ?? 1,
@@ -126,6 +155,7 @@ export default function PlatformPlansPage() {
             description: "Plano de entrada para corretores autônomos e pequenas equipes.",
             isActive: true,
             audience: "user",
+            reseller: { maxClients: 0, maxUsersPerClient: 0, maxChannelsPerClient: 0, allowWhiteLabel: false, allowCustomDomain: false, allowClientBilling: false },
             limits: {
               maxUsers: 3,
               maxChannels: 1,
@@ -141,6 +171,7 @@ export default function PlatformPlansPage() {
             description: "Plano profissional com multi-canais, automações avançadas e IA.",
             isActive: true,
             audience: "user",
+            reseller: { maxClients: 0, maxUsersPerClient: 0, maxChannelsPerClient: 0, allowWhiteLabel: false, allowCustomDomain: false, allowClientBilling: false },
             limits: {
               maxUsers: 10,
               maxChannels: 3,
@@ -156,6 +187,7 @@ export default function PlatformPlansPage() {
             description: "Operação imobiliária de grande porte com limites personalizados.",
             isActive: true,
             audience: "user",
+            reseller: { maxClients: 0, maxUsersPerClient: 0, maxChannelsPerClient: 0, allowWhiteLabel: false, allowCustomDomain: false, allowClientBilling: false },
             limits: {
               maxUsers: 50,
               maxChannels: 50,
@@ -197,6 +229,12 @@ export default function PlatformPlansPage() {
       maxContacts: String(plan.limits.maxContacts),
       maxAutomations: String(plan.limits.maxAutomations),
       maxAiTokensMonthly: String(plan.limits.maxAiTokensMonthly),
+      maxResellerClients: String(plan.reseller.maxClients),
+      maxUsersPerClient: String(plan.reseller.maxUsersPerClient),
+      maxChannelsPerClient: String(plan.reseller.maxChannelsPerClient),
+      allowWhiteLabel: plan.reseller.allowWhiteLabel,
+      allowCustomDomain: plan.reseller.allowCustomDomain,
+      allowClientBilling: plan.reseller.allowClientBilling,
     });
     setDialogOpen(true);
   }
@@ -234,6 +272,12 @@ export default function PlatformPlansPage() {
           maxAutomations: Math.max(0, parseInt(form.maxAutomations, 10) || 10),
           maxContacts: Math.max(0, parseInt(form.maxContacts, 10) || 1000),
           maxAiTokensMonthly: Math.max(0, parseInt(form.maxAiTokensMonthly, 10) || 100000),
+          maxResellerClients: Math.max(0, parseInt(form.maxResellerClients, 10) || 0),
+          maxUsersPerClient: Math.max(0, parseInt(form.maxUsersPerClient, 10) || 0),
+          maxChannelsPerClient: Math.max(0, parseInt(form.maxChannelsPerClient, 10) || 0),
+          allowWhiteLabel: form.allowWhiteLabel,
+          allowCustomDomain: form.allowCustomDomain,
+          allowClientBilling: form.allowClientBilling,
         };
 
         const res = await fetch("/api/platform/plans", {
@@ -398,6 +442,19 @@ export default function PlatformPlansPage() {
               </CardHeader>
 
               <CardContent className="space-y-4 pt-0">
+                {p.audience === "reseller" && (
+                  <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs text-foreground">
+                    <div className="mb-2 font-semibold text-primary">Funções da revenda</div>
+                    <div className="grid grid-cols-2 gap-1.5 text-muted-foreground">
+                      <span>Clientes: <strong className="text-foreground">{p.reseller.maxClients}</strong></span>
+                      <span>Usuários/cliente: <strong className="text-foreground">{p.reseller.maxUsersPerClient}</strong></span>
+                      <span>Canais/cliente: <strong className="text-foreground">{p.reseller.maxChannelsPerClient}</strong></span>
+                      <span>{p.reseller.allowWhiteLabel ? "✓ White-label" : "— White-label"}</span>
+                      <span>{p.reseller.allowCustomDomain ? "✓ Domínio próprio" : "— Domínio próprio"}</span>
+                      <span>{p.reseller.allowClientBilling ? "✓ Cobrança" : "— Cobrança"}</span>
+                    </div>
+                  </div>
+                )}
                 <div className="space-y-2.5 rounded-lg border border-border/60 bg-muted/30 p-3 text-xs">
                   <div className="flex items-center justify-between text-foreground">
                     <span className="flex items-center gap-1.5 text-muted-foreground">
@@ -657,6 +714,42 @@ export default function PlatformPlansPage() {
                   </div>
                 </div>
               </div>
+
+              {form.audience === "reseller" && (
+                <div className="rounded-xl border border-primary/30 bg-primary/5 p-4">
+                  <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-primary">Funções da revenda</h3>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {([
+                      ["maxResellerClients", "Clientes da revenda"],
+                      ["maxUsersPerClient", "Usuários por cliente"],
+                      ["maxChannelsPerClient", "Canais por cliente"],
+                    ] as const).map(([key, label]) => (
+                      <label key={key} className="text-xs font-medium text-muted-foreground">
+                        {label}
+                        <input
+                          type="number"
+                          min="0"
+                          className="mt-1 w-full rounded-md border border-input bg-background p-2 text-sm font-bold text-foreground"
+                          value={form[key]}
+                          onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                    {([
+                      ["allowWhiteLabel", "White-label"],
+                      ["allowCustomDomain", "Domínio próprio"],
+                      ["allowClientBilling", "Cobrança de clientes"],
+                    ] as const).map(([key, label]) => (
+                      <label key={key} className="flex items-center gap-2 text-xs font-medium text-foreground">
+                        <input type="checkbox" checked={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.checked })} />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-border/50">
                 <Button variant="outline" size="sm" onClick={closeDialog} disabled={isPending}>

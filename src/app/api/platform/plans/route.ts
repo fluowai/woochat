@@ -12,6 +12,12 @@ type RawLimit = {
   max_automations?: number | null;
   max_contacts?: number | null;
   max_ai_tokens_monthly?: number | null;
+  max_reseller_clients?: number | null;
+  max_users_per_client?: number | null;
+  max_channels_per_client?: number | null;
+  allow_white_label?: boolean | null;
+  allow_custom_domain?: boolean | null;
+  allow_client_billing?: boolean | null;
 };
 
 type RawPlan = {
@@ -49,7 +55,18 @@ export async function GET(request: Request) {
       query = query.eq('is_active', true);
     }
 
-    const { data, error } = await query;
+    let { data, error } = await query;
+    // Keep the platform screen readable while an older deployment is awaiting
+    // the additive audience migration.
+    if (error && /audience/i.test(error.message)) {
+      const legacyQuery = admin
+        .from('plans')
+        .select('id, code, name, description, is_active, reseller_id, created_at')
+        .is('reseller_id', null)
+        .order('created_at', { ascending: true });
+      if (activeOnly) legacyQuery.eq('is_active', true);
+      ({ data, error } = await legacyQuery);
+    }
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
@@ -87,6 +104,14 @@ export async function GET(request: Request) {
           maxAutomations: Number(limits?.max_automations ?? 10),
           maxContacts: Number(limits?.max_contacts ?? 1000),
           maxAiTokensMonthly: Number(limits?.max_ai_tokens_monthly ?? 100000),
+          reseller: {
+            maxClients: Number(limits?.max_reseller_clients ?? 0),
+            maxUsersPerClient: Number(limits?.max_users_per_client ?? 0),
+            maxChannelsPerClient: Number(limits?.max_channels_per_client ?? 0),
+            allowWhiteLabel: limits?.allow_white_label ?? false,
+            allowCustomDomain: limits?.allow_custom_domain ?? false,
+            allowClientBilling: limits?.allow_client_billing ?? false,
+          },
         },
       };
     });
@@ -140,6 +165,12 @@ export async function POST(request: Request) {
       max_automations: integer(body?.maxAutomations, 10),
       max_contacts: integer(body?.maxContacts, 1000),
       max_ai_tokens_monthly: integer(body?.maxAiTokensMonthly, 100000),
+      max_reseller_clients: integer(body?.maxResellerClients, 0),
+      max_users_per_client: integer(body?.maxUsersPerClient, 0),
+      max_channels_per_client: integer(body?.maxChannelsPerClient, 0),
+      allow_white_label: body?.allowWhiteLabel === true,
+      allow_custom_domain: body?.allowCustomDomain === true,
+      allow_client_billing: body?.allowClientBilling === true,
     });
 
     if (limitError) {

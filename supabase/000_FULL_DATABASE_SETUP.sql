@@ -1,7 +1,7 @@
 -- ============================================================
 -- WOODESK COMERCIAL (WOOTECH) — SETUP COMPLETO DE BANCO DE DADOS
--- Gerado a partir das migrações 001 a 050
--- Pode ser executado diretamente no SQL Editor do Supabase
+-- Gerado a partir das migrações 001 a 069+
+-- Pode ser colado e executado diretamente no SQL Editor do Supabase
 -- ============================================================
 
 -- ------------------------------------------------------------
@@ -9213,6 +9213,18 @@ ALTER TABLE public.plans
   CHECK (audience IN ('user', 'reseller'));
 
 CREATE INDEX IF NOT EXISTS idx_plans_audience ON public.plans(audience, is_active);
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 103_reseller_plan_features.sql
+-- ------------------------------------------------------------
+ALTER TABLE public.plan_limits
+  ADD COLUMN IF NOT EXISTS max_reseller_clients INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS max_users_per_client INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS max_channels_per_client INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS allow_white_label BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS allow_custom_domain BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS allow_client_billing BOOLEAN NOT NULL DEFAULT FALSE;
 
 
 -- ------------------------------------------------------------
