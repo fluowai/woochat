@@ -30,6 +30,7 @@ interface PlanItem {
   name: string;
   description?: string;
   isActive: boolean;
+  audience: "user" | "reseller";
   limits: {
     maxUsers: number;
     maxChannels: number;
@@ -45,6 +46,7 @@ type FormState = {
   name: string;
   description: string;
   isActive: boolean;
+  audience: "user" | "reseller";
   maxUsers: string;
   maxChannels: string;
   maxAutomations: string;
@@ -57,6 +59,7 @@ const defaultForm: FormState = {
   name: "",
   description: "",
   isActive: true,
+  audience: "user",
   maxUsers: "5",
   maxChannels: "1",
   maxAutomations: "10",
@@ -84,6 +87,7 @@ export default function PlatformPlansPage() {
           name: string;
           description?: string;
           isActive?: boolean;
+          audience?: "user" | "reseller";
           limits?: {
             maxUsers?: number;
             maxChannels?: number;
@@ -102,6 +106,7 @@ export default function PlatformPlansPage() {
             name: p.name,
             description: p.description ?? "",
             isActive: p.isActive !== false,
+            audience: p.audience === "reseller" ? "reseller" : "user",
             limits: {
               maxUsers: p.limits?.maxUsers ?? 5,
               maxChannels: p.limits?.maxChannels ?? 1,
@@ -120,6 +125,7 @@ export default function PlatformPlansPage() {
             name: "Woodesk Starter",
             description: "Plano de entrada para corretores autônomos e pequenas equipes.",
             isActive: true,
+            audience: "user",
             limits: {
               maxUsers: 3,
               maxChannels: 1,
@@ -134,6 +140,7 @@ export default function PlatformPlansPage() {
             name: "Woodesk Pro",
             description: "Plano profissional com multi-canais, automações avançadas e IA.",
             isActive: true,
+            audience: "user",
             limits: {
               maxUsers: 10,
               maxChannels: 3,
@@ -148,6 +155,7 @@ export default function PlatformPlansPage() {
             name: "Woodesk Enterprise",
             description: "Operação imobiliária de grande porte com limites personalizados.",
             isActive: true,
+            audience: "user",
             limits: {
               maxUsers: 50,
               maxChannels: 50,
@@ -183,6 +191,7 @@ export default function PlatformPlansPage() {
       name: plan.name,
       description: plan.description ?? "",
       isActive: plan.isActive,
+      audience: plan.audience,
       maxUsers: String(plan.limits.maxUsers),
       maxChannels: String(plan.limits.maxChannels),
       maxContacts: String(plan.limits.maxContacts),
@@ -219,6 +228,7 @@ export default function PlatformPlansPage() {
           name: form.name.trim(),
           description: form.description.trim(),
           isActive: form.isActive,
+          audience: form.audience,
           maxUsers: Math.max(0, parseInt(form.maxUsers, 10) || 5),
           maxChannels: Math.max(0, parseInt(form.maxChannels, 10) || 1),
           maxAutomations: Math.max(0, parseInt(form.maxAutomations, 10) || 10),
@@ -331,11 +341,21 @@ export default function PlatformPlansPage() {
 
       {/* Plans Grid */}
       <div className="grid gap-6 md:grid-cols-3">
-        {plans.map((p) => {
+        {[...plans].sort((a, b) => Number(a.audience === "reseller") - Number(b.audience === "reseller")).map((p, index, orderedPlans) => {
           const isFeatured = p.code.toLowerCase() === "pro";
           return (
-            <Card
-              key={p.id}
+            <div key={p.id} className="contents">
+              {(index === 0 || orderedPlans[index - 1]?.audience !== p.audience) && (
+                <div className="md:col-span-3">
+                  <h2 className="text-lg font-bold text-foreground">
+                    {p.audience === "reseller" ? "Planos de Revenda" : "Planos de Usuários Finais"}
+                  </h2>
+                  <p className="text-sm text-muted-foreground">
+                    {p.audience === "reseller" ? "Limites comerciais destinados a parceiros revendedores." : "Planos aplicados diretamente aos clientes finais."}
+                  </p>
+                </div>
+              )}
+              <Card
               className={`border-border bg-card relative flex flex-col justify-between transition-all shadow-sm ${
                 isFeatured ? "ring-2 ring-primary shadow-md" : ""
               } ${!p.isActive ? "opacity-75 bg-muted/20" : ""}`}
@@ -455,7 +475,8 @@ export default function PlatformPlansPage() {
                   </Button>
                 </div>
               </CardContent>
-            </Card>
+              </Card>
+            </div>
           );
         })}
       </div>
@@ -526,6 +547,23 @@ export default function PlatformPlansPage() {
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
                 />
               </div>
+
+              {!editingPlan && (
+                <div>
+                  <label className="text-xs font-semibold text-muted-foreground">Tipo de plano</label>
+                  <select
+                    className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
+                    value={form.audience}
+                    onChange={(e) => setForm({ ...form, audience: e.target.value as FormState["audience"] })}
+                  >
+                    <option value="user">Usuário final</option>
+                    <option value="reseller">Revenda</option>
+                  </select>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Planos de revenda ficam separados abaixo dos planos de usuários e têm limites próprios para parceiros.
+                  </p>
+                </div>
+              )}
 
               <div className="flex items-center gap-2 py-1">
                 <input

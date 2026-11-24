@@ -21,6 +21,7 @@ type RawPlan = {
   description?: string | null;
   is_active: boolean;
   reseller_id?: string | null;
+  audience?: 'user' | 'reseller' | null;
   created_at?: string;
 };
 
@@ -40,7 +41,7 @@ export async function GET(request: Request) {
 
     let query = admin
       .from('plans')
-      .select('id, code, name, description, is_active, reseller_id, created_at')
+      .select('id, code, name, description, is_active, reseller_id, audience, created_at')
       .is('reseller_id', null)
       .order('created_at', { ascending: true });
 
@@ -79,6 +80,7 @@ export async function GET(request: Request) {
         name: p.name,
         description: p.description ?? '',
         isActive: p.is_active,
+        audience: p.audience === 'reseller' ? 'reseller' : 'user',
         limits: {
           maxUsers: Number(limits?.max_users ?? 5),
           maxChannels: Number(limits?.max_channels ?? 1),
@@ -100,6 +102,7 @@ export async function POST(request: Request) {
     await requirePlatformRole('mega_admin');
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     const name = typeof body?.name === 'string' ? body.name.trim() : '';
+    const audience = body?.audience === 'reseller' ? 'reseller' : 'user';
     const code =
       typeof body?.code === 'string'
         ? body.code.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-')
@@ -118,6 +121,7 @@ export async function POST(request: Request) {
         description: typeof body?.description === 'string' ? body.description.trim() : '',
         is_active: body?.isActive !== false,
         reseller_id: null,
+        audience,
       })
       .select('id')
       .single();

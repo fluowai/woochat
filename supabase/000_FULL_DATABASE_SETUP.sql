@@ -1,7 +1,7 @@
 -- ============================================================
 -- WOODESK COMERCIAL (WOOTECH) — SETUP COMPLETO DE BANCO DE DADOS
--- Gerado a partir das migrações 001 a 069+
--- Pode ser colado e executado diretamente no SQL Editor do Supabase
+-- Gerado a partir das migrações 001 a 050
+-- Pode ser executado diretamente no SQL Editor do Supabase
 -- ============================================================
 
 -- ------------------------------------------------------------
@@ -9203,6 +9203,16 @@ CREATE POLICY prospecting_searches_select ON public.prospecting_searches FOR SEL
 
 ALTER TABLE public.plan_limits
   ADD COLUMN IF NOT EXISTS max_prospecting_queries_month integer NOT NULL DEFAULT 100;
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 102_plan_audience.sql
+-- ------------------------------------------------------------
+ALTER TABLE public.plans
+  ADD COLUMN IF NOT EXISTS audience TEXT NOT NULL DEFAULT 'user'
+  CHECK (audience IN ('user', 'reseller'));
+
+CREATE INDEX IF NOT EXISTS idx_plans_audience ON public.plans(audience, is_active);
 
 
 -- ------------------------------------------------------------
