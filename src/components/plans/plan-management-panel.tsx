@@ -221,10 +221,10 @@ export function PlanManagementPanel({ onChanged }: PlanManagementPanelProps) {
         <div>
           <div className="flex items-center gap-2">
             <Layers className="h-5 w-5 text-primary" />
-            <h2 className="text-lg font-bold text-foreground">Gerenciador de Planos e Cotas</h2>
+            <h2 className="text-lg font-bold text-foreground">Planos da Revenda e Cotas</h2>
           </div>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Crie, edite limites de canais WhatsApp, assentos e cotas de IA, ou desative planos.
+            Crie planos próprios para os seus clientes. Eles ficam separados dos planos oficiais da plataforma.
           </p>
         </div>
         {!creating && !editingId && (
@@ -233,6 +233,11 @@ export function PlanManagementPanel({ onChanged }: PlanManagementPanelProps) {
             Criar Novo Plano
           </Button>
         )}
+      </div>
+
+      <div className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-muted-foreground">
+        <strong className="text-foreground">Escopo da revenda:</strong>{' '}
+        alterações feitas aqui afetam somente as contas vinculadas a esta revenda. Os planos oficiais da Wootech permanecem intactos.
       </div>
 
       {/* Form (Create / Edit) */}

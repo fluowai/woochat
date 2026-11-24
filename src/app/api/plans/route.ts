@@ -107,6 +107,8 @@ export async function POST(request: Request) {
     });
 
     if (limitError) {
+      // Evita deixar um plano órfão quando a criação das cotas falhar.
+      await db.from('plans').delete().eq('id', plan.id).eq('reseller_id', access.resellerId);
       return NextResponse.json({ error: limitError.message }, { status: 400 });
     }
 
