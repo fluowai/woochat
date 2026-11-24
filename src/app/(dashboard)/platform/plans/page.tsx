@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { createClient } from "@/lib/supabase/client";
 import { ShieldAlert, Clock, ArrowLeft, Layers, Users, Smartphone, BookUser, Zap, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,41 +21,39 @@ interface PlanItem {
 
 export default function PlatformPlansPage() {
   const { isMegaAdmin, loading: authLoading } = useAuth();
-  const supabase = createClient();
   const [loading, setLoading] = useState(true);
   const [plans, setPlans] = useState<PlanItem[]>([]);
 
   useEffect(() => {
     async function loadPlans() {
       setLoading(true);
-      const { data: plansData } = await supabase
-        .from("plans")
-        .select("*, plan_limits(*)")
-        .is("reseller_id", null);
-
-      if (plansData && plansData.length > 0) {
-        type RawPlanResponse = {
+      const response = await fetch('/api/platform/plans', { cache: 'no-store' });
+      const payload = (await response.json().catch(() => ({}))) as {
+        plans?: Array<{
           id: string;
           code: string;
           name: string;
           description?: string;
-          plan_limits?: Array<{
-            max_users?: number;
-            max_channels?: number;
-            max_contacts?: number;
-            max_automations?: number;
-          }>;
-        };
+          limits?: {
+            maxUsers?: number;
+            maxChannels?: number;
+            maxContacts?: number;
+            maxAutomations?: number;
+          };
+        }>;
+      };
+
+      if (response.ok && payload.plans && payload.plans.length > 0) {
         setPlans(
-          (plansData as unknown as RawPlanResponse[]).map((p) => ({
+          payload.plans.map((p) => ({
             id: p.id,
             code: p.code,
             name: p.name,
             description: p.description,
-            maxUsers: p.plan_limits?.[0]?.max_users ?? 5,
-            maxChannels: p.plan_limits?.[0]?.max_channels ?? 1,
-            maxContacts: p.plan_limits?.[0]?.max_contacts ?? 1000,
-            maxAutomations: p.plan_limits?.[0]?.max_automations ?? 10,
+            maxUsers: p.limits?.maxUsers ?? 5,
+            maxChannels: p.limits?.maxChannels ?? 1,
+            maxContacts: p.limits?.maxContacts ?? 1000,
+            maxAutomations: p.limits?.maxAutomations ?? 10,
           }))
         );
       } else {
@@ -98,7 +95,7 @@ export default function PlatformPlansPage() {
     }
 
     loadPlans();
-  }, [supabase]);
+  }, []);
 
   if (authLoading || loading) {
     return (
@@ -145,7 +142,7 @@ export default function PlatformPlansPage() {
 
       <div className="grid gap-6 md:grid-cols-3">
         {plans.map((p) => {
-          const isFeatured = p.code === "PRO";
+          const isFeatured = p.code.toLowerCase() === "pro";
           return (
             <Card
               key={p.id}
