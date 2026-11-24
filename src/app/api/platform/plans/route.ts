@@ -12,7 +12,7 @@ export async function GET() {
 
     const { data, error } = await admin
       .from('plans')
-      .select('id, code, name, description, is_active, plan_limits(*)')
+      .select('id, code, name, description, is_active')
       .eq('is_active', true)
       .order('created_at', { ascending: true });
 
@@ -34,11 +34,29 @@ export async function GET() {
       name: string;
       description?: string | null;
       is_active: boolean;
-      plan_limits?: RawLimit[] | RawLimit | null;
     };
 
-    const plans = ((data ?? []) as unknown as RawPlan[]).map((p) => {
-      const limits = Array.isArray(p.plan_limits) ? p.plan_limits[0] : p.plan_limits;
+    const rawPlans = (data ?? []) as unknown as RawPlan[];
+    const planIds = rawPlans.map((plan) => plan.id);
+    const { data: limitRows, error: limitsError } = planIds.length
+      ? await admin
+          .from('plan_limits')
+          .select(
+            'plan_id, max_users, max_channels, max_automations, max_contacts, max_ai_tokens_monthly'
+          )
+          .in('plan_id', planIds)
+      : { data: [], error: null };
+
+    if (limitsError) {
+      return NextResponse.json({ error: limitsError.message }, { status: 400 });
+    }
+
+    const limitsByPlan = new Map(
+      (limitRows ?? []).map((limit) => [limit.plan_id, limit as RawLimit])
+    );
+
+    const plans = rawPlans.map((p) => {
+      const limits = limitsByPlan.get(p.id);
       return {
         id: p.id,
         code: p.code,
