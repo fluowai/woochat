@@ -35,8 +35,8 @@ services:
       - NEXT_PUBLIC_BRAND_URL=https://wootech.com.br
 
       # Banco de Dados Supabase (Nuvem Oficial AWS sa-east-1)
-      - NEXT_PUBLIC_SUPABASE_URL=https://tmcwacoaxkjfmlilmolz.supabase.co
-      - NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRtY3dhY29heGtqZm1saWxtb2x6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4NDIxMTYsImV4cCI6MjEwNzQxODExNn0.TP6YSPoAUgJGWGLE8BWjP6OVME3gBsG8uFXZEl6fQtQ
+      - NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL:?defina NEXT_PUBLIC_SUPABASE_URL no .env.local}
+      - NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY:?defina NEXT_PUBLIC_SUPABASE_ANON_KEY no .env.local}
       - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY:?required}
       - SUPABASE_JWT_SECRET=${SUPABASE_JWT_SECRET:?required}
       - DATABASE_URL=${DATABASE_URL:?required}
@@ -47,7 +47,7 @@ services:
       - AUTOMATION_CRON_SECRET=${AUTOMATION_CRON_SECRET:?required}
 
       # E-mail Transacional & Marketing (Resend)
-      - RESEND_API_KEY=${RESEND_API_KEY:-re_placeholder_resend_api_key}
+      - RESEND_API_KEY=${RESEND_API_KEY:?required}
       - RESEND_FROM_EMAIL=${RESEND_FROM_EMAIL:-noreply@woochat.wootech.com.br}
       - RESEND_FROM_NAME=${RESEND_FROM_NAME:-Wootech CRM}
 
@@ -81,8 +81,13 @@ services:
 
       # Voicebox — Motor de Síntese de Voz (TTS), Clonagem Zero-Shot e Transcrição (STT)
       - VOICEBOX_BASE_URL=http://woocrm-voicebox:17493
-      - VOICEBOX_API_KEY=${VOICEBOX_API_KEY:-wootech_voicebox_secret_key_2026}
+      - VOICEBOX_API_KEY=${VOICEBOX_API_KEY:?required}
       - VOICEBOX_DEFAULT_VOICE=${VOICEBOX_DEFAULT_VOICE:-wootech-consultant-pt}
+
+      # Pagamentos e canal webchat (chaves de servidor; nunca no bundle cliente)
+      - ABACATEPAY_API_KEY=${ABACATEPAY_API_KEY:?required}
+      - ABACATEPAY_WEBHOOK_SECRET=${ABACATEPAY_WEBHOOK_SECRET:?required}
+      - WEBCHAT_API_KEY=${WEBCHAT_API_KEY:?required}
 
       # Cache Redis
       - REDIS_URL=redis://woocrm-redis:6379
@@ -404,7 +409,7 @@ services:
       - HOST=0.0.0.0
       - ENVIRONMENT=production
       - HF_HOME=/data/models
-      - VOICEBOX_API_KEY=${VOICEBOX_API_KEY:-wootech_voicebox_secret_key_2026}
+      - VOICEBOX_API_KEY=${VOICEBOX_API_KEY:?required}
       - DEFAULT_TTS_ENGINE=${VOICEBOX_DEFAULT_ENGINE:-kokoro}
       - TZ=America/Sao_Paulo
     volumes:

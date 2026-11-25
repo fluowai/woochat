@@ -4,6 +4,7 @@
  */
 
 import { createHmac } from 'crypto';
+import { constantTimeEqual } from '@/lib/security/constant-time';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EngineInboundWebhookEvent } from './types';
 import { logEngineEvent } from './client';
@@ -26,7 +27,7 @@ export function verifyEngineSignature(
   if (!signatureHeader || !secret) return false;
   try {
     const computed = createHmac('sha256', secret).update(rawBody).digest('hex');
-    return computed === signatureHeader || `sha256=${computed}` === signatureHeader;
+    return constantTimeEqual(signatureHeader, computed) || constantTimeEqual(signatureHeader, `sha256=${computed}`);
   } catch {
     return false;
   }

@@ -35,17 +35,21 @@ function loadEnv() {
 
 loadEnv();
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const dbUrl = process.env.DATABASE_URL;
-
-if (!supabaseUrl || !serviceRoleKey) {
-  console.error('❌ NEXT_PUBLIC_SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY ausentes no .env.local');
-  process.exit(1);
+function requiredEnv(name, minLength = 1) {
+  const value = process.env[name];
+  if (!value || value.trim().length < minLength) {
+    console.error(`❌ Variável obrigatória ausente ou inválida: ${name} (defina no .env.local)`);
+    process.exit(1);
+  }
+  return value;
 }
 
+const supabaseUrl = requiredEnv('NEXT_PUBLIC_SUPABASE_URL');
+const serviceRoleKey = requiredEnv('SUPABASE_SERVICE_ROLE_KEY');
+const dbUrl = requiredEnv('DATABASE_URL');
+
 const targetEmail = process.argv[2] || 'opauloargolo@gmail.com';
-const targetPassword = process.argv[3] || 'Argo@15077399brsc';
+const targetPassword = requiredEnv('NEW_USER_PASSWORD', 12);
 const targetName = process.argv[4] || 'Paulo Argolo';
 
 async function main() {
@@ -172,7 +176,7 @@ async function main() {
     console.log('='.repeat(65));
     console.log(`URL de Login: http://localhost:3000/login`);
     console.log(`Email:        ${targetEmail}`);
-    console.log(`Senha:        ${targetPassword}`);
+    console.log('Senha:        definida via NEW_USER_PASSWORD');
     console.log(`Perfil:       Owner + Mega Admin (Super Admin da Plataforma)`);
     console.log('='.repeat(65));
   } catch (dbErr) {

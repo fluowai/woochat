@@ -27,24 +27,23 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'JSON inválido' }, { status: 400 });
     }
 
-    // Identifica a conta
     const accountId = (accountHeader || parsed.account_id || parsed.accountId) as string;
-    if (!accountId) {
-      return NextResponse.json({ error: 'x-account-id ou account_id é obrigatório.' }, { status: 400 });
+    if (!accountId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(accountId)) {
+      return NextResponse.json({ error: 'x-account-id ou account_id inválido.' }, { status: 400 });
     }
 
-    // Busca o segredo cadastrado para validar assinatura (se configurado)
     const { data: config } = await supabase
       .from('woodesk_engine_configs')
       .select('webhook_secret')
       .eq('account_id', accountId)
       .maybeSingle();
 
-    if (config?.webhook_secret && signature) {
-      const isValid = verifyEngineSignature(rawBody, signature, config.webhook_secret);
-      if (!isValid) {
-        return NextResponse.json({ error: 'Assinatura inválida.' }, { status: 401 });
-      }
+    if (!config?.webhook_secret) {
+      return NextResponse.json({ error: 'Webhook não configurado para esta conta.' }, { status: 503 });
+    }
+
+    if (!verifyEngineSignature(rawBody, signature, config.webhook_secret)) {
+      return NextResponse.json({ error: 'Assinatura inválida.' }, { status: 401 });
     }
 
     const eventPayload: EngineInboundWebhookEvent = {
@@ -64,9 +63,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ result });
   } catch (err) {
     console.error('[API Webhook Engine] Erro:', err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Erro interno ao processar webhook' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Erro interno ao processar webhook' }, { status: 500 });
   }
 }

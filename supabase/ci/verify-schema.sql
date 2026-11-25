@@ -186,6 +186,22 @@ BEGIN
     RAISE EXCEPTION 'public.plan_modules is missing — migration 090 did not apply';
   END IF;
 
+  -- 106 removes the member policies from the Woodesk engine tables.
+  -- They hold bearer tokens and HMAC secrets, so they are server-only.
+  IF EXISTS (
+    SELECT 1 FROM unnest(ARRAY[
+      'public.woodesk_engine_configs',
+      'public.woodesk_flow_bindings',
+      'public.woodesk_engine_logs'
+    ]) AS t(tbl)
+    WHERE has_table_privilege('anon', t.tbl, 'SELECT')
+       OR has_table_privilege('authenticated', t.tbl, 'SELECT')
+       OR NOT has_table_privilege('service_role', t.tbl, 'SELECT')
+  ) THEN
+    RAISE EXCEPTION
+      'a Woodesk engine secret table is still readable by anon/authenticated — migration 106 did not apply';
+  END IF;
+
   RAISE NOTICE 'schema verification passed';
 END
 $$;

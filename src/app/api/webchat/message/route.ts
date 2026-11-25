@@ -6,6 +6,8 @@ import { buildSystemPrompt } from '@/lib/ai/defaults';
 import { retrieveKnowledge } from '@/lib/ai/knowledge';
 import { buildConversationContext } from '@/lib/ai/context';
 import { logAiUsage } from '@/lib/ai/usage';
+import { constantTimeEqual } from '@/lib/security/constant-time';
+import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
 /**
  * POST /api/webchat/message
@@ -16,6 +18,16 @@ import { logAiUsage } from '@/lib/ai/usage';
  */
 export async function POST(request: Request) {
   try {
+    const expectedKey = process.env.WEBCHAT_API_KEY;
+    if (!expectedKey && process.env.NODE_ENV === 'production') {
+      return NextResponse.json({ error: 'Webchat não configurado.' }, { status: 503 });
+    }
+
+    const suppliedKey = request.headers.get('x-webchat-key');
+    if (expectedKey && !constantTimeEqual(suppliedKey, expectedKey)) {
+      return NextResponse.json({ error: 'Não autorizado.' }, { status: 401 });
+    }
+
     const body = await request.json().catch(() => ({}));
     const accountId = String(body?.accountId || '').trim();
     const visitorId = String(body?.visitorId || '').trim();
@@ -30,6 +42,13 @@ export async function POST(request: Request) {
         { error: 'accountId e message são obrigatórios' },
         { status: 400 },
       );
+    }
+
+    const limit = checkRateLimit(`webchat:${accountId}:${visitorId || 'anonymous'}`, RATE_LIMITS.webchat);
+    if (!limit.success) return rateLimitResponse(limit);
+
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(accountId)) {
+      return NextResponse.json({ error: 'accountId inválido' }, { status: 400 });
     }
 
     const db = supabaseAdmin();
@@ -228,11 +247,8 @@ export async function POST(request: Request) {
       },
       typingDelayMs,
     });
-  } catch (err: any) {
+  } catch (err) {
     console.error('[webchat/message] Error:', err);
-    return NextResponse.json(
-      { error: err?.message || 'Erro ao processar mensagem do webchat' },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: 'Erro ao processar mensagem do webchat' }, { status: 500 });
   }
 }

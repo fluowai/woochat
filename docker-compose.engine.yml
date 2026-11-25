@@ -28,7 +28,7 @@ services:
     environment:
       - POSTGRES_DB=${WOODESK_DB_NAME:-chatbotx}
       - POSTGRES_USER=${WOODESK_DB_USER:-chatbotx}
-      - POSTGRES_PASSWORD=${WOODESK_DB_PASSWORD:-secretkey}
+      - POSTGRES_PASSWORD=${WOODESK_DB_PASSWORD:?defina WOODESK_DB_PASSWORD no .env.local}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -d $${POSTGRES_DB} -U $${POSTGRES_USER}"]
       interval: 10s
@@ -67,8 +67,8 @@ services:
       - "${WOODESK_FS_PORT:-9000}:9000"
       - "${WOODESK_FS_CONSOLE_PORT:-9001}:9001"
     environment:
-      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-chatbotx}
-      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-secretkey}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?defina RUSTFS_ACCESS_KEY no .env.local}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?defina RUSTFS_SECRET_KEY no .env.local}
       RUSTFS_API_CORS_ALLOW_ORIGIN: "*"
     volumes:
       - woodesk-fs-data:/data
@@ -87,8 +87,8 @@ services:
       woodesk-filesystem:
         condition: service_healthy
     environment:
-      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-chatbotx}
-      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-secretkey}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?defina RUSTFS_ACCESS_KEY no .env.local}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?defina RUSTFS_SECRET_KEY no .env.local}
     entrypoint: >
       /bin/sh -c "rc alias set local http://woodesk-filesystem:9000
       $${RUSTFS_ACCESS_KEY} $${RUSTFS_SECRET_KEY}; rc mb local/chatbotx
@@ -106,7 +106,7 @@ services:
       dockerfile: apps/javascript-executor/docker/Dockerfile
     restart: unless-stopped
     environment:
-      JAVASCRIPT_EXECUTOR_TOKEN: ${JAVASCRIPT_EXECUTOR_TOKEN:-woodesk-sandbox-secure-token-32chars}
+      JAVASCRIPT_EXECUTOR_TOKEN: ${JAVASCRIPT_EXECUTOR_TOKEN:?defina JAVASCRIPT_EXECUTOR_TOKEN no .env.local}
       MAX_CONCURRENCY: 4
     networks:
       - woo-engine-network
@@ -161,24 +161,24 @@ services:
       # Enterprise Unlocked
       - NEXT_PUBLIC_EDITION=enterprise
       - LICENSE_REFRESH_ENABLED=false
-      - LICENSE_KEY=woodesk-unlocked-master-token
+      - LICENSE_KEY=${WOODESK_LICENSE_KEY:?defina WOODESK_LICENSE_KEY no .env.local}
       # Branding
       - NEXT_PUBLIC_BRAND_NAME=Woodesk Automation Engine
       - NEXT_PUBLIC_BRAND_SHORT=Woodesk
       - NEXT_PUBLIC_BRAND_ORG=Wootech
       - PLATFORM_ADMIN_EMAIL=admin@wootech.com.br
       # Conexões Internas
-      - DATABASE_URL=postgresql://chatbotx:secretkey@woodesk-postgres:5432/chatbotx?schema=public
+      - DATABASE_URL=postgresql://${WOODESK_DB_USER:-chatbotx}:${WOODESK_DB_PASSWORD:?defina WOODESK_DB_PASSWORD no .env.local}@woodesk-postgres:5432/${WOODESK_DB_NAME:-chatbotx}?schema=public
       - REDIS_URL=redis://woodesk-redis:6379
       - JAVASCRIPT_EXECUTOR_URL=http://woodesk-sandbox:3210
-      - JAVASCRIPT_EXECUTOR_TOKEN=${JAVASCRIPT_EXECUTOR_TOKEN:-woodesk-sandbox-secure-token-32chars}
-      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:-VLu1KcS63DTTnZU3Dh/ykI9Ld26YQXy/1IMJdZf/kHI=}
+      - JAVASCRIPT_EXECUTOR_TOKEN=${JAVASCRIPT_EXECUTOR_TOKEN:?defina JAVASCRIPT_EXECUTOR_TOKEN no .env.local}
+      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:?defina BETTER_AUTH_SECRET no .env.local}
       - BETTER_AUTH_URL=${BETTER_AUTH_URL:-http://localhost:3123}
-      - ENCRYPTION_KEY=${ENCRYPTION_KEY:-16fca8032c77c99a42197a57bce0cf1275c110ab1385f8eb6942665ed317a973}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:?defina ENCRYPTION_KEY no .env.local}
       - S3_ENDPOINT=http://woodesk-filesystem:9000
       - S3_REGION=us-east-1
-      - S3_ACCESS_KEY_ID=chatbotx
-      - S3_SECRET_ACCESS_KEY=secretkey
+      - S3_ACCESS_KEY_ID=${RUSTFS_ACCESS_KEY:?defina RUSTFS_ACCESS_KEY no .env.local}
+      - S3_SECRET_ACCESS_KEY=${RUSTFS_SECRET_KEY:?defina RUSTFS_SECRET_KEY no .env.local}
       - S3_BUCKET_NAME=chatbotx
       - S3_PUBLIC_BASE_URL=http://localhost:9000/chatbotx
     networks:
@@ -207,11 +207,11 @@ services:
       - WOODESK_CHANNEL_MODE=external_wacrm
       - NEXT_PUBLIC_EDITION=enterprise
       - LICENSE_REFRESH_ENABLED=false
-      - DATABASE_URL=postgresql://chatbotx:secretkey@woodesk-postgres:5432/chatbotx?schema=public
+      - DATABASE_URL=postgresql://${WOODESK_DB_USER:-chatbotx}:${WOODESK_DB_PASSWORD:?defina WOODESK_DB_PASSWORD no .env.local}@woodesk-postgres:5432/${WOODESK_DB_NAME:-chatbotx}?schema=public
       - REDIS_URL=redis://woodesk-redis:6379
       - JAVASCRIPT_EXECUTOR_URL=http://woodesk-sandbox:3210
-      - JAVASCRIPT_EXECUTOR_TOKEN=${JAVASCRIPT_EXECUTOR_TOKEN:-woodesk-sandbox-secure-token-32chars}
-      - ENCRYPTION_KEY=${ENCRYPTION_KEY:-16fca8032c77c99a42197a57bce0cf1275c110ab1385f8eb6942665ed317a973}
+      - JAVASCRIPT_EXECUTOR_TOKEN=${JAVASCRIPT_EXECUTOR_TOKEN:?defina JAVASCRIPT_EXECUTOR_TOKEN no .env.local}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:?defina ENCRYPTION_KEY no .env.local}
     networks:
       - woo-engine-network
       - sandbox-internal-network

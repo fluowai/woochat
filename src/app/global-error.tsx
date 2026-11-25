@@ -13,7 +13,9 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error("[WooChat Global Root Error]:", error);
+    if (process.env.NODE_ENV !== "production") {
+      console.error("[WooChat Global Root Error]:", error);
+    }
   }, [error]);
 
   return (
@@ -45,7 +47,10 @@ export default function GlobalError({
             </Button>
           </div>
 
-          <div className="pt-4 border-t border-zinc-800/80 text-[11px] text-zinc-500">
+          <div className="pt-4 border-t border-zinc-800/80 text-[11px] text-zinc-500 space-y-1">
+            {error.digest && (
+              <p className="break-all">ID de correlação: {error.digest}</p>
+            )}
             <span>WooChat by Wootech — Plataforma Oficial</span>
           </div>
         </div>

@@ -23,11 +23,14 @@ export default function ErrorBoundary({
   reset: () => void;
 }) {
   const [showDetails, setShowDetails] = useState(false);
+  const isDevelopment = process.env.NODE_ENV !== "production";
 
   useEffect(() => {
     // Log the error for observability
-    console.error("[WooChat Application Error]:", error);
-  }, [error]);
+    if (isDevelopment) {
+      console.error("[WooChat Application Error]:", error);
+    }
+  }, [error, isDevelopment]);
 
   return (
     <div className="relative min-h-screen w-full bg-background flex flex-col items-center justify-between p-6 sm:p-10 overflow-hidden selection:bg-primary/20">
@@ -98,21 +101,29 @@ export default function ErrorBoundary({
 
           {showDetails && (
             <div className="mt-3 rounded-xl border border-border/80 bg-muted/50 p-4 text-left font-mono text-xs text-foreground/90 space-y-2 animate-in fade-in-50 duration-200">
-              <div className="flex justify-between items-center text-muted-foreground text-[11px] pb-1 border-b border-border/60">
-                <span>Mensagem:</span>
+              <div className="flex justify-between items-center gap-2 text-muted-foreground text-[11px] pb-1 border-b border-border/60">
+                <span>Informações técnicas</span>
                 {error.digest && (
-                  <span className="text-[10px] bg-muted px-1.5 py-0.5 rounded">
-                    Digest: {error.digest}
+                  <span className="text-[10px] bg-muted px-1.5 py-0.5 rounded break-all">
+                    ID de correlação: {error.digest}
                   </span>
                 )}
               </div>
-              <p className="text-destructive break-words font-medium">
-                {error.message || "Erro desconhecido na aplicação."}
-              </p>
-              {error.stack && (
-                <pre className="max-h-36 overflow-auto text-[10px] text-muted-foreground leading-tight pt-2 border-t border-border/40">
-                  {error.stack}
-                </pre>
+              {isDevelopment ? (
+                <>
+                  <p className="text-destructive break-words font-medium">
+                    {error.message || "Erro desconhecido na aplicação."}
+                  </p>
+                  {error.stack && (
+                    <pre className="max-h-36 overflow-auto text-[10px] text-muted-foreground leading-tight pt-2 border-t border-border/40">
+                      {error.stack}
+                    </pre>
+                  )}
+                </>
+              ) : (
+                <p className="text-muted-foreground">
+                  Detalhes do erro omitidos em produção. Informe o ID de correlação ao suporte.
+                </p>
               )}
             </div>
           )}

@@ -3,18 +3,27 @@ const { createClient } = require('@supabase/supabase-js');
 const pg = require('pg');
 require('dotenv').config({ path: '.env.local' });
 
+function requiredEnv(name, minLength = 1) {
+  const value = process.env[name];
+  if (!value || value.trim().length < minLength) {
+    console.error(`❌ Variável obrigatória ausente ou inválida: ${name} (defina no .env.local)`);
+    process.exit(1);
+  }
+  return value;
+}
+
 const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY,
+  requiredEnv('NEXT_PUBLIC_SUPABASE_URL'),
+  requiredEnv('SUPABASE_SERVICE_ROLE_KEY'),
   { auth: { autoRefreshToken: false, persistSession: false } }
 );
 
 const pgClient = new pg.Client({
-  connectionString: process.env.DATABASE_URL,
+  connectionString: requiredEnv('DATABASE_URL'),
   ssl: { rejectUnauthorized: false }
 });
 
-const DEFAULT_PASSWORD = 'Wootech2026!';
+const DEFAULT_PASSWORD = requiredEnv('TEST_USER_PASSWORD', 12);
 
 const TIER_USERS = [
   {
@@ -203,7 +212,7 @@ async function run() {
     results.push({
       Nível: config.tier.split(' ')[1] + ' ' + config.tier.split(' ')[2],
       Email: config.email,
-      Senha: config.password,
+      Senha: 'definida via TEST_USER_PASSWORD',
       Rota_Inicial: config.targetLanding,
       Empresa: config.tenantAccount === 'matriz' ? 'Wootech Operações Matriz' : 'Empresa Prime Soluções',
     });

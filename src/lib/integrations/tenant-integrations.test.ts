@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
-import {
-  testIntegrationConnection,
-  type IntegrationProviderType,
-} from './tenant-integrations';
+import { testIntegrationConnection } from './tenant-integrations';
+
+vi.mock('node:dns/promises', () => ({
+  lookup: vi.fn(async () => [{ address: '93.184.216.34', family: 4 }]),
+}));
 
 describe('Tenant Integrations Service', () => {
   it('validates google_places connection testing with missing key', async () => {
@@ -96,5 +97,61 @@ describe('Tenant Integrations Service', () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  it('blocks localhost custom LLM endpoints before fetching', async () => {
+    const originalFetch = globalThis.fetch;
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock;
+
+    try {
+      const res = await testIntegrationConnection(
+        'ai_provider',
+        { apiKey: 'sk-test' },
+        { provider: 'custom', baseUrl: 'http://127.0.0.1:11434/v1' }
+      );
+      expect(res.ok).toBe(false);
+      expect(res.message).toMatch(/SSRF|bloqueada/i);
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('blocks private Minha Receita and Stone base URLs', async () => {
+    const originalFetch = globalThis.fetch;
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock;
+
+    try {
+      const cnpj = await testIntegrationConnection(
+        'cnpj_provider',
+        {},
+        { provider: 'minhareceita', baseUrl: 'http://192.168.1.10' }
+      );
+      const stone = await testIntegrationConnection(
+        'payment_provider',
+        { accessToken: 'token' },
+        { provider: 'stone_infinity_pay', baseUrl: 'http://169.254.169.254' }
+      );
+
+      expect(cnpj.ok).toBe(false);
+      expect(stone.ok).toBe(false);
+      expect(cnpj.message).toMatch(/SSRF|bloqueada/i);
+      expect(stone.message).toMatch(/SSRF|bloqueada/i);
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('blocks non-http webhook URLs', async () => {
+    const res = await testIntegrationConnection(
+      'webhook',
+      { url: 'file:///etc/passwd' },
+      {}
+    );
+    expect(res.ok).toBe(false);
+    expect(res.message).toMatch(/bloqueada|inválida/i);
   });
 });

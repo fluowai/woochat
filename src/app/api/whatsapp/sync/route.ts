@@ -16,17 +16,18 @@ export async function POST(request: NextRequest) {
   try {
     const supabase = await createServerClient();
     const {
-      data: { session: authSession },
-    } = await supabase.auth.getSession();
+      data: { user: authUser },
+      error: authError,
+    } = await supabase.auth.getUser();
 
-    if (!authSession?.user) {
+    if (authError || !authUser) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     const { data: profile } = await supabase
       .from('profiles')
       .select('id,account_id')
-      .eq('id', authSession.user.id)
+      .eq('id', authUser.id)
       .maybeSingle();
 
     const accountId = profile?.account_id;
@@ -77,7 +78,7 @@ export async function POST(request: NextRequest) {
       if (!ownerUserId) {
         ownerUserId = await resolveAuditUserId(db, accountId).catch(() => null);
       }
-      if (!ownerUserId) ownerUserId = authSession.user.id;
+      if (!ownerUserId) ownerUserId = authUser.id;
 
       const sessionName = channel.phone_number_id;
       try {

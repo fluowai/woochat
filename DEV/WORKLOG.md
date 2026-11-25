@@ -2288,8 +2288,8 @@ Formato: `[data] o quê · por quê · arquivos`.
   - Página `/login` validada via Browser Subagent: carregamento 100% íntegro, branding Wootech renderizado, zero erros de console.
 - **Provisionamento de Usuários e Validação de Todos os Níveis do Sistema**:
   - Usuários reais criados e sincronizados no Supabase Auth + PostgreSQL:
-    - Master Admin (`admin@wootech.com.br` / `Wootech2026!`): Papéis de `owner` na conta, `mega_admin` em `platform_members`, e `super_admin` em `reseller_members` para o parceiro revendedor `Wootech Parceiro Alpha`.
-    - Agente (`agente@wootech.com.br` / `Wootech2026!`): Papel de `agent` operacional.
+    - Master Admin (`admin@wootech.com.br`, senha via `TEST_USER_PASSWORD`): Papéis de `owner` na conta, `mega_admin` em `platform_members`, e `super_admin` em `reseller_members` para o parceiro revendedor `Wootech Parceiro Alpha`.
+    - Agente (`agente@wootech.com.br`, senha via `TEST_USER_PASSWORD`): Papel de `agent` operacional.
     - Modo Mock Demonstração Instantânea: `admin@woodesk.com` / `admin`.
   - Validação completa via Browser Subagent executando todas as rotas e funções:
     - Autenticação e entrada no Dashboard (`/dashboard`).

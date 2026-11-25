@@ -1,4 +1,10 @@
 async function testEndpoints() {
+  const apiKey = process.env.WA_AKG_API_KEY;
+  if (!apiKey || !apiKey.trim()) {
+    console.error('❌ Variável obrigatória ausente: WA_AKG_API_KEY');
+    process.exit(1);
+  }
+
   const urls = [
     'https://wa.wootech.com.br',
     'http://core.wootech.com.br:3001'
@@ -9,7 +15,7 @@ async function testEndpoints() {
     for (const path of ['/api/sessions', '/api/docs', '/api/swagger.json', '/health', '/api/chats', '/api/contacts']) {
       try {
         const res = await fetch(`${base}${path}`, {
-          headers: { 'X-API-Key': 'wootech-akg-secret-key-123' },
+          headers: { 'X-API-Key': apiKey },
           signal: AbortSignal.timeout(5000)
         });
         console.log(`GET ${path}: ${res.status} ${res.statusText}`);

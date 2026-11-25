@@ -34,8 +34,8 @@ services:
       - NEXT_PUBLIC_BRAND_URL=https://wootech.com.br
 
       # Banco de Dados Supabase (Nuvem Oficial AWS sa-east-1)
-      - NEXT_PUBLIC_SUPABASE_URL=https://tmcwacoaxkjfmlilmolz.supabase.co
-      - NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRtY3dhY29heGtqZm1saWxtb2x6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4NDIxMTYsImV4cCI6MjEwNzQxODExNn0.TP6YSPoAUgJGWGLE8BWjP6OVME3gBsG8uFXZEl6fQtQ
+      - NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL:?defina NEXT_PUBLIC_SUPABASE_URL no ambiente}
+      - NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY:?defina NEXT_PUBLIC_SUPABASE_ANON_KEY no ambiente}
       - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY:?required}
       - SUPABASE_JWT_SECRET=${SUPABASE_JWT_SECRET:?required}
       - DATABASE_URL=${DATABASE_URL:?required}
@@ -44,6 +44,9 @@ services:
       - ENCRYPTION_KEY=${ENCRYPTION_KEY:?required}
       - META_APP_SECRET=${META_APP_SECRET:?required}
       - AUTOMATION_CRON_SECRET=${AUTOMATION_CRON_SECRET:?required}
+      - ABACATEPAY_API_KEY=${ABACATEPAY_API_KEY:?required}
+      - ABACATEPAY_WEBHOOK_SECRET=${ABACATEPAY_WEBHOOK_SECRET:?required}
+      - WEBCHAT_API_KEY=${WEBCHAT_API_KEY:?required}
 
       # E-mail Transacional & Marketing (Resend)
       - RESEND_API_KEY=${RESEND_API_KEY:?required}
@@ -65,7 +68,7 @@ services:
 
       # Voicebox — Motor de Síntese de Voz (TTS), Clonagem Zero-Shot e Transcrição (STT)
       - VOICEBOX_BASE_URL=http://woocrm-voicebox:17493
-      - VOICEBOX_API_KEY=wootech-voicebox-secret-key-2026
+      - VOICEBOX_API_KEY=${VOICEBOX_API_KEY:?defina VOICEBOX_API_KEY no ambiente}
       - VOICEBOX_DEFAULT_VOICE=wootech-consultant-pt
 
       # Cache Redis
@@ -280,8 +283,8 @@ services:
     environment:
       - REGISTRY_PROXY_REMOTEURL=https://ghcr.io
       - REGISTRY_PROXY_USERNAME=fluowai
-      # Substitua este marcador pelo token GitHub com permissao read:packages.
-      - REGISTRY_PROXY_PASSWORD=COLE_SEU_TOKEN_GITHUB_AQUI
+      # Token GitHub com permissao read:packages, fornecido pelo ambiente.
+      - REGISTRY_PROXY_PASSWORD=${GHCR_TOKEN:?defina GHCR_TOKEN no ambiente}
       - REGISTRY_STORAGE_DELETE_ENABLED=false
     volumes:
       - woocrm-hub-data:/var/lib/registry
@@ -328,7 +331,7 @@ services:
       - HOST=0.0.0.0
       - ENVIRONMENT=production
       - HF_HOME=/data/models
-      - VOICEBOX_API_KEY=wootech-voicebox-secret-key-2026
+      - VOICEBOX_API_KEY=${VOICEBOX_API_KEY:?defina VOICEBOX_API_KEY no ambiente}
       - DEFAULT_TTS_ENGINE=kokoro
       - TZ=America/Sao_Paulo
     volumes:

@@ -41,6 +41,8 @@ describe('SaaS Quotas and Limits', () => {
     expect(session.checkoutUrl).toContain('https://woodesk.example/success')
 
     expect(gateway.verifyWebhookSignature('payload', 'sig_test_secret', 'test_secret')).toBe(true)
+    expect(gateway.verifyWebhookSignature('payload', 'any_long_signature', 'test_secret')).toBe(false)
     expect(gateway.verifyWebhookSignature('payload', '', 'test_secret')).toBe(false)
+    expect(gateway.verifyWebhookSignature('payload', 'sig_test_secret', '')).toBe(false)
   })
 })

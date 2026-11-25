@@ -14,7 +14,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { execSync } from 'node:child_process';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -53,8 +52,11 @@ Uso:
 
 Opções:
   --url <postgres_url>  Connection string PostgreSQL a utilizar
-                        (tem prioridade sobre DATABASE_URL)
+                         (tem prioridade sobre DATABASE_URL)
   -h, --help            Mostra esta ajuda
+
+TLS: verificação do certificado é obrigatória por padrão. Para desenvolvimento
+local com um certificado autoassinado, defina MIGRATIONS_ALLOW_INSECURE_TLS=true.
 `);
 }
 
@@ -136,27 +138,29 @@ console.log('='.repeat(65));
 
 const files = generateCombinedSql();
 
-// 3. Obter ou instalar 'pg'
+// 3. Carregar 'pg' (nunca instalar dependências em runtime)
 async function getPgClient() {
   try {
     const pg = await import('pg');
     return pg.default || pg;
   } catch {
-    console.log('📦 Pacote "pg" não encontrado localmente. Instalando automaticamente...');
-    try {
-      execSync('npm install --save-dev pg @types/pg', { cwd: projectRoot, stdio: 'inherit' });
-      const pg = await import('pg');
-      return pg.default || pg;
-    } catch (installErr) {
-      console.error('\n❌ Não foi possível instalar o pacote "pg" automaticamente.');
-      console.error('Execute manualmente: npm install --save-dev pg');
-      throw installErr;
-    }
+    throw new Error('Dependência "pg" ausente. Instale manualmente com: npm install --save-dev pg');
   }
 }
 
+const allowInsecureTls = process.env.MIGRATIONS_ALLOW_INSECURE_TLS === 'true';
+if (allowInsecureTls) {
+  console.warn('⚠️ MIGRATIONS_ALLOW_INSECURE_TLS=true — a verificação do certificado TLS está DESATIVADA (uso exclusivo em dev).');
+}
+
 async function run() {
-  const pg = await getPgClient();
+  let pg;
+  try {
+    pg = await getPgClient();
+  } catch (err) {
+    console.error(`\n❌ ${err.message}`);
+    process.exit(1);
+  }
   const { Client } = pg;
 
   // Lista de URLs para tentar (pooler porta 6543 -> pooler porta 5432 sessão)
@@ -174,7 +178,7 @@ async function run() {
     try {
       client = new Client({
         connectionString: url,
-        ssl: { rejectUnauthorized: false },
+        ssl: { rejectUnauthorized: !allowInsecureTls },
         connectionTimeoutMillis: 10000
       });
       await client.connect();
@@ -230,14 +234,23 @@ async function run() {
       const sql = rawSql.replace(/^\uFEFF/, '');
 
       try {
+        // O arquivo e o seu registro são atômicos: se qualquer declaração
+        // falhar, o ROLLBACK desfaz tudo e a migração não fica marcada.
+        await client.query('BEGIN');
         await client.query(sql);
         await client.query(
           'INSERT INTO public._woodesk_migrations (filename) VALUES ($1)',
           [file]
         );
+        await client.query('COMMIT');
         console.log(`✅ [Sucesso]     ${file}`);
         appliedCount++;
       } catch (sqlErr) {
+        try {
+          await client.query('ROLLBACK');
+        } catch (rollbackErr) {
+          console.error(`⚠️ Falha ao reverter a transação de ${file}: ${rollbackErr.message}`);
+        }
         console.error(`\n❌ Falha na migração ${file}:`);
         console.error(sqlErr.message);
         throw sqlErr;

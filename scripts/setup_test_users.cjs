@@ -3,14 +3,25 @@ const { createClient } = require('@supabase/supabase-js');
 const pg = require('pg');
 require('dotenv').config({ path: '.env.local' });
 
+function requiredEnv(name, minLength = 1) {
+  const value = process.env[name];
+  if (!value || value.trim().length < minLength) {
+    console.error(`❌ Variável obrigatória ausente ou inválida: ${name} (defina no .env.local)`);
+    process.exit(1);
+  }
+  return value;
+}
+
 const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY,
+  requiredEnv('NEXT_PUBLIC_SUPABASE_URL'),
+  requiredEnv('SUPABASE_SERVICE_ROLE_KEY'),
   { auth: { autoRefreshToken: false, persistSession: false } }
 );
 
+const testPassword = requiredEnv('TEST_USER_PASSWORD', 12);
+
 const pgClient = new pg.Client({
-  connectionString: process.env.DATABASE_URL,
+  connectionString: requiredEnv('DATABASE_URL'),
   ssl: { rejectUnauthorized: false }
 });
 
@@ -28,7 +39,7 @@ async function setup() {
     console.log('Creating admin@wootech.com.br...');
     const { data: created, error: createErr } = await supabaseAdmin.auth.admin.createUser({
       email: 'admin@wootech.com.br',
-      password: 'Wootech2026!',
+      password: testPassword,
       email_confirm: true,
       user_metadata: { full_name: 'Paulo Wootech Master' }
     });
@@ -38,7 +49,7 @@ async function setup() {
   } else {
     console.log('Updating password for admin@wootech.com.br...');
     const { data: updated, error: updErr } = await supabaseAdmin.auth.admin.updateUserById(adminUser.id, {
-      password: 'Wootech2026!',
+      password: testPassword,
       email_confirm: true,
       user_metadata: { full_name: 'Paulo Wootech Master' }
     });
@@ -53,7 +64,7 @@ async function setup() {
     console.log('Creating agente@wootech.com.br...');
     const { data: created, error: createErr } = await supabaseAdmin.auth.admin.createUser({
       email: 'agente@wootech.com.br',
-      password: 'Wootech2026!',
+      password: testPassword,
       email_confirm: true,
       user_metadata: { full_name: 'Agente Atendimento' }
     });
@@ -62,7 +73,7 @@ async function setup() {
     console.log('Created agent:', agentUser.id);
   } else {
     const { data: updated, error: updErr } = await supabaseAdmin.auth.admin.updateUserById(agentUser.id, {
-      password: 'Wootech2026!',
+      password: testPassword,
       email_confirm: true,
       user_metadata: { full_name: 'Agente Atendimento' }
     });

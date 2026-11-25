@@ -30,6 +30,8 @@ export interface PaymentWebhookEvent {
   currency?: string
 }
 
+import { constantTimeEqual } from '@/lib/security/constant-time';
+
 export class PaymentGateway {
   constructor(private readonly provider: PaymentProviderId = 'sandbox') {}
 
@@ -54,9 +56,8 @@ export class PaymentGateway {
 
   verifyWebhookSignature(rawPayload: string, signature: string, secret: string): boolean {
     if (!secret || !signature) return false
-    // In sandbox, require matching non-empty test secret
     if (this.provider === 'sandbox') {
-      return signature === `sig_${secret}` || signature.length >= 10
+      return constantTimeEqual(signature, `sig_${secret}`)
     }
     return false
   }

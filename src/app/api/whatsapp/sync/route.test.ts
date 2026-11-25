@@ -31,8 +31,9 @@ const state = vi.hoisted(() => ({
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({
     auth: {
-      getSession: async () => ({
-        data: { session: { user: state.user } },
+      getUser: async () => ({
+        data: { user: state.user },
+        error: null,
       }),
     },
     from: (table: string) => ({

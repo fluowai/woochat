@@ -2709,6 +2709,7 @@
       "nameRequired": "플로우 이름은 필수입니다.",
       "entryRequired": "활성화하기 전에 시작 노드를 선택하세요.",
       "needsNode": "활성화하려면 플로우에 노드가 하나 이상 있어야 합니다.",
+      "pipelineRequired": "활성화하기 전에 이 퍼널을 CRM 파이프라인에 연결하세요.",
       "entryMissing": "시작 노드 \"{id}\"이(가) 존재하지 않습니다.",
       "duplicateNodeKey": "중복된 node_key \"{key}\".",
       "unreachable": "노드 \"{key}\"은(는) 시작 노드에서 도달할 수 없습니다.",

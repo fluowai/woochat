@@ -20,4 +20,5 @@ CREATE TABLE IF NOT EXISTS pix_payments (
 CREATE INDEX IF NOT EXISTS pix_payments_flow_run_idx ON pix_payments(flow_run_id);
 CREATE INDEX IF NOT EXISTS pix_payments_account_status_idx ON pix_payments(account_id, status);
 ALTER TABLE pix_payments ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS pix_payments_member_select ON pix_payments;
 CREATE POLICY pix_payments_member_select ON pix_payments FOR SELECT USING (is_account_member(account_id));

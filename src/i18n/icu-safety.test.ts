@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createTranslator } from 'next-intl';
@@ -30,19 +30,21 @@ function icuHostileKeys(): string[] {
       for (const [k, v] of Object.entries(node)) walk(v, path ? `${path}.${k}` : k);
       return;
     }
-    if (typeof node === 'string') leaves.push(path);
+    if (typeof node === 'string' && /[<{}]/.test(node)) leaves.push(path);
   };
   walk(catalogue, '');
 
+  let code = '';
+  const t = createTranslator({
+    locale: 'en',
+    messages: catalogue,
+    onError: (err) => {
+      code = err.code;
+    },
+  });
+
   return leaves.filter((key) => {
-    let code = '';
-    const t = createTranslator({
-      locale: 'en',
-      messages: catalogue,
-      onError: (err) => {
-        code = err.code;
-      },
-    });
+    code = '';
     t(key as never);
     // INVALID_MESSAGE only — the parser could not read the string at all,
     // so no call site can rescue it. Deliberately excludes FORMATTING_ERROR,
@@ -54,10 +56,10 @@ function icuHostileKeys(): string[] {
 }
 
 function tsxFiles(dir: string): string[] {
-  return readdirSync(dir).flatMap((entry) => {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) return tsxFiles(full);
-    return full.endsWith('.tsx') ? [full] : [];
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) return tsxFiles(full);
+    return entry.name.endsWith('.tsx') ? [full] : [];
   });
 }
 
@@ -70,10 +72,16 @@ describe('ICU-hostile strings are not read with plain t()', () => {
       // has broken, and the test would pass vacuously.
       expect(hostile.length).toBeGreaterThan(0);
 
-      const sources = tsxFiles(SRC).map((path) => ({
-        path,
-        text: readFileSync(path, 'utf8'),
-      }));
+      const sources = tsxFiles(SRC).map((path) => {
+        const text = readFileSync(path, 'utf8');
+        return {
+          path,
+          text,
+          namespaces: [...text.matchAll(/useTranslations\(\s*['"]([^'"]+)['"]/g)].map(
+            (m) => m[1],
+          ),
+        };
+      });
 
       const offenders: string[] = [];
 
@@ -81,20 +89,20 @@ describe('ICU-hostile strings are not read with plain t()', () => {
         const namespace = key.slice(0, key.lastIndexOf('.'));
         const leaf = key.slice(key.lastIndexOf('.') + 1);
 
-        for (const { path, text } of sources) {
+        // A plain call: `t('leaf')` or `t("a.leaf")`, but not `.raw(` / `.rich(`.
+        const plainCall = new RegExp(
+          String.raw`(?<![.\w])t\(\s*['"](?:[\w.]+\.)?${leaf}['"]`,
+        );
+
+        for (const { path, text, namespaces } of sources) {
           // Leaf names repeat across namespaces ('delete', 'desc', …), so only
           // consider a file that actually opens this key's namespace. The call
           // may use a trailing sub-path (useTranslations('Settings.templates')
           // + t('config.foo')), so match on any namespace prefix.
-          const opensNamespace = [...text.matchAll(/useTranslations\(\s*['"]([^'"]+)['"]/g)].some(
-            (m) => namespace === m[1] || namespace.startsWith(`${m[1]}.`),
-          );
-          if (!opensNamespace) continue;
+          if (!namespaces.some((ns) => namespace === ns || namespace.startsWith(`${ns}.`))) {
+            continue;
+          }
 
-          // A plain call: `t('leaf')` or `t("a.leaf")`, but not `.raw(` / `.rich(`.
-          const plainCall = new RegExp(
-            String.raw`(?<![.\w])t\(\s*['"](?:[\w.]+\.)?${leaf}['"]`,
-          );
           if (plainCall.test(text)) {
             offenders.push(`${key} — plain t() in ${path.replace(process.cwd() + '/', '')}`);
           }

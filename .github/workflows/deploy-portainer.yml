@@ -53,8 +53,37 @@ env:
   COMPOSE_FILE: docker-compose.portainer.yml
 
 jobs:
+  verify:
+    name: Verificar código (lint, tipos, testes, build)
+    runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Checagem de tipos
+        run: npm run typecheck
+
+      - name: Testes
+        run: npm test
+
+      - name: Build Next.js
+        run: npm run build
+
   build:
     name: Construir e publicar a imagem
+    needs: verify
     runs-on: ubuntu-latest
     outputs:
       # A tag do commit é imutável: é ela que vai para a stack, para que
@@ -152,11 +181,12 @@ jobs:
             echo "tentativa ${attempt}/20 — o registry respondeu ${code}"
             sleep 6
           done
-          echo "::warning::a imagem ainda não aparece no registry — o pull no Portainer pode falhar"
+          echo "::error::a imagem ainda não aparece no registry — o pull no Portainer vai falhar"
+          exit 1
 
   deploy:
     name: Criar/atualizar a stack no Portainer
-    needs: build
+    needs: [build, verify]
     runs-on: ubuntu-latest
     environment: production
     # Opt-in: enquanto a stack for criada à mão na UI do Portainer, este
@@ -192,24 +222,30 @@ jobs:
           TYPEBOT_ENCRYPTION_SECRET: ${{ secrets.TYPEBOT_ENCRYPTION_SECRET }}
           ABACATEPAY_API_KEY: ${{ secrets.ABACATEPAY_API_KEY }}
           ABACATEPAY_WEBHOOK_SECRET: ${{ secrets.ABACATEPAY_WEBHOOK_SECRET }}
+          WEBCHAT_API_KEY: ${{ secrets.WEBCHAT_API_KEY }}
+          VOICEBOX_API_KEY: ${{ secrets.VOICEBOX_API_KEY }}
         run: |
           umask 077
           env_file="$RUNNER_TEMP/stack.env"
           : > "$env_file"
+          missing=0
           for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY \
                       SUPABASE_SERVICE_ROLE_KEY SUPABASE_JWT_SECRET DATABASE_URL \
                       ENCRYPTION_KEY META_APP_SECRET AUTOMATION_CRON_SECRET \
                       WAHA_API_KEY WAHA_WEBHOOK_SECRET WAHA_DASHBOARD_PASSWORD \
                       MINIO_ACCESS_KEY MINIO_SECRET_KEY RESEND_API_KEY \
                       TYPEBOT_DB_PASSWORD TYPEBOT_ENCRYPTION_SECRET \
-                      ABACATEPAY_API_KEY ABACATEPAY_WEBHOOK_SECRET; do
+                      ABACATEPAY_API_KEY ABACATEPAY_WEBHOOK_SECRET \
+                      WEBCHAT_API_KEY VOICEBOX_API_KEY; do
             value="${!name:-}"
             if [ -z "$value" ]; then
-              echo "::warning::o segredo $name não está definido — a stack vai ficar sem ele"
+              echo "::error::o segredo $name não está definido no repositório (Settings → Secrets and variables → Actions)"
+              missing=1
               continue
             fi
             printf '%s=%s\n' "$name" "$value" >> "$env_file"
           done
+          [ "$missing" = "0" ] || exit 1
           wc -l "$env_file"
 
       - name: Publicar a stack no Portainer
@@ -241,4 +277,5 @@ jobs:
             echo "tentativa ${attempt}/6 sem resposta — a tentar de novo"
             sleep 20
           done
-          echo "::warning::a aplicação não respondeu em ${APP_HEALTH_URL} — a stack pode ainda estar a arrancar"
+          echo "::error::a aplicação não respondeu em ${APP_HEALTH_URL} após 6 tentativas"
+          exit 1

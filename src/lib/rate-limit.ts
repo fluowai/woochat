@@ -180,6 +180,7 @@ export const RATE_LIMITS = {
    *  3 requests per 15 minutes prevents abuse while allowing legitimate
    *  users to retry a few times. */
   emailVerify: { limit: 3, windowMs: 15 * 60_000 },
+  webchat: { limit: 20, windowMs: 60_000 },
 } as const;
 
 /** Test-only helper. Clears the in-memory state so unit tests don't

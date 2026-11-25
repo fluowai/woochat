@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { __resetRateLimitForTests } from '@/lib/rate-limit';
 import { POST as postWebchatMessage } from './route';
 
 vi.mock('@/lib/ai/admin-client', () => ({
@@ -31,12 +32,14 @@ vi.mock('@/lib/ai/usage', () => ({
 describe('Webchat Message API (Omnichannel)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    __resetRateLimitForTests();
+    process.env.WEBCHAT_API_KEY = 'webchat-test-key';
   });
 
   it('validates required fields (accountId and message)', async () => {
     const req = new Request('http://localhost/api/webchat/message', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-webchat-key': 'webchat-test-key' },
       body: JSON.stringify({ message: 'Olá' }),
     });
 
@@ -44,6 +47,17 @@ describe('Webchat Message API (Omnichannel)', () => {
     expect(res.status).toBe(400);
     const data = await res.json();
     expect(data.error).toBeDefined();
+  });
+
+  it('rejects requests without a valid widget key', async () => {
+    const req = new Request('http://localhost/api/webchat/message', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-webchat-key': 'wrong-key' },
+      body: JSON.stringify({ accountId: 'acc-123', message: 'Olá' }),
+    });
+
+    const res = await postWebchatMessage(req);
+    expect(res.status).toBe(401);
   });
 
   it('creates contact, conversation with channel_type=webchat and returns reply with typingDelayMs', async () => {
@@ -150,9 +164,9 @@ describe('Webchat Message API (Omnichannel)', () => {
 
     const req = new Request('http://localhost/api/webchat/message', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-webchat-key': 'webchat-test-key' },
       body: JSON.stringify({
-        accountId: 'acc-123',
+        accountId: '22222222-2222-4222-8222-222222222222',
         visitorId: 'visitor-abc-1',
         visitorName: 'Carlos Silva',
         message: 'Gostaria de saber mais sobre a plataforma',

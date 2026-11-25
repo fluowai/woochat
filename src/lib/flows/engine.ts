@@ -960,6 +960,7 @@ async function advanceFromNodeKey(
   run: FlowRunRow,
   startNodeKey: string,
   nodes: Map<string, FlowNodeRow>,
+  suppressCompletionMessage = false,
 ): Promise<{ outcome: "advanced" | "completed" | "handed_off" }> {
   let currentKey: string | null = startNodeKey;
   // Defensive cap — if a flow has a cycle (which the validator
@@ -1494,21 +1495,25 @@ async function advanceFromNodeKey(
     }
     if (node.node_type === "handoff") {
       await syncFlowRunToPipelineDeal(db, run);
-      await sendCompletionMessage(
-        run,
-        node,
-        "Obrigado por compartilhar seus dados! Nosso time foi notificado e dará continuidade ao seu atendimento em breve.",
-      );
+      if (!suppressCompletionMessage) {
+        await sendCompletionMessage(
+          run,
+          node,
+          "Obrigado por compartilhar seus dados! Nosso time foi notificado e dará continuidade ao seu atendimento em breve.",
+        );
+      }
       await executeHandoff(db, run, node);
       return { outcome: "handed_off" };
     }
     if (node.node_type === "end") {
       await syncFlowRunToPipelineDeal(db, run);
-      await sendCompletionMessage(
-        run,
-        node,
-        "Obrigado por participar! Recebemos seus dados e, se houver uma recompensa ou material, ele será enviado conforme combinado. Até breve!",
-      );
+      if (!suppressCompletionMessage) {
+        await sendCompletionMessage(
+          run,
+          node,
+          "Obrigado por participar! Recebemos seus dados e, se houver uma recompensa ou material, ele será enviado conforme combinado. Até breve!",
+        );
+      }
       await logEvent(db, run.id, "completed", node.node_key);
       await endRun(db, run.id, "completed", "end_node");
       return { outcome: "completed" };
@@ -1952,7 +1957,7 @@ async function startNewRun(
   }
 
   // Run the advance loop starting from the entry node.
-  const outcome = await advanceFromNodeKey(db, run, flow.entry_node_id!, nodes);
+  const outcome = await advanceFromNodeKey(db, run, flow.entry_node_id!, nodes, true);
   return {
     consumed: true,
     flow_run_id: run.id,
