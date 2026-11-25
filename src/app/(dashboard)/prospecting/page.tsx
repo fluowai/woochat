@@ -32,8 +32,6 @@ import {
   UserCheck,
   Radio,
   Building,
-  Copy,
-  Check,
   BookmarkCheck,
   Clock,
   FolderOpen,
@@ -56,9 +54,8 @@ import type { EnrichedCompany } from '@/lib/prospecting/cnpj-service';
 import type { PlaceSearchResult } from '@/lib/prospecting/google-maps';
 import {
   CNAE_PRESETS,
-  formatCurrencyBRL,
   type RadarLeadResult,
-} from '@/lib/prospecting/radar-service';
+} from '@/lib/prospecting/radar-presets';
 
 interface ProspectingLead {
   id: string;

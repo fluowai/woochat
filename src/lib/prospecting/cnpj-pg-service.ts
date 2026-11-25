@@ -8,7 +8,7 @@ import {
   type RadarPartner,
   type RadarSearchParams,
   type RadarSearchResponse,
-} from './radar-service';
+} from './radar-presets';
 
 let pool: Pool | null = null;
 let poolUrl: string | null = null;
