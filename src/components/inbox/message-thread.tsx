@@ -519,6 +519,7 @@ export function MessageThread({
         id: tempId,
         conversation_id: conversation.id,
         sender_type: "agent",
+        sender_id: user?.id,
         content_type: "text",
         content_text: text,
         status: "sending",
@@ -582,6 +583,7 @@ export function MessageThread({
         id: tempId,
         conversation_id: conversation.id,
         sender_type: "agent",
+        sender_id: user?.id,
         content_type: payload.kind,
         content_text: contentText,
         media_url: payload.mediaUrl,
@@ -642,6 +644,7 @@ export function MessageThread({
         id: tempId,
         conversation_id: conversation.id,
         sender_type: "agent",
+        sender_id: user?.id,
         content_type: "interactive",
         content_text: payload.body,
         interactive_payload: payload,
@@ -721,6 +724,7 @@ export function MessageThread({
         id: tempId,
         conversation_id: conversation.id,
         sender_type: "agent",
+        sender_id: user?.id,
         content_type: "template",
         content_text: renderedBody,
         template_name: template.name,
@@ -1367,6 +1371,15 @@ export function MessageThread({
                           >
                             <MessageBubble
                               message={msg}
+                              senderName={
+                                msg.sender_type === "customer"
+                                  ? contact?.name || contact?.phone || t("unknown")
+                                  : msg.sender_type === "bot"
+                                    ? "Automação"
+                                    : profiles.find((p) => p.user_id === msg.sender_id)?.full_name ||
+                                      (msg.sender_id === user?.id ? user?.user_metadata?.full_name : null) ||
+                                      null
+                              }
                               reply={reply}
                               reactions={msgReactions}
                               currentUserId={user?.id}

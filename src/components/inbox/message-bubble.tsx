@@ -38,6 +38,8 @@ interface MessageBubbleProps {
    * stays inline and non-clickable.
    */
   onOpenMedia?: (messageId: string) => void;
+  /** Human/automation label rendered above the bubble when available. */
+  senderName?: string | null;
 }
 
 /**
@@ -281,6 +283,7 @@ export function MessageBubble({
   currentUserId,
   onToggleReaction,
   onOpenMedia,
+  senderName,
 }: MessageBubbleProps) {
   const t = useTranslations("Inbox.bubble");
 
@@ -298,6 +301,11 @@ export function MessageBubble({
         isAgent ? "items-end" : "items-start",
       )}
     >
+      {senderName && (
+        <span className="mb-0.5 px-1 text-[10px] font-medium text-muted-foreground">
+          {senderName}
+        </span>
+      )}
       <div
         className={cn(
           "relative rounded-2xl px-3 py-2",

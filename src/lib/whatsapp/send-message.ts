@@ -53,6 +53,10 @@ export const VALID_MESSAGE_TYPES = [
   ...MEDIA_KINDS,
 ] as const;
 
+function maskPhoneForLog(phone: string) {
+  return phone.length > 4 ? `****${phone.slice(-4)}` : '****';
+}
+
 /**
  * Typed failure with a machine `code` and a suggested HTTP `status`.
  * Callers map it to their own response shape (`toErrorResponse` for
@@ -86,6 +90,8 @@ export interface SendMessageParams {
   replyToMessageId?: string | null;
   /** Explicit sender type (defaults to 'agent', or 'bot' for AI assistant). */
   senderType?: 'agent' | 'bot' | 'system';
+  /** Auth user that initiated a human dashboard send. */
+  senderId?: string | null;
   /** Flag marking message as AI generated. */
   aiGenerated?: boolean;
 }
@@ -597,7 +603,7 @@ export async function sendMessageToConversation(
     workingPhone !== sanitizedPhone
   ) {
     console.log(
-      `[send-message] Auto-corrected contact phone: ${sanitizedPhone} → ${workingPhone}`
+      `[send-message] Auto-corrected contact phone: ${maskPhoneForLog(sanitizedPhone)} → ${maskPhoneForLog(workingPhone)}`
     );
     await db
       .from('contacts')
@@ -631,6 +637,7 @@ export async function sendMessageToConversation(
   const insertPayload = {
     conversation_id: conversationId,
     sender_type: params.senderType || 'agent',
+    sender_id: params.senderId || null,
     content_type: messageType,
     content_text: persistedText,
     media_url: mediaUrl || null,
