@@ -62,13 +62,15 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   // allowing easy dragging and dropping of funnels and nodes!
   const [sidebarCollapsed, setSidebarCollapsed] = useState(isFlowEditor);
 
+  const isInbox = pathname === "/inbox";
+
   useEffect(() => {
-    if (isFlowEditor) {
+    if (isFlowEditor || isInbox) {
       setSidebarCollapsed(true);
     } else {
       setSidebarCollapsed(false);
     }
-  }, [isFlowEditor]);
+  }, [isFlowEditor, isInbox]);
 
   const toggleSidebarCollapse = useCallback(() => {
     setSidebarCollapsed((prev) => !prev);

@@ -250,11 +250,21 @@ function InboxPageInner() {
           setMessages((prev) => {
             // Avoid duplicates
             if (prev.some((m) => m.id === newMsg.id)) return prev;
-            // Replace optimistic message if it exists
-            const withoutOptimistic = prev.filter(
-              (m) => !m.id.startsWith("temp-")
+            // Replace only the matching optimistic row. Keeping unrelated
+            // pending sends is important when two messages are sent quickly.
+            const isSameMessage = (m: Message) =>
+              m.conversation_id === newMsg.conversation_id &&
+              m.sender_type === newMsg.sender_type &&
+              m.content_type === newMsg.content_type &&
+              m.content_text === newMsg.content_text &&
+              m.media_url === newMsg.media_url;
+            const optimisticIndex = prev.findIndex(
+              (m) => m.id.startsWith("temp-") && isSameMessage(m),
             );
-            return [...withoutOptimistic, newMsg];
+            if (optimisticIndex < 0) return [...prev, newMsg];
+            const next = prev.slice();
+            next[optimisticIndex] = newMsg;
+            return next;
           });
         }
 
@@ -484,7 +494,14 @@ function InboxPageInner() {
               if (!anyStatusOrIdChanged) return prev;
             }
 
-            const tempMsgs = prev.filter((m) => m.id.startsWith("temp-"));
+            const persistedKeys = new Set(
+              data.map((m) => `${m.content_type}|${m.content_text ?? ""}|${m.media_url ?? ""}`),
+            );
+            const tempMsgs = prev.filter(
+              (m) =>
+                m.id.startsWith("temp-") &&
+                !persistedKeys.has(`${m.content_type}|${m.content_text ?? ""}|${m.media_url ?? ""}`),
+            );
             return [...data, ...tempMsgs];
           });
         }
@@ -779,7 +796,7 @@ function InboxPageInner() {
             thread can occupy the full width. Always visible on lg+. */}
         <div
           className={cn(
-            "flex h-full flex-1 lg:flex-none",
+            "flex h-full flex-1 lg:flex-none lg:w-[280px] xl:w-[300px]",
             hasActiveConv ? "hidden lg:flex" : "flex",
           )}
         >
