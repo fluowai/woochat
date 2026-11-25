@@ -313,7 +313,7 @@ export function ConversationList({
 
   return (
     // Compact operator layout: reserve more space for the active conversation.
-    <div className="flex h-full w-full flex-col border-r border-border bg-card lg:w-[320px] xl:w-[350px] 2xl:w-[370px] shrink-0">
+    <div className="flex h-full w-full flex-col border-r border-border bg-card lg:w-[280px] xl:w-[300px] 2xl:w-[320px] shrink-0">
       {/* Search + Filter */}
       <div className="space-y-2 border-b border-border p-3">
         {/* Segmented Chat Type Switcher */}
