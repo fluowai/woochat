@@ -65,6 +65,20 @@ export const DEFAULT_ICP_WEIGHTS = {
   aiSemantic: 30,
 };
 
+function resolveWeights(raw?: IcpDefinition['weights'] | Record<string, unknown>) {
+  const w = (raw || {}) as Record<string, unknown>;
+  const cnae = Number(w.cnae ?? DEFAULT_ICP_WEIGHTS.cnae);
+  const sizeAndCapital = Number(w.sizeAndCapital ?? w.size_and_capital ?? DEFAULT_ICP_WEIGHTS.sizeAndCapital);
+  const location = Number(w.location ?? DEFAULT_ICP_WEIGHTS.location);
+  const aiSemantic = Number(w.aiSemantic ?? w.ai_semantic ?? DEFAULT_ICP_WEIGHTS.aiSemantic);
+  return {
+    cnae: Number.isFinite(cnae) ? cnae : DEFAULT_ICP_WEIGHTS.cnae,
+    sizeAndCapital: Number.isFinite(sizeAndCapital) ? sizeAndCapital : DEFAULT_ICP_WEIGHTS.sizeAndCapital,
+    location: Number.isFinite(location) ? location : DEFAULT_ICP_WEIGHTS.location,
+    aiSemantic: Number.isFinite(aiSemantic) ? aiSemantic : DEFAULT_ICP_WEIGHTS.aiSemantic,
+  };
+}
+
 /**
  * Evaluate lead against active ICP definition.
  */
@@ -74,7 +88,7 @@ export async function evaluateLeadWithIcp(
   icp?: IcpDefinition,
   options?: { persist?: boolean }
 ): Promise<QualificationResult> {
-  const weights = icp?.weights || DEFAULT_ICP_WEIGHTS;
+  const weights = resolveWeights(icp?.weights);
 
   // 1. Hard Cut: Situacao Cadastral
   const situacao = (lead.situacaoCadastral || 'ATIVA').toUpperCase();

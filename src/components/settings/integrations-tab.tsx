@@ -133,24 +133,25 @@ const PROVIDER_SPECS: ProviderCardSpec[] = [
   },
   {
     type: 'cnpj_provider',
-    name: 'Consulta de CNPJ & Sócios (Receita)',
+    name: 'Consulta de CNPJ, Radar & Sócios (Receita)',
     category: 'Inteligência Cadastral',
     icon: Building2,
     description:
-      'Enriquece leads com CNAE, porte, situação cadastral, capital e quadro societário (QSA) via bases públicas da Receita Federal.',
+      'Enriquece leads e alimenta o Radar CNPJ com dados reais da Receita Federal (CNAE, porte, capital social, telefone, e-mail e QSA). Funciona gratuitamente sem chave via Minha Receita e suporta APIs comerciais.',
     fields: [
       {
         key: 'provider',
-        label: 'Provedor de Consulta',
+        label: 'Provedor de Consulta & Radar',
         type: 'select',
         options: [
-          { label: 'Automático Gratuito (PostgreSQL Local → BrasilAPI → Minha Receita → OpenCNPJ → CNPJ.ws → CNPJá)', value: 'auto' },
-          { label: 'CNPJ.ws (Pública 3 req/min ou Token Comercial)', value: 'cnpjws' },
-          { label: 'CNPJ.Today (API / Pesquisa)', value: 'cnpjtoday' },
-          { label: 'BrasilAPI (Pública e Gratuita)', value: 'brasilapi' },
-          { label: 'Minha Receita (Gratuita / Docker Self-hosted)', value: 'minhareceita' },
+          { label: 'Automático Gratuito (Minha Receita → OpenCNPJ → BrasilAPI → CNPJá → CNPJ.ws → ReceitaWS)', value: 'auto' },
+          { label: 'Minha Receita (Gratuita / Radar Receita Federal / Docker Self-hosted)', value: 'minhareceita' },
           { label: 'OpenCNPJ (Pública e Gratuita)', value: 'opencnpj' },
+          { label: 'BrasilAPI (Pública e Gratuita)', value: 'brasilapi' },
           { label: 'CNPJá (Pública Gratuita ou Comercial)', value: 'cnpja' },
+          { label: 'CNPJ.ws (Pública 3 req/min ou Token Comercial)', value: 'cnpjws' },
+          { label: 'Casa dos Dados v5 (API Comercial de Prospecção)', value: 'casadosdados' },
+          { label: 'CNPJ.Today (API / Pesquisa)', value: 'cnpjtoday' },
           { label: 'ReceitaWS (Gratuita 3 req/min ou Token)', value: 'receitaws' },
           { label: 'PostgreSQL Dedicado (caiopizzol/cnpj-data-pipeline)', value: 'pg_local' },
         ],
@@ -161,7 +162,7 @@ const PROVIDER_SPECS: ProviderCardSpec[] = [
         label: 'URL Base Customizada (Opcional — Minha Receita Docker)',
         type: 'text',
         placeholder: 'https://minhareceita.org',
-        helperText: 'Altere apenas se hospedar o container cuducos/minha-receita no seu servidor.',
+        helperText: 'O Radar CNPJ já funciona gratuitamente sem chave usando a Receita Federal (Minha Receita). Altere apenas se hospedar sua própria instância.',
       },
       {
         key: 'apiKey',

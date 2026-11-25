@@ -1,5 +1,10 @@
 import { createClient } from '@supabase/supabase-js';
 import {
+  assertSafeHttpUrl,
+  safeFetch,
+  SsrfBlockedError,
+} from '@/lib/net/ssrf-guard';
+import {
   encryptIntegrationCredentials,
   decryptIntegrationCredentials,
   sanitizeCredentials,
@@ -57,6 +62,13 @@ function getSupabaseAdmin() {
   return createClient(url, key, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+}
+
+function outboundErrorMessage(err: unknown): string {
+  if (err instanceof SsrfBlockedError) {
+    return `URL bloqueada pelo guard de SSRF (${err.code}).`;
+  }
+  return err instanceof Error ? err.message : 'Falha de conexão';
 }
 
 /**
@@ -217,7 +229,7 @@ export async function testIntegrationConnection(
         const baseUrl = String(config.baseUrl || process.env.GOSOM_SCRAPER_URL || '').trim().replace(/\/+$/, '');
 
         if (provider === 'openstreetmap' || (provider === 'auto' && !apiKey && !baseUrl)) {
-          const res = await fetch(
+          const res = await safeFetch(
             'https://nominatim.openstreetmap.org/search?q=Sao+Paulo+Brasil&format=jsonv2&limit=1',
             {
               headers: { 'User-Agent': 'WooChat-Prospecting/1.0 (https://wootech.com.br)' },
@@ -243,7 +255,7 @@ export async function testIntegrationConnection(
           const headers: Record<string, string> = {};
           if (apiKey) headers['X-API-Key'] = apiKey;
           try {
-            const res = await fetch(`${baseUrl}/api/v1/jobs`, {
+            const res = await safeFetch(`${baseUrl}/api/v1/jobs`, {
               headers,
               signal: AbortSignal.timeout(6000),
             });
@@ -254,7 +266,7 @@ export async function testIntegrationConnection(
           } catch (err: unknown) {
             return {
               ok: false,
-              message: `Não foi possível alcançar o WooChat Deep Search Kit em ${baseUrl}: ${err instanceof Error ? err.message : 'Falha de conexão'}`,
+              message: `Não foi possível alcançar o WooChat Deep Search Kit em ${baseUrl}: ${outboundErrorMessage(err)}`,
             };
           }
         }
@@ -268,7 +280,7 @@ export async function testIntegrationConnection(
           }
           const headers: Record<string, string> = {};
           if (apiKey) headers['X-API-Key'] = apiKey;
-          const res = await fetch(`${baseUrl}/api/v1/jobs`, {
+          const res = await safeFetch(`${baseUrl}/api/v1/jobs`, {
             headers,
             signal: AbortSignal.timeout(6000),
           });
@@ -282,7 +294,7 @@ export async function testIntegrationConnection(
           if (!apiKey) {
             return { ok: false, message: 'Chave de API do provedor WooChat Cloud ausente.' };
           }
-          const res = await fetch('https://google.serper.dev/maps', {
+          const res = await safeFetch('https://google.serper.dev/maps', {
             method: 'POST',
             headers: {
               'X-API-KEY': apiKey,
@@ -302,7 +314,7 @@ export async function testIntegrationConnection(
         if (!apiKey) {
           return { ok: false, message: 'Chave de API do Motor WooChat Places ausente.' };
         }
-        const res = await fetch(
+        const res = await safeFetch(
           `https://maps.googleapis.com/maps/api/place/findplacefromtext/json?input=Google&inputtype=textquery&fields=place_id&key=${apiKey}`,
           { signal: AbortSignal.timeout(6000) }
         );
@@ -324,8 +336,6 @@ export async function testIntegrationConnection(
           .replace(/\/+$/, '');
         // Probe test on public API using Banco do Brasil CNPJ
         const testCnpj = '00000000000191';
-        let url = `https://brasilapi.com.br/api/cnpj/v1/${testCnpj}`;
-        const headers: Record<string, string> = {};
 
         if (provider === 'pg_local') {
           const pgUrl = String(config.baseUrl || process.env.CNPJ_DATABASE_URL || '').trim();
@@ -333,7 +343,47 @@ export async function testIntegrationConnection(
             return { ok: false, message: 'CNPJ_DATABASE_URL não configurada para o banco PostgreSQL local.' };
           }
           return { ok: true, message: 'String de conexão PostgreSQL local configurada para consultas CNPJ.' };
-        } else if (provider === 'minhareceita') {
+        }
+
+        if (provider === 'casadosdados') {
+          if (!apiKey) {
+            return { ok: false, message: 'Chave de API da Casa dos Dados ausente.' };
+          }
+          const res = await safeFetch('https://api.casadosdados.com.br/v5/public/cnpj/pesquisa', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'api-key': apiKey,
+              Authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({ uf: ['SP'], limite: 1, pagina: 1 }),
+            signal: AbortSignal.timeout(7000),
+          });
+          if (res.ok) {
+            return { ok: true, message: 'Provedor Casa dos Dados v5 respondendo perfeitamente!' };
+          }
+          return { ok: false, message: `Casa dos Dados retornou HTTP ${res.status}.` };
+        }
+
+        if (provider === 'auto') {
+          const probeUrls = [
+            { label: 'Minha Receita', url: `${baseUrl}/${testCnpj}` },
+            { label: 'OpenCNPJ', url: `https://api.opencnpj.org/${testCnpj}` },
+            { label: 'BrasilAPI', url: `https://brasilapi.com.br/api/cnpj/v1/${testCnpj}` },
+          ];
+          for (const probe of probeUrls) {
+            const res = await safeFetch(probe.url, { signal: AbortSignal.timeout(7000) }).catch(() => null);
+            if (res?.ok) {
+              return { ok: true, message: `Cascata automática CNPJ (${probe.label}) respondendo perfeitamente!` };
+            }
+          }
+          return { ok: false, message: 'Nenhum provedor público da cascata automática respondeu no momento.' };
+        }
+
+        let url = `https://brasilapi.com.br/api/cnpj/v1/${testCnpj}`;
+        const headers: Record<string, string> = {};
+
+        if (provider === 'minhareceita') {
           url = `${baseUrl}/${testCnpj}`;
         } else if (provider === 'opencnpj') {
           url = `https://api.opencnpj.org/${testCnpj}`;
@@ -356,7 +406,7 @@ export async function testIntegrationConnection(
           if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
         }
 
-        const res = await fetch(url, { headers, signal: AbortSignal.timeout(7000) });
+        const res = await safeFetch(url, { headers, signal: AbortSignal.timeout(7000) });
         if (res.ok) {
           return { ok: true, message: `Provedor CNPJ (${provider}) respondendo perfeitamente!` };
         }
@@ -374,7 +424,7 @@ export async function testIntegrationConnection(
             headers['Authorization'] = `Bearer ${apiKey}`;
           }
           try {
-            const res = await fetch(`${baseUrl}/chat/completions`, {
+            const res = await safeFetch(`${baseUrl}/chat/completions`, {
               method: 'POST',
               headers,
               body: JSON.stringify({
@@ -392,7 +442,7 @@ export async function testIntegrationConnection(
           } catch (err: unknown) {
             return {
               ok: false,
-              message: `Não foi possível conectar ao FreeLLM em ${baseUrl}: ${err instanceof Error ? err.message : 'Erro de rede'}`,
+              message: `Não foi possível conectar ao FreeLLM em ${baseUrl}: ${outboundErrorMessage(err)}`,
             };
           }
         }
@@ -402,7 +452,7 @@ export async function testIntegrationConnection(
         }
 
         if (provider === 'openai') {
-          const res = await fetch('https://api.openai.com/v1/models', {
+          const res = await safeFetch('https://api.openai.com/v1/models', {
             headers: { Authorization: `Bearer ${apiKey}` },
             signal: AbortSignal.timeout(6000),
           });
@@ -412,7 +462,7 @@ export async function testIntegrationConnection(
         }
 
         if (provider === 'groq') {
-          const res = await fetch('https://api.groq.com/openai/v1/models', {
+          const res = await safeFetch('https://api.groq.com/openai/v1/models', {
             headers: { Authorization: `Bearer ${apiKey}` },
             signal: AbortSignal.timeout(6000),
           });
@@ -421,7 +471,7 @@ export async function testIntegrationConnection(
         }
 
         if (provider === 'gemini') {
-          const res = await fetch(`https://generativelanguage.googleapis.com/v1/models?key=${apiKey}`, {
+          const res = await safeFetch(`https://generativelanguage.googleapis.com/v1/models?key=${apiKey}`, {
             signal: AbortSignal.timeout(6000),
           });
           if (res.ok) return { ok: true, message: 'Chave Google Gemini validada com sucesso!' };
@@ -430,7 +480,7 @@ export async function testIntegrationConnection(
 
         // Generic custom LLM endpoint
         const baseUrl = String(config.baseUrl || 'http://localhost:11434/v1').trim();
-        const res = await fetch(`${baseUrl}/models`, {
+        const res = await safeFetch(`${baseUrl}/models`, {
           headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
           signal: AbortSignal.timeout(5000),
         });
@@ -463,7 +513,7 @@ export async function testIntegrationConnection(
             ? `${String(config.environment || 'sandbox') === 'production' ? 'https://api.pagseguro.com' : 'https://sandbox.api.pagseguro.com'}/orders?limit=1`
             : String(config.baseUrl || '').replace(/\/+$/, '') + '/health';
         if (provider === 'stone_infinity_pay' && !String(config.baseUrl || '').trim()) return { ok: false, message: 'Informe a URL base da API Stone/Infinito Pay.' };
-        const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }, signal: AbortSignal.timeout(7000) });
+        const res = await safeFetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }, signal: AbortSignal.timeout(7000) });
         if (res.ok || (provider === 'pagbank' && [400, 401, 403].includes(res.status))) return { ok: true, message: `Conexão ${provider} validada. Ambiente: ${config.environment || 'sandbox'}.` };
         return { ok: false, message: `${provider} retornou HTTP ${res.status}.` };
       }
@@ -473,18 +523,20 @@ export async function testIntegrationConnection(
         if (!bookingUrl) {
           return { ok: false, message: 'Link de agendamento (Cal.com / Google Calendar) obrigatório.' };
         }
-        try {
-          new URL(bookingUrl);
-          return { ok: true, message: 'Link de calendário verificado com sucesso!' };
-        } catch {
-          return { ok: false, message: 'URL de calendário inválida.' };
+        const check = await assertSafeHttpUrl(bookingUrl);
+        if (!check.ok) {
+          return { ok: false, message: `URL de calendário inválida ou bloqueada (${check.code}).` };
         }
+        return { ok: true, message: 'Link de calendário verificado com sucesso!' };
       }
 
       case 'webhook': {
         const webhookUrl = String(credentials.url || config.url || '').trim();
         if (!webhookUrl) return { ok: false, message: 'URL de webhook obrigatória.' };
-        new URL(webhookUrl);
+        const check = await assertSafeHttpUrl(webhookUrl);
+        if (!check.ok) {
+          return { ok: false, message: `URL de webhook inválida ou bloqueada (${check.code}).` };
+        }
         return { ok: true, message: 'Endpoint de webhook configurado com sucesso.' };
       }
 
@@ -492,7 +544,7 @@ export async function testIntegrationConnection(
         return { ok: true, message: 'Integração pronta para uso.' };
     }
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = err instanceof SsrfBlockedError ? outboundErrorMessage(err) : err instanceof Error ? err.message : String(err);
     return { ok: false, message: `Falha na verificação: ${msg}` };
   }
 }

@@ -28,9 +28,11 @@ export async function POST(request: Request) {
         capitalSocialFormatted?: string;
         uf?: string;
         municipio?: string;
+        enderecoCompleto?: string;
         telefone?: string;
         whatsapp?: string;
         email?: string;
+        situacao?: string;
         decisor?: {
           nome: string;
           qualificacao?: string;
@@ -41,25 +43,70 @@ export async function POST(request: Request) {
       stageId?: string;
     };
 
-    // 1. Resolve pipeline and target stage
-    let targetPipelineId = pipelineId;
-    let targetStageId = stageId;
+    // 1. Resolve pipeline and target stage, always scoped to this account
+    let targetPipelineId = typeof pipelineId === 'string' ? pipelineId.trim() : '';
+    let targetStageId = typeof stageId === 'string' ? stageId.trim() : '';
 
-    if (!targetPipelineId || !targetStageId) {
+    if (targetPipelineId) {
+      const { data: pipelineCheck, error: pipelineErr } = await ctx.supabase
+        .from('pipelines')
+        .select('id')
+        .eq('id', targetPipelineId)
+        .eq('account_id', ctx.accountId)
+        .maybeSingle();
+
+      if (pipelineErr) throw pipelineErr;
+      if (!pipelineCheck) {
+        return NextResponse.json({ error: 'Pipeline não encontrado para esta conta.' }, { status: 404 });
+      }
+      targetPipelineId = pipelineCheck.id;
+    }
+
+    if (targetStageId && !targetPipelineId) {
+      return NextResponse.json(
+        { error: 'pipelineId é obrigatório quando stageId é informado.' },
+        { status: 400 }
+      );
+    }
+
+    if (!targetPipelineId) {
       const { data: pipeline } = await ctx.supabase
         .from('pipelines')
-        .select('id, pipeline_stages(id, position)')
+        .select('id')
         .eq('account_id', ctx.accountId)
         .order('created_at', { ascending: true })
         .limit(1)
         .maybeSingle();
 
-      if (pipeline) {
-        targetPipelineId = pipeline.id;
-        const stages = (pipeline.pipeline_stages || []).sort(
-          (a: { position: number }, b: { position: number }) => a.position - b.position
-        );
-        targetStageId = stages[0]?.id;
+      if (pipeline) targetPipelineId = pipeline.id as string;
+    }
+
+    if (targetPipelineId) {
+      if (targetStageId) {
+        const { data: stageCheck, error: stageErr } = await ctx.supabase
+          .from('pipeline_stages')
+          .select('id')
+          .eq('id', targetStageId)
+          .eq('pipeline_id', targetPipelineId)
+          .maybeSingle();
+
+        if (stageErr) throw stageErr;
+        if (!stageCheck) {
+          return NextResponse.json(
+            { error: 'Etapa não encontrada neste pipeline.' },
+            { status: 404 }
+          );
+        }
+        targetStageId = stageCheck.id as string;
+      } else {
+        const { data: firstStage } = await ctx.supabase
+          .from('pipeline_stages')
+          .select('id')
+          .eq('pipeline_id', targetPipelineId)
+          .order('position', { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        targetStageId = (firstStage?.id as string | undefined) || '';
       }
     }
 
@@ -92,6 +139,26 @@ export async function POST(request: Request) {
         const contactName = rl.decisor?.nome
           ? `${rl.decisor.nome} (${rl.nomeFantasia || rl.razaoSocial})`
           : (rl.nomeFantasia || rl.razaoSocial || 'Lead Radar Receita');
+
+        // Deduplicate by email or exact name when phone is absent
+        if (!contactId && rl.email) {
+          const { data: byEmail } = await ctx.supabase
+            .from('contacts')
+            .select('id')
+            .eq('account_id', ctx.accountId)
+            .eq('email', rl.email)
+            .maybeSingle();
+          if (byEmail) contactId = byEmail.id;
+        }
+        if (!contactId && !cleanPhone) {
+          const { data: byName } = await ctx.supabase
+            .from('contacts')
+            .select('id')
+            .eq('account_id', ctx.accountId)
+            .eq('name', contactName)
+            .maybeSingle();
+          if (byName) contactId = byName.id;
+        }
 
         if (!contactId) {
           const { data: newContact, error: contactErr } = await ctx.supabase
@@ -137,18 +204,23 @@ export async function POST(request: Request) {
           name: contactName,
           trade_name: rl.nomeFantasia || rl.razaoSocial,
           legal_name: rl.razaoSocial,
-          phone: cleanPhone,
+          phone: rl.telefone || cleanPhone,
           phone_normalized: cleanPhone,
           email: rl.email,
           cnpj: normalizedCnpj,
           city: rl.municipio,
           state: rl.uf,
+          address: rl.enderecoCompleto,
+          cnae_principal: rl.cnaePrincipal,
+          registration_status: rl.situacao || 'ATIVA',
+          decision_maker_name: rl.decisor?.nome,
+          decision_maker_title: rl.decisor?.cargo || rl.decisor?.qualificacao,
           source: 'radar_receita_federal',
           status: 'converted_to_crm',
           converted_contact_id: contactId,
           tags: ['Radar Receita', rl.cnaeDescricao || rl.cnaePrincipal || 'CNPJ'],
         };
-        if (existingProspect) await ctx.supabase.from('prospecting_leads').update(prospectPayload).eq('id', existingProspect.id);
+        if (existingProspect) await ctx.supabase.from('prospecting_leads').update(prospectPayload).eq('id', existingProspect.id).eq('account_id', ctx.accountId);
         else await ctx.supabase.from('prospecting_leads').insert(prospectPayload);
 
         convertedCount++;
@@ -226,7 +298,8 @@ export async function POST(request: Request) {
         await ctx.supabase
           .from('prospecting_leads')
           .update({ status: 'converted_to_crm', ...(contactId ? { converted_contact_id: contactId } : {}) })
-          .eq('id', lead.id);
+          .eq('id', lead.id)
+          .eq('account_id', ctx.accountId);
 
         // Link existing cadence enrollments to the new CRM contact
         if (contactId) {

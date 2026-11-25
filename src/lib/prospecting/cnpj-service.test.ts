@@ -4,7 +4,13 @@ import {
   formatCnpj,
   isDecisionMaker,
   fetchCnpjOnline,
+  parseBrlCurrency,
+  normalizeDateIso,
 } from './cnpj-service';
+
+vi.mock('node:dns/promises', () => ({
+  lookup: vi.fn(async () => [{ address: '93.184.216.34', family: 4 }]),
+}));
 
 describe('CNPJ Prospecting & Enrichment Service', () => {
   it('cleans and formats CNPJs correctly', () => {
@@ -21,7 +27,7 @@ describe('CNPJ Prospecting & Enrichment Service', () => {
     expect(isDecisionMaker('Procurador')).toBe(false);
   });
 
-  it('parses BrasilAPI response into EnrichedCompany schema', async () => {
+  it('parses Minha Receita response first in auto cascade and falls back to OpenCNPJ on rate limit', async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,
@@ -44,7 +50,7 @@ describe('CNPJ Prospecting & Enrichment Service', () => {
         uf: 'SP',
         cep: '01000-000',
         ddd_telefone_1: '11999998888',
-        email: 'contato@empresateste.com.br',
+        correio_eletronico: 'contato@empresateste.com.br',
         qsa: [
           { nome_socio: 'MARLOS DIRETOR', qualificacao_socio: 'Diretor' },
           { nome_socio: 'CARLOS COTISTA', qualificacao_socio: 'Sócio' },
@@ -58,7 +64,8 @@ describe('CNPJ Prospecting & Enrichment Service', () => {
       expect(company.porte).toBe('DEMAIS');
       expect(company.situacaoCadastral).toBe('ATIVA');
       expect(company.cnaePrincipal).toBe('6201501');
-      expect(company.providerUsed).toBe('brasilapi');
+      expect(company.email).toBe('contato@empresateste.com.br');
+      expect(company.providerUsed).toBe('minhareceita');
       expect(company.qsa).toHaveLength(2);
       expect(company.qsa[0].is_decisor).toBe(true);
       expect(company.qsa[1].is_decisor).toBe(false);
@@ -67,42 +74,52 @@ describe('CNPJ Prospecting & Enrichment Service', () => {
     }
   });
 
-  it('falls back automatically to Minha Receita / OpenCNPJ when BrasilAPI fails', async () => {
+  it('falls back automatically to OpenCNPJ when Minha Receita fails', async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = vi
       .fn()
-      // 1st call: BrasilAPI 429 rate limit
+      // 1st call: Minha Receita 429 rate limit
       .mockResolvedValueOnce({
         ok: false,
         status: 429,
         json: async () => ({}),
       } as unknown as Response)
-      // 2nd call: Minha Receita 200 OK
+      // 2nd call: OpenCNPJ 200 OK
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
         json: async () => ({
           cnpj: '12345678000199',
-          razao_social: 'EMPRESA MINHA RECEITA LTDA',
-          nome_fantasia: 'MINHA RECEITA CO',
-          cnae_fiscal: 4711302,
-          cnae_fiscal_descricao: 'Supermercados',
-          descricao_situacao_cadastral: 'ATIVA',
+          razao_social: 'EMPRESA OPENCNPJ LTDA',
+          nome_fantasia: 'OPENCNPJ CO',
+          cnae_principal: '4711302',
+          cnae_principal_descricao: 'Supermercados',
+          situacao_cadastral: 'Ativa',
+          capital_social: '100.000,00',
           municipio: 'SAO JOSE',
           uf: 'SC',
           ddd_telefone_1: '4833334444',
-          qsa: [{ nome_socio: 'ANA SOCIA', qualificacao_socio: 'Sócio-Administrador' }],
+          QSA: [{ nome_socio: 'ANA SOCIA', qualificacao_socio: 'Sócio-Administrador' }],
         }),
       } as unknown as Response);
 
     try {
       const company = await fetchCnpjOnline('12345678000199');
-      expect(company.razaoSocial).toBe('EMPRESA MINHA RECEITA LTDA');
-      expect(company.providerUsed).toBe('minhareceita');
+      expect(company.razaoSocial).toBe('EMPRESA OPENCNPJ LTDA');
+      expect(company.capitalSocial).toBe(100000);
+      expect(company.providerUsed).toBe('opencnpj');
       expect(company.qsa[0].is_decisor).toBe(true);
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  it('parses BRL currency strings and Brazilian dates without crashing', () => {
+    expect(parseBrlCurrency('100.000,50')).toBe(100000.5);
+    expect(parseBrlCurrency('R$ 50.000,00')).toBe(50000);
+    expect(normalizeDateIso('25/11/2015')).toBe('2015-11-25');
+    expect(normalizeDateIso('2024-09-11')).toBe('2024-09-11');
+    expect(normalizeDateIso('data-invalida')).toBeNull();
   });
 
   it('parses OpenCNPJ and CNPJá responses correctly', async () => {
@@ -157,6 +174,24 @@ describe('CNPJ Prospecting & Enrichment Service', () => {
       expect(cnpja.email).toBe('contato@cnpja.test');
       expect(cnpja.qsa[0].is_decisor).toBe(true);
       expect(cnpja.providerUsed).toBe('cnpja');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('rejeita baseUrl privada na Minha Receita sem fazer fetch', async () => {
+    const originalFetch = globalThis.fetch;
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock;
+
+    try {
+      await expect(
+        fetchCnpjOnline('12345678000199', {
+          provider: 'minhareceita',
+          baseUrl: 'http://127.0.0.1:8080',
+        })
+      ).rejects.toMatchObject({ status: 422 });
+      expect(fetchMock).not.toHaveBeenCalled();
     } finally {
       globalThis.fetch = originalFetch;
     }

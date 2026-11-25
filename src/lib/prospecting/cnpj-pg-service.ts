@@ -3,7 +3,7 @@ import { formatCnpj, isDecisionMaker, type EnrichedCompany, type QsaMember, type
 import {
   formatCurrencyBRL,
   normalizeDecisorRole,
-  reconstructWhatsAppPhone,
+  parseReceitaPhone,
   type RadarLeadResult,
   type RadarPartner,
   type RadarSearchParams,
@@ -219,10 +219,18 @@ export async function searchLocalCnpjPostgres(
       continue;
     }
 
-    const whatsapp =
-      reconstructWhatsAppPhone(row.ddd_1, row.telefone_1) ||
-      reconstructWhatsAppPhone(row.ddd_2, row.telefone_2);
-    const telefone = [row.ddd_1, row.telefone_1].filter(Boolean).join('') || undefined;
+    const parsed1 = parseReceitaPhone(
+      row.telefone_1 ? String(row.telefone_1) : undefined,
+      row.ddd_1 ? String(row.ddd_1) : undefined
+    );
+    const parsed2 = parseReceitaPhone(
+      row.telefone_2 ? String(row.telefone_2) : undefined,
+      row.ddd_2 ? String(row.ddd_2) : undefined
+    );
+    const mobilePhone = parsed1.isMobile ? parsed1 : parsed2.isMobile ? parsed2 : undefined;
+    const anyPhone = parsed1.display ? parsed1 : parsed2.display ? parsed2 : undefined;
+    const whatsapp = mobilePhone?.whatsapp;
+    const telefone = mobilePhone?.display || anyPhone?.display;
     const cap = Number(row.capital_social || 0) || 0;
     const addressParts = [
       [row.tipo_logradouro, row.logradouro].filter(Boolean).join(' '),

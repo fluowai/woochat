@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account';
 
+function escapePostgrestValue(value: string): string {
+  return value.replace(/[\\,.:()%_"']/g, '\\$&');
+}
+
 export async function GET(request: Request) {
   try {
     const ctx = await getCurrentAccount();
@@ -9,8 +13,10 @@ export async function GET(request: Request) {
     const status = searchParams.get('status');
     const search = searchParams.get('q');
     const listId = searchParams.get('listId');
-    const limit = Math.min(Number(searchParams.get('limit') || 50), 200);
-    const offset = Number(searchParams.get('offset') || 0);
+    const rawLimit = Number(searchParams.get('limit') ?? 50);
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.floor(rawLimit), 1), 200) : 50;
+    const rawOffset = Number(searchParams.get('offset') ?? 0);
+    const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.floor(rawOffset)) : 0;
 
     let query = ctx.supabase
       .from('prospecting_leads')
@@ -28,7 +34,7 @@ export async function GET(request: Request) {
     }
 
     if (search && search.trim()) {
-      const term = `%${search.trim()}%`;
+      const term = `%${escapePostgrestValue(search.trim())}%`;
       query = query.or(`name.ilike.${term},trade_name.ilike.${term},phone.ilike.${term},city.ilike.${term},cnpj.ilike.${term}`);
     }
 

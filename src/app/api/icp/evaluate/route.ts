@@ -2,6 +2,20 @@ import { NextResponse } from 'next/server';
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
 import { evaluateLeadWithIcp, IcpDefinition, LeadToEvaluate } from '@/lib/icp/scoring-engine';
 
+function normalizeIcpWeights(raw: Record<string, unknown> | null | undefined) {
+  const w = raw || {};
+  const cnae = Number(w.cnae ?? 30);
+  const sizeAndCapital = Number(w.sizeAndCapital ?? w.size_and_capital ?? 25);
+  const location = Number(w.location ?? 15);
+  const aiSemantic = Number(w.aiSemantic ?? w.ai_semantic ?? 30);
+  return {
+    cnae: Number.isFinite(cnae) ? cnae : 30,
+    sizeAndCapital: Number.isFinite(sizeAndCapital) ? sizeAndCapital : 25,
+    location: Number.isFinite(location) ? location : 15,
+    aiSemantic: Number.isFinite(aiSemantic) ? aiSemantic : 30,
+  };
+}
+
 export async function POST(request: Request) {
   try {
     const ctx = await getCurrentAccount();
@@ -34,11 +48,10 @@ export async function POST(request: Request) {
           minCapitalSocial: Number(data.min_capital_social || 0),
           positiveKeywords: data.positive_keywords || [],
           negativeKeywords: data.negative_keywords || [],
-          weights: data.weights || { cnae: 30, sizeAndCapital: 25, location: 15, aiSemantic: 30 },
+          weights: normalizeIcpWeights(data.weights as Record<string, unknown>),
         };
       }
     } else {
-      // Pick first active ICP
       const { data } = await ctx.supabase
         .from('icp_definitions')
         .select('*')
@@ -61,15 +74,15 @@ export async function POST(request: Request) {
           minCapitalSocial: Number(data.min_capital_social || 0),
           positiveKeywords: data.positive_keywords || [],
           negativeKeywords: data.negative_keywords || [],
-          weights: data.weights || { cnae: 30, sizeAndCapital: 25, location: 15, aiSemantic: 30 },
+          weights: normalizeIcpWeights(data.weights as Record<string, unknown>),
         };
       }
     }
 
-    // 2. Fetch Leads
+    // 2. Fetch Leads (`companies.website` is the real column name in migration 072)
     let leadsQuery = ctx.supabase
       .from('prospecting_leads')
-      .select('*, companies(id, razao_social, cnae_principal, porte, situacao_cadastral, capital_social, site)')
+      .select('*, companies(id, razao_social, cnae_principal, porte, situacao_cadastral, capital_social, website)')
       .eq('account_id', ctx.accountId);
 
     if (leadIds && leadIds.length > 0) {
@@ -99,13 +112,13 @@ export async function POST(request: Request) {
         id: lead.id,
         name: lead.name || company?.razao_social || 'Lead sem nome',
         cnpj: lead.cnpj,
-        cnae: company?.cnae_principal,
+        cnae: company?.cnae_principal || lead.cnae_principal,
         porte: company?.porte,
-        situacaoCadastral: company?.situacao_cadastral,
+        situacaoCadastral: company?.situacao_cadastral || lead.registration_status,
         capitalSocial: company?.capital_social ? Number(company.capital_social) : undefined,
         state: lead.state,
         city: lead.city,
-        website: lead.website || company?.site,
+        website: lead.website || company?.website,
       };
 
       const res = await evaluateLeadWithIcp(ctx.accountId, leadInput, icp);

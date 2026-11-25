@@ -90,9 +90,10 @@ export default function IcpSettingsPage() {
       const res = await fetch('/api/icp/definitions');
       if (res.ok) {
         const data = await res.json();
-        if (data.icps && data.icps.length > 0) {
-          setIcps(data.icps);
-          setSelectedIcp(data.icps[0]);
+        const list = data.definitions || data.icps || [];
+        if (list.length > 0) {
+          setIcps(list);
+          setSelectedIcp(list[0]);
         }
       }
     } catch {
@@ -122,8 +123,9 @@ export default function IcpSettingsPage() {
       }
 
       const saved = await res.json();
+      const savedItem = saved.definition || saved.icp;
+      if (savedItem) setSelectedIcp(savedItem);
       toast.success('Perfil de ICP salvo com sucesso!');
-      setSelectedIcp(saved.icp);
       fetchIcps();
     } catch (err: any) {
       toast.error(err.message || 'Erro ao salvar perfil');

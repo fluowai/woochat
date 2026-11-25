@@ -24,6 +24,13 @@ export interface ParseResult {
   detectedColumns: string[];
 }
 
+const MAX_ROWS = 5000;
+const MAX_COLUMNS = 100;
+const MAX_CELLS = MAX_ROWS * MAX_COLUMNS;
+const MAX_TEXT_LENGTH = 2000;
+const BLOCKED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const SAFE_KEY = /^[\p{L}\p{N} _.,/@()'-]{1,200}$/u;
+
 function normalizeHeader(h: string): string {
   return (h || '')
     .toLowerCase()
@@ -33,21 +40,71 @@ function normalizeHeader(h: string): string {
     .trim();
 }
 
+function safePrimitive(value: unknown): string | number | boolean | null {
+  if (typeof value === 'string') return value.slice(0, MAX_TEXT_LENGTH);
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'boolean') return value;
+  return null;
+}
+
+function primitiveText(value: unknown): string {
+  const safe = safePrimitive(value);
+  return safe === null ? '' : String(safe);
+}
+
+function copyPrimitiveRecord(record: Record<string, unknown>): Record<string, unknown> {
+  const copy: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (BLOCKED_KEYS.has(key) || !SAFE_KEY.test(key)) continue;
+    copy[key] = safePrimitive(value);
+  }
+  return copy;
+}
+
 export function parseSpreadsheetBuffer(buffer: Buffer | ArrayBuffer): ParseResult {
-  const workbook = XLSX.read(buffer, { type: 'buffer' });
+  const workbook = XLSX.read(buffer, {
+    type: 'buffer',
+    sheetRows: MAX_ROWS + 2,
+    cellDates: false,
+    cellFormula: false,
+    cellHTML: false,
+    cellStyles: false,
+  });
   const firstSheetName = workbook.SheetNames[0];
   if (!firstSheetName) {
     throw new Error('A planilha está vazia ou não contém abas.');
   }
 
   const sheet = workbook.Sheets[firstSheetName];
-  const rawJson = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+  if (sheet['!ref']) {
+    const range = XLSX.utils.decode_range(sheet['!ref']);
+    if (range.e.r + 1 > MAX_ROWS + 1) {
+      throw new Error(`A planilha excede o limite de ${MAX_ROWS} linhas.`);
+    }
+    if (range.e.c + 1 > MAX_COLUMNS) {
+      throw new Error(`A planilha excede o limite de ${MAX_COLUMNS} colunas.`);
+    }
+  }
 
+  const rawJson = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
+    defval: '',
+    raw: true,
+  });
+
+  if (rawJson.length > MAX_ROWS) {
+    throw new Error(`A planilha excede o limite de ${MAX_ROWS} linhas.`);
+  }
   if (rawJson.length === 0) {
     return { rows: [], totalRows: 0, validRows: 0, invalidRows: 0, detectedColumns: [] };
   }
 
-  const detectedColumns = Object.keys(rawJson[0]);
+  const safeRows = rawJson.map(copyPrimitiveRecord);
+  const cellCount = safeRows.reduce((total, row) => total + Object.keys(row).length, 0);
+  if (cellCount > MAX_CELLS) {
+    throw new Error(`A planilha excede o limite de ${MAX_CELLS} células.`);
+  }
+
+  const detectedColumns = Object.keys(safeRows[0]);
 
   // Column mapping heuristics
   const colMap: Record<string, string> = {};
@@ -78,16 +135,16 @@ export function parseSpreadsheetBuffer(buffer: Buffer | ArrayBuffer): ParseResul
   let validCount = 0;
   let invalidCount = 0;
 
-  for (const item of rawJson) {
-    const rawName = String(item[colMap['name']] || item[colMap['company']] || '').trim();
-    const rawPhone = String(item[colMap['phone']] || '').trim();
-    const rawEmail = String(item[colMap['email']] || '').trim();
-    const rawCompany = String(item[colMap['company']] || '').trim();
-    const rawCnpj = String(item[colMap['cnpj']] || '').trim();
-    const rawCity = String(item[colMap['city']] || '').trim();
-    const rawState = String(item[colMap['state']] || '').trim();
-    const rawWebsite = String(item[colMap['website']] || '').trim();
-    const rawTags = String(item[colMap['tags']] || '').trim();
+  for (const item of safeRows) {
+    const rawName = primitiveText(item[colMap['name']] ?? item[colMap['company']]).trim();
+    const rawPhone = primitiveText(item[colMap['phone']]).trim();
+    const rawEmail = primitiveText(item[colMap['email']]).trim();
+    const rawCompany = primitiveText(item[colMap['company']]).trim();
+    const rawCnpj = primitiveText(item[colMap['cnpj']]).trim();
+    const rawCity = primitiveText(item[colMap['city']]).trim();
+    const rawState = primitiveText(item[colMap['state']]).trim();
+    const rawWebsite = primitiveText(item[colMap['website']]).trim();
+    const rawTags = primitiveText(item[colMap['tags']]).trim();
 
     // Must have at least a name or company, and at least one contact channel (phone or email)
     if (!rawName && !rawCompany) {
@@ -108,7 +165,7 @@ export function parseSpreadsheetBuffer(buffer: Buffer | ArrayBuffer): ParseResul
     }
 
     const tagsArray = rawTags
-      ? rawTags.split(/[,;|]/).map((t) => t.trim()).filter(Boolean)
+      ? rawTags.split(/[,;|]/).map((t) => t.trim()).filter(Boolean).slice(0, 20)
       : [];
 
     rows.push({
@@ -131,7 +188,7 @@ export function parseSpreadsheetBuffer(buffer: Buffer | ArrayBuffer): ParseResul
 
   return {
     rows,
-    totalRows: rawJson.length,
+    totalRows: safeRows.length,
     validRows: validCount,
     invalidRows: invalidCount,
     detectedColumns,

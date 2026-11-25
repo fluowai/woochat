@@ -32,7 +32,7 @@ export async function GET(
       baseUrl: cfg.baseUrl ? String(cfg.baseUrl).trim() : undefined,
     });
 
-    return NextResponse.json({ company: { ...company, providerUsed: 'WooChat Leads' } });
+    return NextResponse.json({ company });
   } catch (err) {
     if (err instanceof ProspectingError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

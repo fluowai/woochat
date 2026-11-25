@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { safeFetch, SsrfBlockedError } from '@/lib/net/ssrf-guard';
 import { ProspectingError } from './errors';
 import { isLocalCnpjDbConfigured, lookupLocalCnpjPostgres } from './cnpj-pg-service';
 
@@ -122,6 +123,47 @@ export function isDecisionMaker(qualificacao: string): boolean {
   );
 }
 
+export function parseBrlCurrency(raw: unknown): number {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
+  const text = String(raw || '').trim();
+  if (!text) return 0;
+  // Handle Brazilian formatted currency like "100.000,00" or "R$ 50.000,00"
+  if (text.includes(',')) {
+    const normalized = text.replace(/[^\d,-]/g, '').replace(',', '.');
+    const parsed = Number.parseFloat(normalized);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  const clean = text.replace(/[^\d.-]/g, '');
+  const parsed = Number.parseFloat(clean);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+export function normalizeDateIso(raw?: string): string | null {
+  if (!raw) return null;
+  const str = String(raw).trim();
+  if (!str) return null;
+
+  // YYYY-MM-DD (or ISO timestamp)
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+    return str.slice(0, 10);
+  }
+
+  // DD/MM/YYYY (ReceitaWS format)
+  const brMatch = str.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (brMatch) {
+    return `${brMatch[3]}-${brMatch[2]}-${brMatch[1]}`;
+  }
+
+  // YYYYMMDD
+  if (/^\d{8}$/.test(str)) {
+    return `${str.slice(0, 4)}-${str.slice(4, 6)}-${str.slice(6, 8)}`;
+  }
+
+  const parsed = new Date(str);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toISOString().slice(0, 10);
+}
+
 function parseBrasilApiLike(
   cnpjClean: string,
   data: Record<string, unknown>,
@@ -147,9 +189,20 @@ function parseBrasilApiLike(
     descricao: String(c.descricao || ''),
   }));
 
-  const phone = [data.ddd_telefone_1, data.ddd_telefone_2, data.telefone]
+  const phone = [data.ddd_telefone_1, data.ddd_telefone_2, data.telefone_1, data.telefone]
     .map((v) => String(v || '').trim())
     .find(Boolean);
+
+  const logradouroFull = [data.descricao_tipo_de_logradouro, data.logradouro]
+    .map((v) => String(v || '').trim())
+    .filter(Boolean)
+    .join(' ');
+
+  const email = data.email
+    ? String(data.email).trim()
+    : data.correio_eletronico
+      ? String(data.correio_eletronico).trim()
+      : undefined;
 
   return {
     cnpj: cnpjClean,
@@ -162,8 +215,8 @@ function parseBrasilApiLike(
     porte: String(data.descricao_porte || data.porte || '') || undefined,
     situacaoCadastral: String(data.descricao_situacao_cadastral || data.situacao_cadastral || 'ATIVA'),
     dataAbertura: data.data_inicio_atividade ? String(data.data_inicio_atividade) : undefined,
-    capitalSocial: Number(data.capital_social || 0) || 0,
-    logradouro: data.logradouro ? String(data.logradouro) : undefined,
+    capitalSocial: parseBrlCurrency(data.capital_social),
+    logradouro: logradouroFull || undefined,
     numero: data.numero ? String(data.numero) : undefined,
     complemento: data.complemento ? String(data.complemento) : undefined,
     bairro: data.bairro ? String(data.bairro) : undefined,
@@ -171,7 +224,7 @@ function parseBrasilApiLike(
     uf: data.uf ? String(data.uf) : undefined,
     cep: data.cep ? String(data.cep) : undefined,
     telefone: phone || undefined,
-    email: data.email ? String(data.email) : undefined,
+    email: email || undefined,
     qsa,
     providerUsed: providerLabel,
   };
@@ -193,7 +246,15 @@ async function fetchFromBrasilApi(cnpjClean: string): Promise<EnrichedCompany> {
 async function fetchFromMinhaReceita(cnpjClean: string, baseUrl?: string): Promise<EnrichedCompany> {
   const host = (baseUrl || process.env.MINHA_RECEITA_URL || 'https://minhareceita.org').replace(/\/+$/, '');
   const url = `${host}/${cnpjClean}`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+  let res: Response;
+  try {
+    res = await safeFetch(url, { signal: AbortSignal.timeout(10000) });
+  } catch (err) {
+    if (err instanceof SsrfBlockedError) {
+      throw new ProspectingError(`URL da Minha Receita bloqueada pelo guard de SSRF (${err.code}).`, 422);
+    }
+    throw err;
+  }
   if (!res.ok) {
     if (res.status === 404) {
       throw new ProspectingError(`CNPJ ${formatCnpj(cnpjClean)} não encontrado na Minha Receita.`, 404);
@@ -222,6 +283,13 @@ async function fetchFromOpenCnpj(cnpjClean: string): Promise<EnrichedCompany> {
     ? ((data.QSA || data.qsa) as Array<Record<string, unknown>>)
     : [];
 
+  const telefonesArr = Array.isArray(data.telefones)
+    ? (data.telefones as Array<Record<string, unknown>>)
+    : [];
+  const firstOpenPhone = telefonesArr[0]
+    ? `${String(telefonesArr[0].ddd || '')}${String(telefonesArr[0].numero || '')}`.trim()
+    : '';
+
   return {
     cnpj: cnpjClean,
     razaoSocial: String(data.razao_social || ''),
@@ -233,10 +301,10 @@ async function fetchFromOpenCnpj(cnpjClean: string): Promise<EnrichedCompany> {
       descricao: String(c.descricao || ''),
     })),
     naturezaJuridica: data.natureza_juridica ? String(data.natureza_juridica) : undefined,
-    porte: data.porte ? String(data.porte) : undefined,
+    porte: String(data.porte_empresa || data.porte || '') || undefined,
     situacaoCadastral: String(data.situacao_cadastral || 'ATIVA').toUpperCase(),
     dataAbertura: data.data_inicio_atividade ? String(data.data_inicio_atividade) : undefined,
-    capitalSocial: Number(data.capital_social || 0) || 0,
+    capitalSocial: parseBrlCurrency(data.capital_social),
     logradouro: data.logradouro ? String(data.logradouro) : undefined,
     numero: data.numero ? String(data.numero) : undefined,
     complemento: data.complemento ? String(data.complemento) : undefined,
@@ -244,7 +312,7 @@ async function fetchFromOpenCnpj(cnpjClean: string): Promise<EnrichedCompany> {
     municipio: data.municipio ? String(data.municipio) : undefined,
     uf: data.uf ? String(data.uf) : undefined,
     cep: data.cep ? String(data.cep) : undefined,
-    telefone: String(data.ddd_telefone_1 || data.telefone || '').trim() || undefined,
+    telefone: String(data.ddd_telefone_1 || data.telefone || firstOpenPhone || '').trim() || undefined,
     email: data.email ? String(data.email) : undefined,
     qsa: rawQsa.map((m) => {
       const qual = String(m.qualificacao_socio || m.qualificacao || '');
@@ -552,6 +620,7 @@ export async function fetchCnpjOnline(
   if (provider === 'receitaws') return fetchFromReceitaWs(cnpjClean, options.apiKey);
 
   // 'auto': free cascade across local PostgreSQL (if set) + Receita Federal open-data providers
+  // Ordered by latency and reliability: Minha Receita -> OpenCNPJ -> BrasilAPI -> CNPJá -> CNPJ.ws -> ReceitaWS
   const attempts: Array<() => Promise<EnrichedCompany>> = [
     ...(isLocalCnpjDbConfigured()
       ? [
@@ -563,11 +632,11 @@ export async function fetchCnpjOnline(
         ]
       : []),
     ...(process.env.CNPJ_TODAY_API_KEY ? [() => fetchFromCnpjToday(cnpjClean)] : []),
-    () => fetchFromBrasilApi(cnpjClean),
     () => fetchFromMinhaReceita(cnpjClean, options.baseUrl),
     () => fetchFromOpenCnpj(cnpjClean),
+    () => fetchFromBrasilApi(cnpjClean),
+    () => fetchFromCnpja(cnpjClean, options.apiKey),
     () => fetchFromCnpjWs(cnpjClean, options.apiKey),
-    () => fetchFromCnpja(cnpjClean),
     () => fetchFromReceitaWs(cnpjClean),
   ];
 
@@ -653,37 +722,40 @@ export async function getOrEnrichCompany(
   // Fetch from online provider
   const enriched = await fetchCnpjOnline(clean, options);
 
-  // Persist into companies table cache (best-effort)
-  await supabase
-    .from('companies')
-    .upsert(
-      {
-        account_id: accountId,
-        cnpj: clean,
-        razao_social: enriched.razaoSocial,
-        nome_fantasia: enriched.nomeFantasia,
-        cnae_principal: enriched.cnaePrincipal,
-        cnae_principal_desc: enriched.cnaePrincipalDesc,
-        cnaes_secundarios: enriched.cnaesSecundarios,
-        natureza_juridica: enriched.naturezaJuridica,
-        porte: enriched.porte,
-        situacao_cadastral: enriched.situacaoCadastral,
-        data_abertura: enriched.dataAbertura ? new Date(enriched.dataAbertura).toISOString().slice(0, 10) : null,
-        capital_social: enriched.capitalSocial,
-        logradouro: enriched.logradouro,
-        numero: enriched.numero,
-        complemento: enriched.complemento,
-        bairro: enriched.bairro,
-        municipio: enriched.municipio,
-        uf: enriched.uf,
-        cep: enriched.cep,
-        telefone: enriched.telefone,
-        email: enriched.email,
-        qsa: enriched.qsa,
-      },
-      { onConflict: 'account_id,cnpj' }
-    )
-    .then(() => {});
+  // Persist into companies table cache (best-effort; never fail lookup if cache write fails)
+  try {
+    await supabase
+      .from('companies')
+      .upsert(
+        {
+          account_id: accountId,
+          cnpj: clean,
+          razao_social: enriched.razaoSocial,
+          nome_fantasia: enriched.nomeFantasia,
+          cnae_principal: enriched.cnaePrincipal,
+          cnae_principal_desc: enriched.cnaePrincipalDesc,
+          cnaes_secundarios: enriched.cnaesSecundarios,
+          natureza_juridica: enriched.naturezaJuridica,
+          porte: enriched.porte,
+          situacao_cadastral: enriched.situacaoCadastral,
+          data_abertura: normalizeDateIso(enriched.dataAbertura),
+          capital_social: enriched.capitalSocial,
+          logradouro: enriched.logradouro,
+          numero: enriched.numero,
+          complemento: enriched.complemento,
+          bairro: enriched.bairro,
+          municipio: enriched.municipio,
+          uf: enriched.uf,
+          cep: enriched.cep,
+          telefone: enriched.telefone,
+          email: enriched.email,
+          qsa: enriched.qsa,
+        },
+        { onConflict: 'account_id,cnpj' }
+      );
+  } catch {
+    // Cache write is best-effort
+  }
 
   return enriched;
 }

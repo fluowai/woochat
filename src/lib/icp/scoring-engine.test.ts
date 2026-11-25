@@ -79,4 +79,36 @@ describe('ICP Definition and Lead Scoring Engine (0-100)', () => {
     expect(result.breakdown.sizeScore).toBe(25);
     expect(result.breakdown.locationScore).toBe(15);
   });
+
+  it('handles snake_case weights from PostgreSQL JSONB without producing NaN', async () => {
+    const dbIcp = {
+      ...mockIcp,
+      weights: {
+        cnae: 30,
+        size_and_capital: 25,
+        location: 15,
+        ai_semantic: 30,
+      } as unknown as IcpDefinition['weights'],
+    };
+
+    const result = await evaluateLeadWithIcp(
+      accountId,
+      {
+        id: 'lead-004',
+        name: 'Clínica Modelo',
+        situacaoCadastral: 'ATIVA',
+        cnae: '8630504',
+        porte: 'EPP',
+        capitalSocial: 50000,
+        state: 'SP',
+        city: 'São Paulo',
+      },
+      dbIcp,
+      { persist: false }
+    );
+
+    expect(Number.isFinite(result.score)).toBe(true);
+    expect(result.score).toBe(85);
+    expect(result.tier).toBe('A');
+  });
 });
