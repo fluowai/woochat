@@ -16,7 +16,7 @@ export async function GET() {
     const [presetsRes, channelsRes, flowsRes] = await Promise.all([
       supabase
         .from('ai_agent_presets')
-        .select('*, whatsapp_channel:whatsapp_channels(id, name, phone_number_id, provider, connection_state), flow:flows(id, name, status, trigger_type)')
+        .select('*, whatsapp_channel:whatsapp_channels!ai_agent_presets_whatsapp_channel_id_fkey(id, name, phone_number_id, provider, connection_state), flow:flows(id, name, status, trigger_type)')
         .eq('account_id', accountId)
         .order('is_favorite', { ascending: false })
         .order('updated_at', { ascending: false }),
@@ -150,7 +150,7 @@ export async function POST(request: Request) {
         voice_reply_mode: voiceReplyMode,
         voice_speed: voiceSpeed,
       })
-      .select('*, whatsapp_channel:whatsapp_channels(id, name, phone_number_id, provider, connection_state), flow:flows(id, name, status, trigger_type)')
+      .select('*, whatsapp_channel:whatsapp_channels!ai_agent_presets_whatsapp_channel_id_fkey(id, name, phone_number_id, provider, connection_state), flow:flows(id, name, status, trigger_type)')
       .single();
 
     if (error) throw error;

@@ -112,7 +112,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       .update(updates)
       .eq('id', id)
       .eq('account_id', accountId)
-      .select('*, whatsapp_channel:whatsapp_channels(id, name, phone_number_id, provider, connection_state), flow:flows(id, name, status, trigger_type)')
+      .select('*, whatsapp_channel:whatsapp_channels!ai_agent_presets_whatsapp_channel_id_fkey(id, name, phone_number_id, provider, connection_state), flow:flows(id, name, status, trigger_type)')
       .single();
 
     if (error) throw error;

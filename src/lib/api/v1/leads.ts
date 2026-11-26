@@ -86,9 +86,9 @@ export async function ingestFunnelLead(
   // 1. Audit user for the account
   const auditUserId = await resolveAuditUserId(db, accountId);
 
-  // 2. Find or create the contact
+  // 2. Find or create the contact (re-prefix '+' since findOrCreateContact validates E.164 with '+')
   const contactRes = await findOrCreateContact(db, accountId, auditUserId, {
-    phone: sanitizedPhone,
+    phone: `+${sanitizedPhone}`,
     name: input.name?.trim() || null,
     email: input.email?.trim() || null,
     company: input.company?.trim() || null,

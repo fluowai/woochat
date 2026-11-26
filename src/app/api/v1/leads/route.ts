@@ -46,6 +46,25 @@ export async function POST(request: Request) {
   }
 }
 
+function resolveWebhookBaseUrl(request: Request): string {
+  const explicit = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (explicit) return explicit.replace(/\/+$/, '');
+
+  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
+  if (forwardedHost) {
+    return `${forwardedProto || 'https'}://${forwardedHost}`.replace(/\/+$/, '');
+  }
+
+  const host = request.headers.get('host')?.trim();
+  if (host) {
+    const proto = new URL(request.url).protocol.replace(':', '');
+    return `${proto || 'https'}://${host}`.replace(/\/+$/, '');
+  }
+
+  return 'https://woocrm.wootech.com.br';
+}
+
 export async function GET(request: Request) {
   try {
     const ctx = await requireApiKey(request);
@@ -73,7 +92,7 @@ export async function GET(request: Request) {
 
     return ok({
       pipelines: pipelines ?? [],
-      webhook_url: 'https://woocrm.wootech.com.br/api/v1/leads',
+      webhook_url: `${resolveWebhookBaseUrl(request)}/api/v1/leads`,
     });
   } catch (err) {
     return toApiErrorResponse(err);

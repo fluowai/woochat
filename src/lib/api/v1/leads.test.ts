@@ -110,7 +110,7 @@ describe('ingestFunnelLead', () => {
       'acc-1',
       'user-audit-123',
       expect.objectContaining({
-        phone: '5511988887777',
+        phone: '+5511988887777',
         name: 'Carlos Silva',
         email: 'carlos@example.com',
       })

@@ -263,7 +263,7 @@ export async function POST(request: Request) {
           action: "reseller_impersonation_start",
           target_id: targetReseller.id,
           target_type: "reseller",
-          meta: {
+          details: {
             target_reseller_id: targetReseller.id,
             target_reseller_name: targetReseller.name,
           },

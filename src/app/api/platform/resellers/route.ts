@@ -278,7 +278,7 @@ export async function POST(request: Request) {
         action: 'platform.reseller_created',
         target_id: newReseller.id,
         target_type: 'reseller',
-        meta: {
+        details: {
           name,
           slug,
           contact_email: contactEmail,
@@ -360,7 +360,7 @@ export async function DELETE(request: Request) {
         action: 'platform.reseller_deleted',
         target_id: resellerId,
         target_type: 'reseller',
-        meta: { name: reseller.name, slug: reseller.slug },
+        details: { name: reseller.name, slug: reseller.slug },
       });
     } catch (auditErr) {
       console.warn('[platform/resellers] audit delete warning:', auditErr);
@@ -528,7 +528,7 @@ export async function PATCH(request: Request) {
         action: 'platform.reseller_updated',
         target_id: resellerId,
         target_type: 'reseller',
-        meta: updates,
+        details: updates,
       });
     } catch (auditErr) {
       console.warn('[platform/resellers] audit update warning:', auditErr);

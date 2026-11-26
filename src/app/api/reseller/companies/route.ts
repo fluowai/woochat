@@ -120,7 +120,7 @@ export async function POST(request: Request) {
         action: 'reseller.company_created',
         target_id: newAccount.id,
         target_type: 'account',
-        meta: {
+        details: {
           company_name: name,
           segment,
           reseller_id: reseller.id,
