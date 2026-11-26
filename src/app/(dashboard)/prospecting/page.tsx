@@ -478,6 +478,7 @@ export default function ProspectingPage() {
           leads: toImport.map((p) => ({
             name: p.name,
             tradeName: p.name,
+            cnpj: p.cnpj,
             city: mapsCity || undefined,
             state: mapsState || undefined,
             address: p.address || undefined,
@@ -539,6 +540,7 @@ export default function ProspectingPage() {
           leads: sourcePlaces.map((p) => ({
             name: p.name,
             tradeName: p.name,
+            cnpj: p.cnpj,
             city: mapsCity.trim() || undefined,
             state: mapsState.trim() || undefined,
             address: p.address || undefined,

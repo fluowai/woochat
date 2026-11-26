@@ -340,5 +340,83 @@ describe('Prospecting Maps Service (gosom, Serper, OpenStreetMap)', () => {
     expect(res.places[0].name).toBe('Pet Shop Kobrasol');
     expect(res.notice).toMatch(/fallback|automaticamente/i);
   });
+
+  it('rejects Padaria São José in Lages SC when searching for city sao jose SC', async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('nominatim.openstreetmap.org/search?q=')) {
+        return new Response(
+          JSON.stringify([
+            {
+              osm_type: 'node',
+              osm_id: 9001,
+              lat: '-27.816',
+              lon: '-50.326',
+              name: 'Padaria São José',
+              type: 'bakery',
+              display_name:
+                'Padaria São José, Rua Marechal Cândido Rondon, Conta Dinheiro, Lages, Santa Catarina, Região Sul, 88508-640, Brasil',
+              address: {
+                bakery: 'Padaria São José',
+                road: 'Rua Marechal Cândido Rondon',
+                suburb: 'Conta Dinheiro',
+                city: 'Lages',
+                state: 'Santa Catarina',
+                'ISO3166-2-lvl4': 'BR-SC',
+              },
+              extratags: {},
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (url.includes('nominatim.openstreetmap.org/search?format=jsonv2')) {
+        return new Response(
+          JSON.stringify([
+            {
+              osm_type: 'relation',
+              osm_id: 296626,
+              display_name: 'São José, Santa Catarina, Brasil',
+              address: { city: 'São José', state: 'Santa Catarina' },
+              boundingbox: ['-27.66', '-27.51', '-48.74', '-48.56'],
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (url.includes('photon.komoot.io')) {
+        return new Response(
+          JSON.stringify({
+            features: [
+              {
+                geometry: { coordinates: [-48.61, -27.59] },
+                properties: {
+                  osm_type: 'N',
+                  osm_id: 777,
+                  name: 'Padaria Blumenau',
+                  osm_key: 'shop',
+                  osm_value: 'bakery',
+                  street: 'Rua Heronildes José da Silva',
+                  city: 'São José',
+                  state: 'Santa Catarina',
+                },
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 502 });
+    }) as unknown as typeof fetch;
+
+    const res = await searchViaOpenStreetMap({
+      query: 'padaria',
+      city: 'sao jose',
+      state: 'SC',
+    });
+
+    expect(res.places.map((p) => p.name)).toEqual(['Padaria Blumenau']);
+    expect(res.places.some((p) => p.address.includes('Lages'))).toBe(false);
+  });
 });
 

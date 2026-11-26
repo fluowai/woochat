@@ -236,6 +236,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json(result);
   } catch (err) {
+    console.error('[Radar CNPJ]', err);
     if (err instanceof ProspectingError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }

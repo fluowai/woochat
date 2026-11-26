@@ -1,5 +1,6 @@
 import { getTenantIntegrationCredentials } from '@/lib/integrations/tenant-integrations';
 import { ProspectingError } from './errors';
+import { searchMinhaReceitaRadar } from './radar-service';
 
 export type MapsSearchProvider =
   | 'auto'
@@ -18,6 +19,7 @@ export interface PlaceSearchResult {
   phone?: string;
   website?: string;
   email?: string;
+  cnpj?: string;
   openingHours?: string;
   instagram?: string;
   rating?: number;
@@ -241,35 +243,78 @@ function normalizedLocation(value: string): string {
   return stripAccents(value).replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+function stripLeadingEntityName(displayName: string, entityName?: string): string {
+  const parts = String(displayName || '')
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length <= 1) return displayName;
+  const firstNorm = normalizedLocation(parts[0]);
+  const entityNorm = normalizedLocation(entityName || '');
+  if (entityNorm && (firstNorm === entityNorm || firstNorm.includes(entityNorm))) {
+    return parts.slice(1).join(', ');
+  }
+  return displayName;
+}
+
 function matchesRequestedLocation(
   item: Record<string, unknown>,
   city?: string,
   state?: string
 ): boolean {
   const address = (item.address as Record<string, unknown> | undefined) || {};
-  const haystack = normalizedLocation(
+  const structuredCity = normalizedLocation(
     [
-      item.display_name,
       address.city,
       address.town,
       address.village,
       address.municipality,
-      address.county,
-      address.state,
-      address.state_code,
+      address.city_district,
     ]
       .filter(Boolean)
       .join(' ')
   );
+  const isoState =
+    typeof address['ISO3166-2-lvl4'] === 'string'
+      ? address['ISO3166-2-lvl4'].replace(/^BR-/i, '')
+      : '';
+  const structuredState = normalizedLocation(
+    [address.state, address.state_code, isoState].filter(Boolean).join(' ')
+  );
+  const fallbackLocation = normalizedLocation(
+    stripLeadingEntityName(String(item.display_name || ''), String(item.name || ''))
+  );
+
   const wantedCity = normalizedLocation(city || '');
   const wantedState = normalizedLocation(state || '');
   const aliases = getStateAliases(wantedState);
-  const cityOk = !wantedCity || haystack.includes(wantedCity);
+
+  const cityHaystack = structuredCity || fallbackLocation;
+  const stateHaystack = structuredState || fallbackLocation;
+
+  const cityOk = !wantedCity || cityHaystack.includes(wantedCity);
   const stateOk =
     !wantedState ||
-    haystack.includes(wantedState) ||
-    aliases.some((alias) => haystack.includes(alias));
+    stateHaystack.includes(wantedState) ||
+    aliases.some((alias) => stateHaystack.includes(alias));
   return cityOk && stateOk;
+}
+
+function formatNominatimAddress(
+  item: Record<string, unknown>,
+  fallbackCity?: string,
+  fallbackState?: string
+): string {
+  const addr = (item.address as Record<string, unknown> | undefined) || {};
+  const street = [addr.road || addr.street, addr.house_number].filter(Boolean).join(', ');
+  const suburb = String(addr.suburb || addr.neighbourhood || addr.quarter || '').trim();
+  const cityName = String(addr.city || addr.town || addr.village || addr.municipality || fallbackCity || '').trim();
+  const stateName = String(addr.state_code || addr.state || fallbackState || '').trim();
+  const cityState = [cityName, stateName].filter(Boolean).join(' - ');
+  const postcode = String(addr.postcode || '').trim();
+  const structured = [street, suburb, cityState, postcode].filter(Boolean).join(' • ');
+  if (structured) return structured;
+  return stripLeadingEntityName(String(item.display_name || ''), String(item.name || ''));
 }
 
 function matchesRequestedCategory(
@@ -309,7 +354,8 @@ function filterPlacesByRequestedLocation(
   const state = normalizedLocation(options.state || '');
   const aliases = getStateAliases(state);
   const places = response.places.filter((place) => {
-    const address = normalizedLocation(place.address);
+    const cleanedAddr = stripLeadingEntityName(place.address, place.name);
+    const address = normalizedLocation(cleanedAddr);
     const cityOk = !city || address.includes(city);
     const stateOk = !state || address.includes(state) || aliases.some((alias) => address.includes(alias));
     return cityOk && stateOk;
@@ -808,10 +854,49 @@ function mergeOsmPlaces(primary: PlaceSearchResult[], secondary: PlaceSearchResu
   );
 }
 
+const QUERY_TO_CNAES: Array<{ keywords: string[]; cnaes: string[] }> = [
+  { keywords: ['padaria', 'panificadora', 'confeitaria', 'bakery', 'pao'], cnaes: ['4721102', '1091102'] },
+  { keywords: ['restaurante', 'churrascaria', 'bistro', 'pizzaria', 'pizza'], cnaes: ['5611201'] },
+  { keywords: ['lanchonete', 'hamburgueria', 'cafe', 'cafeteria', 'doceria'], cnaes: ['5611203'] },
+  { keywords: ['farmacia', 'drogaria', 'pharmacy'], cnaes: ['4771701'] },
+  { keywords: ['dentista', 'odonto', 'odontologia', 'ortodontia'], cnaes: ['8630504'] },
+  { keywords: ['clinica', 'medico', 'medica', 'consultorio', 'saude'], cnaes: ['8630503'] },
+  { keywords: ['veterinaria', 'veterinario'], cnaes: ['7500100'] },
+  { keywords: ['pet', 'petshop', 'pet shop', 'racao', 'banho e tosa'], cnaes: ['4789004', '9609208'] },
+  { keywords: ['academia', 'crossfit', 'pilates', 'fitness'], cnaes: ['9313100'] },
+  { keywords: ['supermercado', 'mercado', 'mercearia', 'minimercado'], cnaes: ['4712100'] },
+  { keywords: ['advocacia', 'advogado', 'juridico'], cnaes: ['6911701'] },
+  { keywords: ['contabilidade', 'contador', 'contabil'], cnaes: ['6920601'] },
+  { keywords: ['imobiliaria', 'imoveis', 'corretor'], cnaes: ['6821801'] },
+  { keywords: ['salao', 'barbearia', 'cabeleireiro', 'estetica', 'beleza'], cnaes: ['9602501', '9602502'] },
+  { keywords: ['oficina', 'mecanica', 'autopecas'], cnaes: ['4520001'] },
+  { keywords: ['hotel', 'pousada', 'hostel'], cnaes: ['5510801'] },
+  { keywords: ['otica', 'oculos'], cnaes: ['4774100'] },
+  { keywords: ['loja', 'roupa', 'moda', 'vestuario'], cnaes: ['4781000'] },
+  { keywords: ['construcao', 'ferragem', 'material'], cnaes: ['4744099'] },
+];
+
+function mapQueryToCnaes(query: string): string[] {
+  const norm = stripAccents(query);
+  for (const rule of QUERY_TO_CNAES) {
+    if (rule.keywords.some((kw) => norm.includes(kw))) {
+      return rule.cnaes;
+    }
+  }
+  return [];
+}
+
+function resolveStateAbbrev(rawState?: string): string | undefined {
+  const norm = normalizedLocation(rawState || '');
+  if (!norm) return undefined;
+  if (BR_STATE_NAME_BY_UF[norm]) return norm.toUpperCase();
+  if (BR_UF_BY_STATE_NAME[norm]) return BR_UF_BY_STATE_NAME[norm].toUpperCase();
+  return undefined;
+}
+
 /**
- * Search local businesses via free OpenStreetMap (Nominatim + Overpass API).
- * Requires zero API keys or external containers, and also supports a custom
- * self-hosted Overpass endpoint (`OVERPASS_URL`).
+ * Search local businesses via free OpenStreetMap (Nominatim + Overpass API + Photon)
+ * with real Receita Federal enrichment fallback when OSM coverage is sparse.
  */
 export async function searchViaOpenStreetMap(
   options: SearchPlacesOptions,
@@ -852,7 +937,7 @@ export async function searchViaOpenStreetMap(
           nominatimPlaces.push({
             placeId: `osm-${item.osm_type || 'node'}-${item.osm_id || idx}`,
             name,
-            address: displayName,
+            address: formatNominatimAddress(item, options.city, options.state),
             phone:
               extra.phone ||
               extra['contact:phone'] ||
@@ -876,7 +961,7 @@ export async function searchViaOpenStreetMap(
       }
     }
   } catch {
-    // Continue to Overpass
+    // Continue to Overpass / Photon
   }
 
   // If no city/state is given, return Nominatim results directly
@@ -892,10 +977,13 @@ export async function searchViaOpenStreetMap(
     };
   }
 
-  // 2. Query Overpass API when Nominatim alone returned fewer than 10 results
+  // 2. Query Overpass API + Photon OSM when Nominatim alone returned fewer than 10 results
   let overpassPlaces: PlaceSearchResult[] = [];
+  let photonPlaces: PlaceSearchResult[] = [];
+  let receitaPlaces: PlaceSearchResult[] = [];
   let overpassQueryUsed: string | undefined;
   let overpassError: ProspectingError | null = null;
+  let preferredBbox: [string, string, string, string] | undefined;
 
   if (nominatimPlaces.length < 10) {
     try {
@@ -937,6 +1025,10 @@ export async function searchViaOpenStreetMap(
           candidates.find((c) => c.osm_type === 'relation' && Number(c.osm_id) > 0) ||
           candidates.find((c) => Array.isArray(c.boundingbox) && c.boundingbox.length === 4);
 
+        if (preferred?.boundingbox && preferred.boundingbox.length === 4) {
+          preferredBbox = preferred.boundingbox;
+        }
+
         if (preferred) {
           const tagFilters = extractOsmTagFilters(options.query);
           let overpassQuery = '';
@@ -965,8 +1057,6 @@ export async function searchViaOpenStreetMap(
                   process.env.OVERPASS_URL,
                   'https://overpass-api.de/api/interpreter',
                   'https://overpass.kumi.systems/api/interpreter',
-                  'https://lz4.overpass-api.de/api/interpreter',
-                  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
                 ]
                   .map((u) => (u || '').trim())
                   .filter(Boolean)
@@ -985,7 +1075,7 @@ export async function searchViaOpenStreetMap(
                     'User-Agent': userAgent,
                   },
                   body: `data=${encodeURIComponent(overpassQuery)}`,
-                  signal: AbortSignal.timeout(12000),
+                  signal: AbortSignal.timeout(6000),
                 });
                 lastStatus = ovRes.status;
                 if (ovRes.ok) {
@@ -1057,7 +1147,141 @@ export async function searchViaOpenStreetMap(
     }
   }
 
-  const combined = mergeOsmPlaces(overpassPlaces, nominatimPlaces);
+  // 3. Photon OSM fallback when Nominatim + Overpass returned few results and bbox is known
+  if (overpassPlaces.length + nominatimPlaces.length < 10 && preferredBbox) {
+    try {
+      const [south, north, west, east] = preferredBbox.map(Number);
+      const stateNorm = normalizedLocation(options.state || '');
+      const stateFull = BR_STATE_NAME_BY_UF[stateNorm] || options.state || '';
+      const photonQuery = [options.query, options.city, stateFull].filter(Boolean).join(' ');
+      const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(
+        photonQuery
+      )}&bbox=${west},${south},${east},${north}&limit=30`;
+
+      const phRes = await fetch(photonUrl, {
+        headers: { 'User-Agent': userAgent, Accept: 'application/json' },
+        signal: AbortSignal.timeout(6000),
+      });
+
+      if (phRes.ok) {
+        const phJson = (await phRes.json()) as {
+          features?: Array<{
+            geometry?: { coordinates?: [number, number] };
+            properties?: Record<string, unknown>;
+          }>;
+        };
+        const features = Array.isArray(phJson.features) ? phJson.features : [];
+        const wantedCity = normalizedLocation(options.city || '');
+        const wantedState = normalizedLocation(options.state || '');
+        const stateAliases = getStateAliases(wantedState);
+
+        for (let idx = 0; idx < features.length; idx++) {
+          const feat = features[idx];
+          const props = feat.properties || {};
+          const name = String(props.name || '').trim();
+          if (!name) continue;
+
+          const propCity = normalizedLocation(
+            [props.city, props.county, props.district, props.locality].filter(Boolean).join(' ')
+          );
+          const propState = normalizedLocation(String(props.state || ''));
+          if (wantedCity && propCity && !propCity.includes(wantedCity)) continue;
+          if (
+            wantedState &&
+            propState &&
+            !propState.includes(wantedState) &&
+            !stateAliases.some((a) => propState.includes(a))
+          ) {
+            continue;
+          }
+
+          if (
+            !matchesRequestedCategory(
+              {
+                name,
+                type: props.osm_value,
+                class: props.osm_key,
+                display_name: [name, props.osm_value, props.street, props.city].filter(Boolean).join(' '),
+              },
+              options.query
+            )
+          ) {
+            continue;
+          }
+
+          const coords = feat.geometry?.coordinates;
+          const lng = typeof coords?.[0] === 'number' ? coords[0] : undefined;
+          const lat = typeof coords?.[1] === 'number' ? coords[1] : undefined;
+          const street = [props.street, props.housenumber].filter(Boolean).join(', ');
+          const cityState = [props.city || options.city, props.state || options.state].filter(Boolean).join(' - ');
+          const address =
+            [street, props.district, cityState, props.postcode].filter(Boolean).join(' • ') ||
+            'Endereço não informado no OSM';
+
+          photonPlaces.push({
+            placeId: `photon-${String(props.osm_type || 'N')}-${String(props.osm_id || idx)}`,
+            name,
+            address,
+            types: props.osm_value ? [String(props.osm_value)] : [],
+            lat,
+            lng,
+            mapsUrl:
+              lat && lng
+                ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=18/${lat}/${lng}`
+                : undefined,
+            source: 'openstreetmap',
+          });
+        }
+      }
+    } catch {
+      // Photon fallback is best-effort
+    }
+  }
+
+  // 4. Real Receita Federal enrichment when OSM coverage is sparse for mapped niches
+  const osmTotalSoFar = mergeOsmPlaces(
+    overpassPlaces,
+    mergeOsmPlaces(nominatimPlaces, photonPlaces)
+  ).length;
+  const mappedCnaes = mapQueryToCnaes(options.query);
+  if ((options.city || options.state) && osmTotalSoFar < 8 && mappedCnaes.length > 0) {
+    try {
+      const rfRes = await searchMinhaReceitaRadar({
+        cnaes: mappedCnaes,
+        uf: resolveStateAbbrev(options.state),
+        city: options.city,
+        days: 0,
+        excludeMei: false,
+        onlyDecisionMaker: false,
+        onlyCellPhone: false,
+        limit: 25,
+      });
+
+      for (const lead of rfRes.leads) {
+        receitaPlaces.push({
+          placeId: `rf-${lead.cnpj}`,
+          name: lead.nomeFantasia || lead.razaoSocial,
+          address:
+            lead.enderecoCompleto ||
+            [lead.municipio, lead.uf].filter(Boolean).join(' - ') ||
+            'Endereço cadastrado na Receita Federal',
+          phone: lead.telefone,
+          email: lead.email,
+          cnpj: lead.cnpj,
+          types: [lead.cnaeDescricao || lead.cnaePrincipal].filter(Boolean),
+          source: 'openstreetmap',
+        });
+      }
+    } catch {
+      // Receita Federal enrichment is best-effort
+    }
+  }
+
+  const osmCombined = mergeOsmPlaces(
+    overpassPlaces,
+    mergeOsmPlaces(photonPlaces, nominatimPlaces)
+  );
+  const combined = mergeOsmPlaces(osmCombined, receitaPlaces);
   const filtered = filterPlacesByRequestedLocation(
     { places: combined, providerUsed: 'openstreetmap' },
     options
@@ -1067,14 +1291,20 @@ export async function searchViaOpenStreetMap(
     throw overpassError;
   }
 
+  const usedSources: string[] = [];
+  if (nominatimPlaces.length > 0 || overpassPlaces.length > 0) usedSources.push('OpenStreetMap');
+  if (photonPlaces.length > 0) usedSources.push('Photon OSM');
+  if (receitaPlaces.length > 0) usedSources.push('Receita Federal');
+  const sourceLabel = usedSources.length > 0 ? usedSources.join(' + ') : 'OpenStreetMap';
+
   return {
     places: filtered,
     providerUsed: 'openstreetmap',
     overpassQuery: overpassQueryUsed,
     notice:
       filtered.length > 0
-        ? 'Resultados obtidos gratuitamente via OpenStreetMap (Nominatim + Overpass API). Use Google Maps, LinkedIn e CNPJ.Today para diagnóstico complementar.'
-        : 'Nenhum resultado encontrado no OpenStreetMap para os filtros informados.',
+        ? `Resultados reais obtidos gratuitamente via ${sourceLabel}. Use Google Maps, LinkedIn e CNPJ.Today para diagnóstico complementar.`
+        : 'Nenhum resultado encontrado para os filtros informados.',
   };
 }
 

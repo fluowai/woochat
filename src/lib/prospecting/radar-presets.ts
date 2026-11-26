@@ -105,6 +105,8 @@ export const BR_STATES: Array<{ uf: string; name: string }> = [
 
 export const CNAE_PRESETS: Array<{ code: string; label: string; category: string }> = [
   { code: '5611201', label: 'Restaurantes e similares', category: 'Alimentação' },
+  { code: '4721102', label: 'Padarias e confeitarias com predominância de revenda', category: 'Alimentação' },
+  { code: '1091102', label: 'Fabricação de produtos de padaria e confeitaria (produção própria)', category: 'Alimentação' },
   { code: '5611203', label: 'Lanchonetes, casas de chá, sucos', category: 'Alimentação' },
   { code: '5620104', label: 'Fornecimento de alimentos preparados (Buffet)', category: 'Alimentação' },
   { code: '6821801', label: 'Corretagem na compra e venda de imóveis', category: 'Imobiliário' },

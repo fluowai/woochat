@@ -129,9 +129,53 @@ export function buildBigQuerySql(params: RadarSearchParams, limit: number): stri
   `.trim();
 }
 
+function isDefaultMinhaReceitaHost(urlStr: string): boolean {
+  try {
+    return new URL(urlStr).hostname.toLowerCase() === 'minhareceita.org';
+  } catch {
+    return false;
+  }
+}
+
+async function fetchMinhaReceitaPage(
+  requestUrl: string,
+  useSafeFetch: boolean
+): Promise<Response> {
+  const maxAttempts = 2;
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (attempt > 0) {
+      await new Promise((r) => setTimeout(r, 500));
+    }
+
+    try {
+      const init: RequestInit = {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'WooChat-Prospecting/1.0 (https://wootech.com.br)',
+        },
+        signal: AbortSignal.timeout(15000),
+      };
+      const res = useSafeFetch ? await safeFetch(requestUrl, init) : await fetch(requestUrl, init);
+      if (res.status >= 500 && res.status <= 504 && attempt + 1 < maxAttempts) {
+        lastError = new Error(`HTTP ${res.status}`);
+        continue;
+      }
+      return res;
+    } catch (err) {
+      if (err instanceof SsrfBlockedError) throw err;
+      lastError = err;
+      if (attempt + 1 < maxAttempts) continue;
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error(String(lastError));
+}
+
 /**
  * Query real Receita Federal open data via Minha Receita paginated API
- * (`https://minhareceita.org/?uf=...&cnae=...&municipio=...&limit=500`).
+ * (`https://minhareceita.org/?uf=...&cnae=...&municipio=...&limit=250`).
  */
 export async function searchMinhaReceitaRadar(
   params: RadarSearchParams,
@@ -141,7 +185,7 @@ export async function searchMinhaReceitaRadar(
   const defaultHost = 'https://minhareceita.org';
   const customBaseUrl = options?.baseUrl?.trim();
   const baseUrl = (customBaseUrl || process.env.MINHA_RECEITA_URL || defaultHost).replace(/\/+$/, '');
-  const useSafeFetch = Boolean(customBaseUrl);
+  const useSafeFetch = Boolean(customBaseUrl) && !isDefaultMinhaReceitaHost(baseUrl);
 
   const requestedCnaes = (
     params.cnaes && params.cnaes.length > 0
@@ -175,11 +219,15 @@ export async function searchMinhaReceitaRadar(
   let scannedCount = 0;
   let pagesFetched = 0;
   let hasMore = false;
-  const maxPages = 3;
   const startedAt = Date.now();
-  const timeBudgetMs = 10000;
+  const timeBudgetMs = 15000;
 
-  while (pagesFetched < maxPages && leads.length < limit) {
+  while (leads.length < limit) {
+    const maxPages = leads.length === 0 ? 3 : 2;
+    if (pagesFetched >= maxPages) {
+      hasMore = Boolean(cursor);
+      break;
+    }
     if (pagesFetched > 0 && Date.now() - startedAt > timeBudgetMs) {
       hasMore = Boolean(cursor);
       break;
@@ -189,17 +237,13 @@ export async function searchMinhaReceitaRadar(
     if (requestedCnaes[0]) qs.set('cnae', requestedCnaes[0]);
     if (uf) qs.set('uf', uf);
     if (resolvedCity?.code) qs.set('municipio', resolvedCity.code);
-    qs.set('limit', '500');
+    qs.set('limit', '250');
     if (cursor) qs.set('cursor', cursor);
 
     const requestUrl = `${baseUrl}/?${qs.toString()}`;
     let res: Response;
     try {
-      const init: RequestInit = {
-        headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(8000),
-      };
-      res = useSafeFetch ? await safeFetch(requestUrl, init) : await fetch(requestUrl, init);
+      res = await fetchMinhaReceitaPage(requestUrl, useSafeFetch);
     } catch (err) {
       if (err instanceof SsrfBlockedError) {
         throw new ProspectingError(`URL da Minha Receita bloqueada pelo guard de SSRF (${err.code}).`, 422);
@@ -209,7 +253,11 @@ export async function searchMinhaReceitaRadar(
         break;
       }
       const msg = err instanceof Error ? err.message : String(err);
-      throw new ProspectingError(`Falha ao consultar Receita Federal (Minha Receita): ${msg}`, 502);
+      const isTimeout = /timeout|abort/i.test(msg);
+      throw new ProspectingError(
+        `Falha ao consultar Receita Federal (Minha Receita): ${msg}`,
+        isTimeout ? 504 : 502
+      );
     }
 
     if (!res.ok) {
@@ -686,25 +734,29 @@ export async function searchRadarCompanies(
   tenantOptions?: RadarTenantOptions
 ): Promise<RadarSearchResponse> {
   const limit = Math.min(Math.max(params.limit || 25, 1), 100);
-  const requestedProvider = String(params.provider || tenantOptions?.provider || 'auto').toLowerCase();
+  const explicitProvider = params.provider ? String(params.provider).toLowerCase() : undefined;
+  const tenantProvider = tenantOptions?.provider ? String(tenantOptions.provider).toLowerCase() : undefined;
+  const requestedProvider = explicitProvider || tenantProvider || 'auto';
 
   // 1. Dedicated PostgreSQL Receita pipeline (`CNPJ_DATABASE_URL`)
   if (
-    requestedProvider === 'pg_local' ||
+    (requestedProvider === 'pg_local' && isLocalCnpjDbConfigured()) ||
     (requestedProvider === 'auto' && isLocalCnpjDbConfigured())
   ) {
     try {
       const localRes = await searchLocalCnpjPostgres({ ...params, limit });
-      if (requestedProvider === 'pg_local' || localRes.leads.length > 0) {
+      if (explicitProvider === 'pg_local' || localRes.leads.length > 0) {
         return localRes;
       }
     } catch (err) {
-      if (requestedProvider === 'pg_local') {
+      if (explicitProvider === 'pg_local') {
         const msg = err instanceof Error ? err.message : String(err);
         throw new ProspectingError(`Falha ao consultar PostgreSQL local: ${msg}`, 502);
       }
       // Fallback to live Minha Receita if local PostgreSQL is unavailable
     }
+  } else if (explicitProvider === 'pg_local') {
+    throw new ProspectingError('CNPJ_DATABASE_URL não configurada para o PostgreSQL local.', 400);
   }
 
   // 2. Explicit custom discovery URL configured by administrator
@@ -736,21 +788,29 @@ export async function searchRadarCompanies(
         };
       }
     } catch {
-      if (requestedProvider === 'custom') {
+      if (explicitProvider === 'custom') {
         throw new ProspectingError('Falha ao consultar PROSPECTING_DISCOVERY_URL configurada.', 502);
       }
       // Otherwise fall through to Minha Receita
     }
   }
 
-  // 3. Commercial Casa dos Dados v5 (when explicitly configured with API key)
+  // 3. Commercial Casa dos Dados v5 (when configured with API key)
   if (requestedProvider === 'casadosdados' && tenantOptions?.apiKey) {
-    return searchCasaDosDadosRadar({ ...params, limit }, tenantOptions.apiKey);
+    try {
+      return await searchCasaDosDadosRadar({ ...params, limit }, tenantOptions.apiKey);
+    } catch (err) {
+      if (explicitProvider === 'casadosdados') throw err;
+    }
   }
 
-  // 4. Commercial CNPJá (when explicitly configured with API key)
+  // 4. Commercial CNPJá (when configured with API key)
   if (requestedProvider === 'cnpja' && tenantOptions?.apiKey) {
-    return searchCnpjaCommercialRadar({ ...params, limit }, tenantOptions.apiKey);
+    try {
+      return await searchCnpjaCommercialRadar({ ...params, limit }, tenantOptions.apiKey);
+    } catch (err) {
+      if (explicitProvider === 'cnpja') throw err;
+    }
   }
 
   // 5. Default zero-config real provider: Minha Receita (Receita Federal Open Data)

@@ -34,6 +34,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import type { PlaceSearchResult } from '@/lib/prospecting/google-maps';
+import { formatCnpjMask } from '@/lib/prospecting/radar-presets';
 import {
   PROVIDER_DISPLAY_NAMES,
   buildCnpjTodaySearchUrl,
@@ -351,6 +352,11 @@ export function MapsTab({
                       {place.types?.[0] && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
                           {place.types[0]}
+                        </span>
+                      )}
+                      {place.cnpj && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono">
+                          CNPJ {formatCnpjMask(place.cnpj)}
                         </span>
                       )}
                     </h4>

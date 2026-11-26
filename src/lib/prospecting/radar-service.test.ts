@@ -232,5 +232,59 @@ describe('Radar CNPJ Service (100% Real Data)', () => {
       expect(res.providerUsed).toBe('minhareceita');
       expect(res.warning).toBeTruthy();
     });
+
+    it('retries automatically on transient 502 from Minha Receita and falls back when tenant pg_local is unconfigured', async () => {
+      let mrCalls = 0;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('servicodados.ibge.gov.br')) {
+          return new Response(JSON.stringify([{ id: 4216602, nome: 'São José' }]), { status: 200 });
+        }
+        mrCalls++;
+        if (mrCalls === 1) {
+          return new Response('Bad Gateway', { status: 502 });
+        }
+        return new Response(
+          JSON.stringify({
+            cursor: null,
+            data: [
+              {
+                cnpj: '12345678000199',
+                razao_social: 'PADARIA KOBRASOL LTDA',
+                nome_fantasia: 'PADARIA KOBRASOL',
+                situacao_cadastral: 2,
+                descricao_situacao_cadastral: 'ATIVA',
+                opcao_pelo_mei: false,
+                codigo_porte: 1,
+                cnae_fiscal: 4721102,
+                cnae_fiscal_descricao: 'Padarias e confeitarias',
+                capital_social: 60000,
+                municipio: 'SAO JOSE',
+                uf: 'SC',
+                ddd_telefone_1: '48999991111',
+                qsa: [{ nome_socio: 'CARLOS PAO', qualificacao_socio: 'Sócio-Administrador' }],
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }) as unknown as typeof fetch;
+
+      const res = await searchRadarCompanies(
+        {
+          cnae: '4721102',
+          uf: 'SC',
+          city: 'sao jose',
+          days: 0,
+          limit: 10,
+        },
+        { provider: 'pg_local' }
+      );
+
+      expect(mrCalls).toBe(2);
+      expect(res.providerUsed).toBe('minhareceita');
+      expect(res.leads).toHaveLength(1);
+      expect(res.leads[0].nomeFantasia).toBe('PADARIA KOBRASOL');
+    });
   });
 });
