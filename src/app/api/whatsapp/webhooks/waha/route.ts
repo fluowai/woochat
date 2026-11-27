@@ -258,7 +258,7 @@ export async function POST(request: NextRequest) {
   const client = db();
   const { data: channel } = await client
     .from('whatsapp_channels')
-    .select('id,account_id,user_id,name,waba_id,connection_state')
+    .select('id,account_id,user_id,name,waba_id,connection_state,human_fallback_user_id')
     .eq('provider', 'waha')
     .eq('phone_number_id', session)
     .maybeSingle();
@@ -572,6 +572,9 @@ export async function POST(request: NextRequest) {
           last_message_text: previewText,
           last_message_at: nowIso,
           unread_count: nextUnread,
+          ...(channel.human_fallback_user_id && !isOutboundFromPhone
+            ? { assigned_agent_id: channel.human_fallback_user_id }
+            : {}),
           updated_at: nowIso,
         })
         .eq('id', conversationId);
@@ -587,6 +590,9 @@ export async function POST(request: NextRequest) {
           last_message_text: previewText,
           last_message_at: nowIso,
           unread_count: isOutboundFromPhone ? 0 : 1,
+          assigned_agent_id: !isOutboundFromPhone
+            ? channel.human_fallback_user_id
+            : null,
         })
         .select('id')
         .single();

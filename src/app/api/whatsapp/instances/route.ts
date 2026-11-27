@@ -105,7 +105,7 @@ export async function GET() {
     const { data: channels, error } = await db
       .from('whatsapp_channels')
       .select(
-        'id,name,phone_number_id,waba_id,connection_state,last_error,created_at,updated_at'
+        'id,name,phone_number_id,waba_id,connection_state,last_error,created_at,updated_at,human_fallback_user_id,onboarding_completed,business_hours_enabled,business_hours,ai_agent_id'
       )
       .eq('account_id', current.accountId)
       .eq('provider', 'waha')
@@ -336,6 +336,65 @@ export async function PUT(request: NextRequest) {
   const sessionId = typeof body?.sessionId === 'string' ? body.sessionId : null;
 
   const db = admin();
+
+  if (body?.action === 'complete_onboarding') {
+    const channelId = typeof body?.id === 'string' ? body.id : null;
+    const humanFallbackUserId = typeof body?.humanFallbackUserId === 'string'
+      ? body.humanFallbackUserId
+      : null;
+    if (!channelId || !humanFallbackUserId) {
+      return NextResponse.json(
+        { success: false, error: 'Vincule pelo menos um atendente humano para continuar.' },
+        { status: 400 }
+      );
+    }
+    const { data: member } = await db
+      .from('profiles')
+      .select('user_id')
+      .eq('account_id', current.accountId)
+      .eq('user_id', humanFallbackUserId)
+      .maybeSingle();
+    if (!member) {
+      return NextResponse.json(
+        { success: false, error: 'O atendente selecionado não pertence a esta conta.' },
+        { status: 400 }
+      );
+    }
+    const businessHours = body?.businessHours && typeof body.businessHours === 'object'
+      ? body.businessHours
+      : { timezone: 'America/Sao_Paulo', days: [1, 2, 3, 4, 5], start: '08:00', end: '18:00' };
+    let selectedAgentId: string | null = null;
+    if (typeof body?.agentId === 'string' && body.agentId) {
+      const { data: agent } = await db
+        .from('ai_agent_presets')
+        .select('id')
+        .eq('id', body.agentId)
+        .eq('account_id', current.accountId)
+        .maybeSingle();
+      if (!agent) {
+        return NextResponse.json({ success: false, error: 'O agente selecionado não pertence a esta conta.' }, { status: 400 });
+      }
+      selectedAgentId = agent.id;
+    }
+    const { data: updated, error } = await db
+      .from('whatsapp_channels')
+      .update({
+        human_fallback_user_id: humanFallbackUserId,
+        onboarding_completed: true,
+        business_hours_enabled: Boolean(body?.businessHoursEnabled),
+        business_hours: businessHours,
+        ai_agent_id: selectedAgentId,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', channelId)
+      .eq('account_id', current.accountId)
+      .select('id,human_fallback_user_id,onboarding_completed,business_hours_enabled,business_hours,ai_agent_id')
+      .maybeSingle();
+    if (error || !updated) {
+      return NextResponse.json({ success: false, error: 'Não foi possível salvar o onboarding da instância.' }, { status: 500 });
+    }
+    return NextResponse.json({ success: true, instance: updated });
+  }
   let query = db
     .from('whatsapp_channels')
     .select('id,name,phone_number_id,connection_state')

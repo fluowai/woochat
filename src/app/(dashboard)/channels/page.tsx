@@ -15,7 +15,14 @@ type Instance = {
   last_error?: string | null;
   qrCode?: string | null;
   me?: { id?: string; pushName?: string } | null;
+  human_fallback_user_id?: string | null;
+  onboarding_completed?: boolean;
+  business_hours_enabled?: boolean;
+  ai_agent_id?: string | null;
 };
+
+type Member = { user_id: string; full_name: string; email?: string | null; role: string };
+type Agent = { id: string; name: string; is_active?: boolean };
 
 const statusLabel = (status?: string) => {
   const value = String(status || '').toUpperCase();
@@ -42,6 +49,12 @@ export default function ChannelsPage() {
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [members, setMembers] = useState<Member[]>([]);
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [onboardingId, setOnboardingId] = useState<string | null>(null);
+  const [humanFallbackUserId, setHumanFallbackUserId] = useState('');
+  const [agentId, setAgentId] = useState('');
+  const [businessHoursEnabled, setBusinessHoursEnabled] = useState(false);
 
   const refresh = useCallback(async () => {
     const response = await fetch('/api/whatsapp/instances', {
@@ -57,6 +70,17 @@ export default function ChannelsPage() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (!instances.some((instance) => statusLabel(instance.status) === 'Conectado' && !instance.onboarding_completed)) return;
+    void Promise.all([
+      fetch('/api/account/members', { cache: 'no-store' }).then((response) => response.json()),
+      fetch('/api/ai/presets', { cache: 'no-store' }).then((response) => response.json()),
+    ]).then(([membersData, agentsData]) => {
+      setMembers(Array.isArray(membersData.members) ? membersData.members : []);
+      setAgents(Array.isArray(agentsData.saved) ? agentsData.saved : []);
+    });
+  }, [instances]);
 
   useEffect(() => {
     const needsPolling = instances.some((inst) => {
@@ -141,6 +165,36 @@ export default function ChannelsPage() {
     }
   }
 
+  async function completeOnboarding(instance: Instance) {
+    if (!humanFallbackUserId) {
+      setError('Vincule pelo menos um atendente humano antes de ativar o atendimento.');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      const response = await fetch('/api/whatsapp/instances', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'complete_onboarding',
+          id: instance.id,
+          humanFallbackUserId,
+          agentId: agentId || null,
+          businessHoursEnabled,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Não foi possível ativar o atendimento.');
+      setOnboardingId(null);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível ativar o atendimento.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <div className="space-y-6 p-6">
       <div>
@@ -213,6 +267,32 @@ export default function ChannelsPage() {
                           ? `${instance.me.pushName} (+${instance.connectedPhone || instance.waba_id || instance.me?.id?.split('@')[0]})`
                           : `+${instance.connectedPhone || instance.waba_id || instance.me?.id?.split('@')[0]}`}
                       </span>
+                    )}
+                  </div>
+                )}
+                {statusLabel(instance.status) === 'Conectado' && !instance.onboarding_completed && (
+                  <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-3 dark:bg-amber-950/20">
+                    <div>
+                      <p className="font-medium">Configure o atendimento</p>
+                      <p className="text-xs text-muted-foreground">Antes de receber mensagens, vincule uma pessoa para assumir o atendimento humano.</p>
+                    </div>
+                    {onboardingId === instance.id ? (
+                      <>
+                        <label className="block text-xs font-medium">Atendente humano obrigatório</label>
+                        <select className="w-full rounded-md border bg-background p-2 text-sm" value={humanFallbackUserId} onChange={(event) => setHumanFallbackUserId(event.target.value)}>
+                          <option value="">Selecione um atendente</option>
+                          {members.filter((member) => member.role !== 'viewer').map((member) => <option key={member.user_id} value={member.user_id}>{member.full_name || member.email || 'Membro da equipe'}</option>)}
+                        </select>
+                        <label className="block text-xs font-medium">Agente de IA (opcional)</label>
+                        <select className="w-full rounded-md border bg-background p-2 text-sm" value={agentId} onChange={(event) => setAgentId(event.target.value)}>
+                          <option value="">Sem agente de IA por enquanto</option>
+                          {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+                        </select>
+                        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={businessHoursEnabled} onChange={(event) => setBusinessHoursEnabled(event.target.checked)} /> Usar horário de atendimento padrão</label>
+                        <Button className="w-full" onClick={() => void completeOnboarding(instance)} disabled={loading || !humanFallbackUserId}>Ativar atendimento</Button>
+                      </>
+                    ) : (
+                      <Button size="sm" onClick={() => { setOnboardingId(instance.id); setHumanFallbackUserId(''); setAgentId(''); }}>Configurar agora</Button>
                     )}
                   </div>
                 )}
