@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   MessageSquare,
   PhoneCall,
+  PhoneOutgoing,
   Radio,
   Scissors,
   ShieldCheck,
@@ -112,6 +113,7 @@ export function buildCompanyNavItems({
   }
   if (hasActiveModule('calls')) {
     items.push({ href: '/calls', labelKey: 'calls', icon: PhoneCall, moduleCode: 'calls', group: 'sales' });
+    items.push({ href: '/voice-campaigns', labelKey: 'voiceCampaigns', icon: PhoneOutgoing, moduleCode: 'calls', group: 'sales', beta: true });
   }
 
   // Automation, channels & AI group (admin+)
