@@ -2868,6 +2868,12 @@ Formato: `[data] o quê · por quê · arquivos`.
   parser do payload); `git diff --check` aprovado.
 
 
+# 2026-11-27 — Inbox: identidade visual e impersonação
+
+- As mensagens recebidas na caixa de entrada agora exibem o nome do contato e um avatar circular com a marca “W” quando não existe foto.
+- Ao acessar uma conta por impersonação global, as mensagens enviadas exibem o nome e o avatar do proprietário da conta-alvo, sem expor o nome do administrador global na interface.
+- Verificação: `git diff --check` aprovado; typecheck e ESLint ficaram sem saída no runner Windows nesta sessão.
+
 # 2026-11-27 — Voice SDR / Discadora IA
 
 - Criado o núcleo inicial de campanhas de voz outbound multi-tenant: provedores, campanhas, mailing validado, chamadas, eventos idempotentes, lista de não contato e transcrições.

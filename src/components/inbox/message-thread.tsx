@@ -197,7 +197,7 @@ export function MessageThread({
   const tTimer = useTranslations("Inbox.sessionTimer");
   const tQuote = useTranslations("Inbox.replyQuote");
 
-  const { user } = useAuth();
+  const { user, impersonation } = useAuth();
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -254,10 +254,15 @@ export function MessageThread({
   useEffect(() => {
     let cancelled = false;
     const supabase = createClient();
-    supabase
-      .from("profiles")
-      .select("*")
-      .order("full_name")
+    const profilesQuery = impersonation.isImpersonating && impersonation.targetAccountId
+      ? supabase
+          .from("profiles")
+          .select("*")
+          .eq("account_id", impersonation.targetAccountId)
+          .order("full_name")
+      : supabase.from("profiles").select("*").order("full_name");
+
+    profilesQuery
       .then(({ data, error }) => {
         if (cancelled) return;
         if (error) {
@@ -269,7 +274,12 @@ export function MessageThread({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [impersonation.isImpersonating, impersonation.targetAccountId]);
+
+  const accountOwnerProfile = useMemo(
+    () => profiles.find((profile) => profile.account_role === "owner"),
+    [profiles],
+  );
 
   // 24-hour session timer — ONLY applicable to official Meta WhatsApp Cloud API (WABA).
   // Only the Meta provider is active during the transition to WAHA.
@@ -1373,12 +1383,21 @@ export function MessageThread({
                               message={msg}
                               senderName={
                                 msg.sender_type === "customer"
-                                  ? contact?.name || contact?.phone || t("unknown")
+                                  ? contact?.name || contact?.phone || "Woo"
                                   : msg.sender_type === "bot"
                                     ? "Automação"
+                                    : impersonation.isImpersonating
+                                      ? accountOwnerProfile?.full_name || impersonation.targetAccountName || "Woo"
                                     : profiles.find((p) => p.user_id === msg.sender_id)?.full_name ||
                                       (msg.sender_id === user?.id ? user?.user_metadata?.full_name : null) ||
                                       null
+                              }
+                              senderAvatarUrl={
+                                msg.sender_type === "customer"
+                                  ? null
+                                  : impersonation.isImpersonating
+                                    ? accountOwnerProfile?.avatar_url ?? null
+                                    : profiles.find((p) => p.user_id === msg.sender_id)?.avatar_url ?? null
                               }
                               reply={reply}
                               reactions={msgReactions}

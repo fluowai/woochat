@@ -40,6 +40,8 @@ interface MessageBubbleProps {
   onOpenMedia?: (messageId: string) => void;
   /** Human/automation label rendered above the bubble when available. */
   senderName?: string | null;
+  /** Optional sender avatar shown beside inbound messages. */
+  senderAvatarUrl?: string | null;
 }
 
 /**
@@ -284,6 +286,7 @@ export function MessageBubble({
   onToggleReaction,
   onOpenMedia,
   senderName,
+  senderAvatarUrl,
 }: MessageBubbleProps) {
   const t = useTranslations("Inbox.bubble");
 
@@ -297,25 +300,38 @@ export function MessageBubble({
   return (
     <div
       className={cn(
-        "flex flex-col",
+        "flex items-start gap-1.5",
         isAgent ? "items-end" : "items-start",
       )}
     >
-      {senderName && (
-        <span className="mb-0.5 px-1 text-[10px] font-medium text-muted-foreground">
-          {senderName}
-        </span>
+      {!isAgent && (
+        <div className="mt-4 h-7 w-7 shrink-0 overflow-hidden rounded-full bg-black ring-1 ring-border" aria-hidden="true">
+          {senderAvatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={senderAvatarUrl} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center text-[11px] font-black text-[#D6A63A]">
+              W
+            </div>
+          )}
+        </div>
       )}
-      <div
-        className={cn(
-          "relative rounded-2xl px-3 py-2",
-          isSticker
-            ? "bg-transparent px-1 py-1 shadow-none"
-            : isAgent
-              ? "rounded-br-md bg-primary text-primary-foreground"
-              : "rounded-bl-md bg-muted text-foreground",
+      <div className={cn("flex flex-col", isAgent ? "items-end" : "items-start")}>
+        {senderName && (
+          <span className="mb-0.5 px-1 text-[10px] font-medium text-muted-foreground">
+            {senderName}
+          </span>
         )}
-      >
+        <div
+          className={cn(
+            "relative rounded-2xl px-3 py-2",
+            isSticker
+              ? "bg-transparent px-1 py-1 shadow-none"
+              : isAgent
+                ? "rounded-br-md bg-primary text-primary-foreground"
+                : "rounded-bl-md bg-muted text-foreground",
+          )}
+        >
         {reply && (
           <ReplyQuote
             authorLabel={reply.authorLabel}
@@ -366,22 +382,23 @@ export function MessageBubble({
           </span>
           {isAgent && <StatusIcon status={message.status} title={failure} />}
         </div>
-      </div>
-      {failure && (
+        </div>
+        {failure && (
         <p
           className="mt-0.5 px-1 text-[10px] leading-tight text-muted-foreground"
           title={failure}
         >
           {t("notDelivered")}: {failure}
         </p>
-      )}
-      {reactions && reactions.length > 0 && onToggleReaction && (
+        )}
+        {reactions && reactions.length > 0 && onToggleReaction && (
         <MessageReactions
           reactions={reactions}
           currentUserId={currentUserId}
           onToggle={onToggleReaction}
         />
-      )}
+        )}
+      </div>
     </div>
   );
 }
