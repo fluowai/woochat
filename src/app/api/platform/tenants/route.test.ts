@@ -4,6 +4,7 @@ import { ForbiddenError } from '@/lib/auth/account';
 const mocks = vi.hoisted(() => ({
   requirePlatformRole: vi.fn(),
   assignPlanToAccount: vi.fn(),
+  applyNicheModules: vi.fn(),
   seedSegmentResources: vi.fn(),
   createUser: vi.fn(),
   deleteUser: vi.fn(),
@@ -26,6 +27,10 @@ vi.mock('@/lib/saas/platform-access', () => ({
 
 vi.mock('@/lib/saas/subscriptions', () => ({
   assignPlanToAccount: mocks.assignPlanToAccount,
+}));
+
+vi.mock('@/lib/saas/modules', () => ({
+  applyNicheModules: mocks.applyNicheModules,
 }));
 
 vi.mock('@/lib/segments/seeding', () => ({
@@ -304,8 +309,15 @@ describe('/api/platform/tenants', () => {
         name: 'Silva Consultoria',
         segment: 'servicos',
         reseller_id: null,
+        onboarding_completed_at: expect.any(String),
       });
       expect(mocks.seedSegmentResources).toHaveBeenCalled();
+      expect(mocks.applyNicheModules).toHaveBeenCalledWith(
+        expect.anything(),
+        'acc-new',
+        'servicos',
+        { source: 'preset' }
+      );
       expect(mocks.assignPlanToAccount).toHaveBeenCalledWith(
         expect.anything(),
         'acc-new',

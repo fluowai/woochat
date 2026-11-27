@@ -7,10 +7,12 @@ import {
   GitBranch,
   ClipboardList,
   Radio,
+  Users,
   Menu,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTotalUnread } from "@/hooks/use-total-unread";
+import { useAuth } from "@/hooks/use-auth";
 
 interface BottomNavProps {
   onOpenMenu: () => void;
@@ -20,6 +22,7 @@ interface BottomNavProps {
 export function BottomNav({ onOpenMenu, hidden = false }: BottomNavProps) {
   const pathname = usePathname();
   const totalUnread = useTotalUnread();
+  const { hasActiveModule, canManageMembers, canEditSettings } = useAuth();
 
   if (hidden) return null;
 
@@ -39,25 +42,41 @@ export function BottomNav({ onOpenMenu, hidden = false }: BottomNavProps) {
       badge: totalUnread > 0 ? totalUnread : null,
       isActive: pathname.startsWith("/inbox"),
     },
-    {
+  ];
+
+  if (hasActiveModule("crm")) {
+    navItems.push({
       href: "/pipelines",
       label: "Funil CRM",
       icon: GitBranch,
       isActive: pathname.startsWith("/pipelines"),
-    },
-    {
+    });
+  }
+
+  if (hasActiveModule("tasks")) {
+    navItems.push({
       href: "/tasks",
       label: "Tarefas",
       icon: ClipboardList,
       isActive: pathname.startsWith("/tasks"),
-    },
-    {
+    });
+  } else {
+    navItems.push({
+      href: "/contacts",
+      label: "Contatos",
+      icon: Users,
+      isActive: pathname.startsWith("/contacts"),
+    });
+  }
+
+  if (canManageMembers || canEditSettings) {
+    navItems.push({
       href: "/channels",
       label: "Canais",
       icon: Radio,
       isActive: pathname.startsWith("/channels"),
-    },
-  ];
+    });
+  }
 
   return (
     <nav

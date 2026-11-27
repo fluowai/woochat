@@ -1,32 +1,42 @@
 // ============================================================
-// Sales-vertical ("segment") definitions.
+// Sales-vertical ("segment" / niche) definitions.
 //
 // A segment is DATA, not code paths: the funnel stages, the custom
-// contact fields, the loss reasons and the origins a business of
-// that vertical starts from. Real-estate rules must never leak into
-// the CRM core — onboarding reads a definition and seeds rows.
-//
-// Adding Home Care / serviços later = add a definition here.
+// contact fields, the loss reasons, the origins and the default
+// activated modules a business of that niche starts from.
 // ============================================================
+
+import type { ModuleCode } from '@/lib/saas/modules';
+import type { VerticalModuleCode } from '@/lib/verticals/catalog';
 
 export type SegmentId =
   | 'imobiliarias'
-  | 'home_care'
-  | 'servicos'
-  | 'advocacia'
   | 'clinicas'
+  | 'advocacia'
   | 'automotivo'
+  | 'barbearia'
+  | 'home_care'
+  | 'vendas_b2b'
+  | 'servicos'
+  | 'infoprodutos'
+  | 'comercio_local'
   | 'generico';
 
 export const SEGMENT_IDS: readonly SegmentId[] = [
   'imobiliarias',
-  'home_care',
-  'servicos',
-  'advocacia',
   'clinicas',
+  'advocacia',
   'automotivo',
+  'barbearia',
+  'home_care',
+  'vendas_b2b',
+  'servicos',
+  'infoprodutos',
+  'comercio_local',
   'generico',
 ];
+
+export type NicheCategory = 'local_business' | 'b2b' | 'digital' | 'general';
 
 export interface SegmentStage {
   /** Stable slug, unique within a segment. */
@@ -70,6 +80,29 @@ export interface SegmentDefinition {
   id: SegmentId;
   /** pt-BR display name. */
   name: string;
+  /** Concise pt-BR description shown on signup cards and settings. */
+  shortDescription: string;
+  /** Visual category used to group niches in onboarding UI. */
+  category: NicheCategory;
+  /** Lucide icon name for rendering niche cards consistently. */
+  iconName:
+    | 'Building2'
+    | 'HeartPulse'
+    | 'Gavel'
+    | 'Car'
+    | 'Scissors'
+    | 'HeartHandshake'
+    | 'Compass'
+    | 'Briefcase'
+    | 'Rocket'
+    | 'Store'
+    | 'Layers';
+  /** Modules enabled automatically when this niche is chosen. */
+  defaultModules: readonly ModuleCode[];
+  /** Optional dedicated vertical workspace module (/modules/<slug>). */
+  verticalModule?: VerticalModuleCode;
+  /** Suggested AI agent template IDs from agent-templates.ts. */
+  recommendedAgentTemplateIds?: readonly string[];
   /** Name of the seeded pipeline. */
   pipelineName: string;
   stages: SegmentStage[];

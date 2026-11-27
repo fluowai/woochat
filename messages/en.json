@@ -72,7 +72,11 @@
     "menuSettings": "Settings",
     "menuSignOut": "Sign out",
     "prospecting": "B2B Prospecting",
-    "cadences": "Cadences"
+    "cadences": "Cadences",
+    "customizeModules": "Customize modules",
+    "groupMain": "Main",
+    "groupSales": "Sales",
+    "groupAutomation": "Automation & AI"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -1934,7 +1938,7 @@
       "quick-replies": "Quick replies",
       "fields": "Fields & tags",
       "deals": "Deals & currency",
-      "segment": "Sales segment",
+      "segment": "Niche & modules",
       "members": "Team members",
       "api": "API keys",
       "n8n": "n8n",
@@ -2089,8 +2093,8 @@
       "saveSuccess": "Default currency updated"
     },
     "segment": {
-      "title": "Sales segment",
-      "description": "Choose the vertical that matches the business. New pipelines start from the segment's funnel stages, and new contacts get its custom fields.",
+      "title": "Niche & modules",
+      "description": "Pick your business niche to configure pipelines, fields and customize which modules appear in your menu.",
       "save": "Save",
       "saving": "Saving...",
       "saveSuccess": "Sales segment updated to {name}",
@@ -2101,11 +2105,23 @@
       "current": "Current",
       "meta": "{stages} stages · {fields} fields",
       "list": {
-        "imobiliarias": "Real-estate funnel: lead → visit → proposal → won, with property fields.",
-        "home_care": "Recurring home-services funnel: quote → contract.",
-        "servicos": "Project/services funnel: quote → execution → won.",
-        "generico": "Neutral funnel for any business: lead → proposal → won."
-      }
+        "imobiliarias": "Real estate funnel with visits, property fields and ImobIA module.",
+        "home_care": "Recurring home care funnel: quote to contract.",
+        "servicos": "Service funnel: quote, execution and delivery.",
+        "generico": "Lean setup for any business: Inbox, CRM, Tasks and AI.",
+        "clinicas": "Patient triage, appointments and ClínicaIA module.",
+        "advocacia": "Legal intake, consultations and AdvogadoIA module.",
+        "automotivo": "Vehicle estimates, services and AutoIA module.",
+        "barbearia": "Fast scheduling, recurring visits and BarbeariaIA module.",
+        "vendas_b2b": "B2B prospecting, CNPJ Radar, cadences, calls and AI SDR.",
+        "infoprodutos": "Visual flows, broadcasts, automations and AI.",
+        "comercio_local": "Fast WhatsApp support, orders, campaigns and AI."
+      },
+      "nicheSectionTitle": "Business niche",
+      "applyPresetLabel": "Automatically adjust menu modules for this niche",
+      "restorePreset": "Restore niche defaults",
+      "modulesSectionTitle": "Menu modules",
+      "modulesSectionDesc": "Show or hide optional modules based on your team needs. Core features stay enabled."
     },
     "aiConfig": {
       "title": "Agent setup",
@@ -2302,7 +2318,15 @@
     "submit": "Create account",
     "haveAccount": "Already have an account?",
     "signIn": "Sign in",
-    "genericError": "Something went wrong. Please try again."
+    "genericError": "Something went wrong. Please try again.",
+    "stepAccount": "1. Account",
+    "stepNiche": "2. Business niche",
+    "nicheTitle": "What is your business niche?",
+    "nicheDesc": "We automatically enable only the modules that fit your workflow so your menu stays focused.",
+    "backStep": "Back",
+    "continueToNiche": "Continue",
+    "companyNameLabel": "Company name (optional)",
+    "companyNamePlaceholder": "e.g., Prime Real Estate, Smile Clinic"
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "Check your email",

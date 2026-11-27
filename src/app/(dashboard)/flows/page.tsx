@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ModuleGate } from "@/components/layout/module-gate";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -87,7 +88,7 @@ const TEMPLATE_ICONS = {
   UserPlus,
 } as const;
 
-export default function FlowsPage() {
+function FlowsPageContent() {
   const router = useRouter();
   const canCreate = useCan("send-messages");
   const t = useTranslations("Flows.list");
@@ -524,4 +525,12 @@ function describeTrigger(flow: FlowRow, t: ReturnType<typeof useTranslations>): 
     return t("triggerFirstInbound");
   }
   return t("triggerManual");
+}
+
+export default function FlowsPage() {
+  return (
+    <ModuleGate moduleCode="flows">
+      <FlowsPageContent />
+    </ModuleGate>
+  );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, useMemo, useRef } from 'react';
+import { ModuleGate } from '@/components/layout/module-gate';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { Broadcast } from '@/types';
@@ -58,7 +59,7 @@ function RateCell({
   );
 }
 
-export default function BroadcastsPage() {
+function BroadcastsPageContent() {
   const router = useRouter();
   const t = useTranslations('Broadcasts.page');
   const tStatus = useTranslations('Broadcasts.status');
@@ -354,5 +355,13 @@ export default function BroadcastsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function BroadcastsPage() {
+  return (
+    <ModuleGate moduleCode="broadcasts">
+      <BroadcastsPageContent />
+    </ModuleGate>
   );
 }

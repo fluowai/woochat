@@ -3,12 +3,13 @@ import { requirePlatformRole } from '@/lib/saas/platform-access';
 import { toErrorResponse } from '@/lib/auth/account';
 import { resellerAdminClient } from '@/lib/resellers/admin-client';
 import { assignPlanToAccount } from '@/lib/saas/subscriptions';
+import { applyNicheModules } from '@/lib/saas/modules';
+import { isSegmentId } from '@/lib/segments';
 import { seedSegmentResources } from '@/lib/segments/seeding';
 import type { SubscriptionStatus } from '@/lib/saas/types';
 
 export const runtime = 'nodejs';
 
-const VALID_SEGMENTS = new Set(['generico', 'imobiliarias', 'home_care', 'servicos']);
 const VALID_SUBSCRIPTION_STATUSES = new Set<SubscriptionStatus>([
   'active',
   'trial',
@@ -177,7 +178,7 @@ export async function POST(request: Request) {
     const companyName = rawCompanyName || fullName;
     const rawSegment =
       typeof body?.segment === 'string' ? body.segment.trim().toLowerCase() : 'generico';
-    const segment = VALID_SEGMENTS.has(rawSegment) ? rawSegment : 'generico';
+    const segment = isSegmentId(rawSegment) ? rawSegment : 'generico';
     const planCode =
       typeof body?.planCode === 'string' ? body.planCode.trim().toLowerCase() : '';
     const subscriptionStatus: SubscriptionStatus =
@@ -280,6 +281,7 @@ export async function POST(request: Request) {
             name: companyName,
             segment,
             reseller_id: null,
+            onboarding_completed_at: new Date().toISOString(),
           })
           .eq('id', accountId)
           .select('id, created_at')
@@ -308,6 +310,7 @@ export async function POST(request: Request) {
             owner_user_id: newUser.id,
             segment,
             reseller_id: null,
+            onboarding_completed_at: new Date().toISOString(),
           })
           .select('id, created_at')
           .single();
@@ -336,7 +339,7 @@ export async function POST(request: Request) {
         throw new Error('Não foi possível resolver a conta do usuário.');
       }
 
-      // 5. Seed segment funnel, stages and fields (best-effort)
+      // 5. Seed segment funnel, stages and fields + apply niche module preset (best-effort)
       try {
         await seedSegmentResources(admin, {
           accountId,
@@ -344,6 +347,12 @@ export async function POST(request: Request) {
         });
       } catch (seedErr) {
         console.warn('[platform/tenants] seed resources warning:', seedErr);
+      }
+
+      try {
+        await applyNicheModules(admin, accountId, segment, { source: 'preset' });
+      } catch (modErr) {
+        console.warn('[platform/tenants] apply niche modules warning:', modErr);
       }
 
       // 6. Bind sold plan subscription

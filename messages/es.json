@@ -72,7 +72,11 @@
     "platformAudit": "Audit & Governance",
     "platformEmails": "Emails transaccionales",
     "prospecting": "Prospección B2B",
-    "cadences": "Cadencias"
+    "cadences": "Cadencias",
+    "customizeModules": "Personalizar módulos",
+    "groupMain": "Principal",
+    "groupSales": "Comercial",
+    "groupAutomation": "Automatización e IA"
   },
   "Header": {
     "dashboard": "Panel",
@@ -1934,7 +1938,7 @@
       "quick-replies": "Respuestas rápidas",
       "fields": "Campos y etiquetas",
       "deals": "Negocios y moneda",
-      "segment": "Segmento de ventas",
+      "segment": "Nicho y módulos",
       "members": "Miembros del equipo",
       "api": "Claves de API",
       "n8n": "n8n",
@@ -2089,8 +2093,8 @@
       "saveSuccess": "Moneda predeterminada actualizada"
     },
     "segment": {
-      "title": "Segmento de ventas",
-      "description": "Elige el segmento que corresponda al negocio. Los embudos nuevos parten de las etapas del segmento, y los contactos nuevos reciben sus campos.",
+      "title": "Nicho y módulos",
+      "description": "Elige el nicho de tu negocio para ajustar embudos, campos y personalizar los módulos visibles en el menú.",
       "save": "Guardar",
       "saving": "Guardando...",
       "saveSuccess": "Segmento de ventas cambiado a {name}",
@@ -2101,11 +2105,23 @@
       "current": "Actual",
       "meta": "{stages} etapas · {fields} campos",
       "list": {
-        "imobiliarias": "Embudo inmobiliario: lead → visita → propuesta → ganado, con campos del inmueble.",
-        "home_care": "Embudo de home care recurrente: presupuesto → contratado.",
-        "servicos": "Embudo de servicios: presupuesto → ejecución → ganado.",
-        "generico": "Embudo neutro para cualquier negocio: lead → propuesta → ganado."
-      }
+        "imobiliarias": "Embudo inmobiliario con visitas, campos del inmueble y módulo ImobIA.",
+        "home_care": "Embudo de home care recurrente: presupuesto a contrato.",
+        "servicos": "Embudo de servicios: presupuesto, ejecución y entrega.",
+        "generico": "Estructura ágil para cualquier negocio: Inbox, CRM, Tareas e IA.",
+        "clinicas": "Triaje de pacientes, citas y módulo ClínicaIA.",
+        "advocacia": "Triaje jurídico, consultas y módulo AdvogadoIA.",
+        "automotivo": "Presupuestos por vehículo, servicios y módulo AutoIA.",
+        "barbearia": "Agenda rápida, recurrencia y módulo BarbeariaIA.",
+        "vendas_b2b": "Prospección B2B, Radar CNPJ, cadencias, llamadas e IA SDR.",
+        "infoprodutos": "Flujos visuales, campañas masivas, automatizaciones e IA.",
+        "comercio_local": "Atención rápida, pedidos, campañas e IA por WhatsApp."
+      },
+      "nicheSectionTitle": "Nicho de negocio",
+      "applyPresetLabel": "Ajustar automáticamente los módulos del menú para este nicho",
+      "restorePreset": "Restaurar predeterminados del nicho",
+      "modulesSectionTitle": "Módulos del menú",
+      "modulesSectionDesc": "Activa u oculta módulos opcionales según las necesidades de tu equipo. Los esenciales permanecen activos."
     },
     "aiConfig": {
       "title": "Configuración del agente",
@@ -2302,7 +2318,15 @@
     "submit": "Crear cuenta",
     "haveAccount": "¿Ya tienes una cuenta?",
     "signIn": "Iniciar sesión",
-    "genericError": "Algo salió mal. Por favor, inténtalo de nuevo."
+    "genericError": "Algo salió mal. Por favor, inténtalo de nuevo.",
+    "stepAccount": "1. Tu cuenta",
+    "stepNiche": "2. Tu nicho",
+    "nicheTitle": "¿Cuál es el nicho de tu negocio?",
+    "nicheDesc": "Activamos automáticamente solo los módulos que tienen sentido para tu operación.",
+    "backStep": "Volver",
+    "continueToNiche": "Continuar",
+    "companyNameLabel": "Nombre de la empresa (opcional)",
+    "companyNamePlaceholder": "Ej.: Inmobiliaria Prime, Clínica Sonrisa"
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "Revisa tu correo",

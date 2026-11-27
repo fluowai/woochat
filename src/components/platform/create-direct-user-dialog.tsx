@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type { PlatformPlanItem } from './types';
+import { listSegments } from '@/lib/segments';
 
 interface CreateDirectUserDialogProps {
   plans: PlatformPlanItem[];
@@ -260,10 +261,11 @@ export function CreateDirectUserDialog({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="generico">Geral / Comercial Padrão</SelectItem>
-                    <SelectItem value="imobiliarias">Imobiliária & Corretores</SelectItem>
-                    <SelectItem value="servicos">Prestadores de Serviços & B2B</SelectItem>
-                    <SelectItem value="home_care">Saúde & Home Care</SelectItem>
+                    {listSegments().map((seg) => (
+                      <SelectItem key={seg.id} value={seg.id}>
+                        {seg.name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>

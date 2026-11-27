@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, Suspense } from 'react';
+import { ModuleGate } from '@/components/layout/module-gate';
 import {
   PhoneCall,
   PhoneIncoming,
@@ -542,8 +543,10 @@ function CallsContent() {
 
 export default function CallsPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-xs text-muted-foreground">Carregando telefonia...</div>}>
-      <CallsContent />
-    </Suspense>
+    <ModuleGate moduleCode="calls">
+      <Suspense fallback={<div className="p-8 text-center text-xs text-muted-foreground">Carregando telefonia...</div>}>
+        <CallsContent />
+      </Suspense>
+    </ModuleGate>
   );
 }

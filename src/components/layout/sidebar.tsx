@@ -11,39 +11,32 @@ import { WootechLogo } from "@/components/brand/wootech-logo";
 import {
   Activity,
   ArrowLeft,
-  Bell,
-  Boxes,
   Bot,
   Building2,
-  ClipboardList,
-  Compass,
+  ChevronLeft,
+  ChevronRight,
   Crown,
-  FastForward,
-  GitBranch,
   Globe,
   KeyRound,
   Layers,
   LayoutDashboard,
   LogOut,
-  MessageSquare,
   Palette,
-  PhoneCall,
-  Radio,
   Settings,
   Shield,
   ShieldCheck,
-  Smartphone,
+  SlidersHorizontal,
   User,
   UserCog,
   Users,
   UsersRound,
-  Workflow,
   X,
-  Zap,
-  ChevronLeft,
-  ChevronRight,
 } from "lucide-react";
 import type { AccountRole } from "@/lib/auth/roles";
+import {
+  buildCompanyNavItems,
+  type CompanyNavGroup,
+} from "@/lib/navigation/company-nav";
 
 // Per-role chip metadata used in the sidebar's account strip + the
 // Members tab roster. Keeping this near both consumers in a single
@@ -142,6 +135,7 @@ export function Sidebar({
     landingRoute,
     canManageMembers,
     canEditSettings,
+    hasActiveModule,
     signOut,
     impersonation,
     resellerImpersonation,
@@ -162,70 +156,62 @@ export function Sidebar({
   }, [impersonation.isImpersonating, resellerImpersonation.isImpersonating, pathname, isMegaAdmin, isSuperAdmin, activeContext]);
 
   const visibleNavItems = useMemo(() => {
-    const items: Array<{
-      href: string;
-      labelKey: string;
-      icon: typeof LayoutDashboard;
-      beta?: boolean;
-    }> = [];
-
     // 1. Mega Admin in platform context (Governança Global e Infraestrutura SaaS)
     if (isMegaAdmin && effectiveContext === "platform" && !impersonation.isImpersonating) {
-      items.push({ href: "/platform", labelKey: "platformOverview", icon: LayoutDashboard });
-      items.push({ href: "/platform/resellers", labelKey: "platformResellers", icon: Building2 });
-      items.push({ href: "/platform/licenses", labelKey: "platformLicenses", icon: KeyRound });
-      items.push({ href: "/platform/plans", labelKey: "platformPlans", icon: Layers });
-      items.push({ href: "/platform/tenants", labelKey: "platformTenants", icon: Users });
-      items.push({ href: "/platform/freellm", labelKey: "platformFreeLlm", icon: Bot });
-      items.push({ href: "/platform/audit", labelKey: "platformAudit", icon: Activity });
-      return items;
+      return [
+        { href: "/platform", labelKey: "platformOverview", icon: LayoutDashboard },
+        { href: "/platform/resellers", labelKey: "platformResellers", icon: Building2 },
+        { href: "/platform/licenses", labelKey: "platformLicenses", icon: KeyRound },
+        { href: "/platform/plans", labelKey: "platformPlans", icon: Layers },
+        { href: "/platform/tenants", labelKey: "platformTenants", icon: Users },
+        { href: "/platform/freellm", labelKey: "platformFreeLlm", icon: Bot },
+        { href: "/platform/audit", labelKey: "platformAudit", icon: Activity },
+      ] as Array<{
+        href: string;
+        labelKey?: string;
+        label?: string;
+        icon: typeof LayoutDashboard;
+        beta?: boolean;
+        group?: CompanyNavGroup;
+      }>;
     }
 
     // 2. Super Admin in reseller context
     if (isSuperAdmin && effectiveContext === "reseller" && !impersonation.isImpersonating) {
-      items.push({ href: "/reseller?section=overview", labelKey: "resellerOverview", icon: LayoutDashboard });
-      items.push({ href: "/reseller?section=clients", labelKey: "resellerClients", icon: Users });
-      items.push({ href: "/reseller?section=branding", labelKey: "resellerBranding", icon: Palette });
-      items.push({ href: "/reseller/onboarding", labelKey: "resellerDomain", icon: Globe });
-      items.push({ href: "/reseller?section=infra", labelKey: "resellerInfrastructure", icon: ShieldCheck });
-      return items;
+      return [
+        { href: "/reseller?section=overview", labelKey: "resellerOverview", icon: LayoutDashboard },
+        { href: "/reseller?section=clients", labelKey: "resellerClients", icon: Users },
+        { href: "/reseller?section=branding", labelKey: "resellerBranding", icon: Palette },
+        { href: "/reseller/onboarding", labelKey: "resellerDomain", icon: Globe },
+        { href: "/reseller?section=infra", labelKey: "resellerInfrastructure", icon: ShieldCheck },
+      ];
     }
 
-    // 3. Admin da Empresa
-    if (canManageMembers) {
-      items.push({ href: "/admin", labelKey: "admin", icon: ShieldCheck });
-      items.push({ href: "/dashboard", labelKey: "dashboard", icon: LayoutDashboard });
-    }
-
-    // 4. Operational Items (All users)
-    items.push({ href: "/inbox", labelKey: "inbox", icon: MessageSquare });
-    items.push({ href: "/notifications", labelKey: "notifications", icon: Bell });
-    items.push({ href: "/prospecting", labelKey: "prospecting", icon: Compass });
-    items.push({ href: "/cadences", labelKey: "cadences", icon: FastForward });
-    items.push({ href: "/contacts", labelKey: "contacts", icon: Users });
-    items.push({ href: "/tasks", labelKey: "tasks", icon: ClipboardList });
-    items.push({ href: "/pipelines", labelKey: "pipelines", icon: GitBranch });
-    items.push({ href: "/calls", labelKey: "calls", icon: PhoneCall });
-    items.push({ href: "/modules", labelKey: "modules", icon: Boxes });
-
-    // 5. Channels, Automations & Flows (Admin da Empresa)
-    if (canManageMembers || canEditSettings) {
-      items.push({ href: "/broadcasts", labelKey: "broadcasts", icon: Radio });
-      items.push({ href: "/channels", labelKey: "channels", icon: Smartphone });
-      items.push({ href: "/automations", labelKey: "automations", icon: Zap });
-      items.push({ href: "/flows", labelKey: "flows", icon: Workflow, beta: true });
-      items.push({ href: "/agents", labelKey: "aiAgents", icon: Bot });
-    }
-
-    return items;
-  }, [isMegaAdmin, isSuperAdmin, effectiveContext, impersonation.isImpersonating, canManageMembers, canEditSettings]);
+    // 3. Company context (filtered dynamically by niche + plan modules)
+    return buildCompanyNavItems({
+      canManageMembers,
+      canEditSettings,
+      hasActiveModule,
+    });
+  }, [
+    isMegaAdmin,
+    isSuperAdmin,
+    effectiveContext,
+    impersonation.isImpersonating,
+    canManageMembers,
+    canEditSettings,
+    hasActiveModule,
+  ]);
 
   const visibleBottomItems = useMemo(() => {
     if (effectiveContext === "platform" || effectiveContext === "reseller") {
       return [{ href: "/settings", labelKey: "settings", icon: Settings }];
     }
     if (canManageMembers || canEditSettings) {
-      return [{ href: "/settings", labelKey: "settings", icon: Settings }];
+      return [
+        { href: "/settings?tab=segment", labelKey: "customizeModules", icon: SlidersHorizontal },
+        { href: "/settings", labelKey: "settings", icon: Settings },
+      ];
     }
     return [];
   }, [effectiveContext, canManageMembers, canEditSettings]);
@@ -432,7 +418,7 @@ export function Sidebar({
           )}
         >
           <ul className="flex flex-col gap-1">
-            {visibleNavItems.map((item) => {
+            {visibleNavItems.map((item, idx) => {
               const isRootPlatform = item.href === "/platform";
               const isRootDashboard = item.href === "/dashboard";
               const isRootAdmin = item.href === "/admin";
@@ -455,10 +441,31 @@ export function Sidebar({
               const showNotificationBadge =
                 item.href === "/notifications" && unreadNotifications > 0;
 
-              const label = t(item.labelKey as string);
+              const label = item.label ?? t(item.labelKey as string);
+              const prevGroup = idx > 0 ? visibleNavItems[idx - 1]?.group : undefined;
+              const showGroupDivider =
+                effectiveContext === "company" &&
+                item.group &&
+                idx > 0 &&
+                item.group !== prevGroup;
+              const groupLabelKey =
+                item.group === "sales"
+                  ? "groupSales"
+                  : item.group === "automation"
+                    ? "groupAutomation"
+                    : null;
 
               return (
                 <li key={item.href}>
+                  {showGroupDivider && (
+                    <div className="my-2 border-t border-border/60 pt-2">
+                      {!collapsed && groupLabelKey ? (
+                        <p className="px-3 pb-1 text-[10px] font-semibold tracking-wider text-muted-foreground/80 uppercase">
+                          {t(groupLabelKey)}
+                        </p>
+                      ) : null}
+                    </div>
+                  )}
                   <Link
                     href={item.href}
                     title={collapsed ? label : undefined}
@@ -519,7 +526,12 @@ export function Sidebar({
               <div className="my-3 border-t border-border" />
               <ul className="flex flex-col gap-1">
                 {visibleBottomItems.map((item) => {
-                  const isActive = pathname.startsWith(item.href);
+                  const [itemPath, itemQuery] = item.href.split("?");
+                  const itemTab = new URLSearchParams(itemQuery).get("tab");
+                  const currentTab = searchParams.get("tab");
+                  const isActive = itemTab
+                    ? pathname === itemPath && currentTab === itemTab
+                    : pathname.startsWith(itemPath) && currentTab !== "segment";
                   const label = t(item.labelKey as string);
                   return (
                     <li key={item.href}>

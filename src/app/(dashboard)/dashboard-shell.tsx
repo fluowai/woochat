@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { AccountAccessAlert } from "@/components/layout/account-access-alert";
+import { NicheOnboardingModal } from "@/components/onboarding/niche-onboarding-modal";
 import { PresenceHeartbeat } from "@/components/presence/presence-heartbeat";
 import { BrowserNotificationsListener } from "@/components/notifications/browser-notifications-listener";
 import { BottomNav } from "@/components/layout/bottom-nav";
@@ -171,6 +172,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             {/* Above every page: writes are being rejected and here's why.
                 Renders nothing unless the account/role failed to resolve. */}
             <AccountAccessAlert />
+            <NicheOnboardingModal />
             {children}
           </main>
         </div>

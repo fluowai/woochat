@@ -72,7 +72,11 @@
     "platformAudit": "Audit & Governance",
     "platformEmails": "Transactional emails",
     "prospecting": "B2B 발굴",
-    "cadences": "케이던스"
+    "cadences": "케이던스",
+    "customizeModules": "모듈 맞춤 설정",
+    "groupMain": "기본",
+    "groupSales": "영업",
+    "groupAutomation": "자동화 및 AI"
   },
   "Header": {
     "dashboard": "대시보드",
@@ -1934,7 +1938,7 @@
       "quick-replies": "빠른 답장",
       "fields": "필드 & 태그",
       "deals": "딜 & 통화",
-      "segment": "영업 세그먼트",
+      "segment": "업종 및 모듈",
       "members": "팀원",
       "api": "API 키",
       "n8n": "n8n",
@@ -2089,8 +2093,8 @@
       "saveSuccess": "기본 통화가 업데이트되었습니다"
     },
     "segment": {
-      "title": "영업 세그먼트",
-      "description": "비즈니스에 맞는 세그먼트를 선택하세요. 새 파이프라인은 세그먼트의 단계로 시작하고 새 연락처에는 해당 필드가 적용됩니다.",
+      "title": "업종 및 모듈",
+      "description": "비즈니스 업종을 선택하여 파이프라인과 메뉴에 표시할 모듈을 맞춤 설정하세요.",
       "save": "저장",
       "saving": "저장 중...",
       "saveSuccess": "영업 세그먼트가 {name}(으)로 변경되었습니다",
@@ -2101,11 +2105,23 @@
       "current": "현재",
       "meta": "단계 {stages}개 · 필드 {fields}개",
       "list": {
-        "imobiliarias": "부동산 파이프라인: 리드 → 방문 → 제안 → 성사, 매물 필드 포함.",
-        "home_care": "정기 홈케어 파이프라인: 견적 → 계약.",
-        "servicos": "서비스 파이프라인: 견적 → 실행 → 성사.",
-        "generico": "모든 비즈니스를 위한 범용 파이프라인: 리드 → 제안 → 성사."
-      }
+        "imobiliarias": "방문 일정, 매물 필드 및 ImobIA 모듈이 포함된 부동산 퍼널.",
+        "home_care": "정기 홈케어 퍼널: 견적부터 계약까지.",
+        "servicos": "서비스 퍼널: 견적, 진행 및 완료.",
+        "generico": "모든 업종을 위한 기본 구성: 인박스, CRM, 작업 및 AI.",
+        "clinicas": "환자 분류, 예약 및 ClínicaIA 모듈.",
+        "advocacia": "법률 상담 분류, 예약 및 AdvogadoIA 모듈.",
+        "automotivo": "차량 견적, 정비 이력 및 AutoIA 모듈.",
+        "barbearia": "빠른 예약, 재방문 관리 및 BarbeariaIA 모듈.",
+        "vendas_b2b": "B2B 잠재고객 발굴, CNPJ 레이더, 시퀀스, 통화 및 AI SDR.",
+        "infoprodutos": "비주얼 플로우, 대량 발송, 자동화 및 AI.",
+        "comercio_local": "빠른 WhatsApp 응대, 주문, 캠페인 및 AI."
+      },
+      "nicheSectionTitle": "비즈니스 업종",
+      "applyPresetLabel": "이 업종에 맞게 메뉴 모듈 자동 조정",
+      "restorePreset": "업종 기본값 복원",
+      "modulesSectionTitle": "메뉴 모듈",
+      "modulesSectionDesc": "팀의 필요에 따라 선택 모듈을 켜거나 끌 수 있습니다. 핵심 기능은 항상 활성 상태로 유지됩니다."
     },
     "aiConfig": {
       "title": "에이전트 설정",
@@ -2302,7 +2318,15 @@
     "submit": "계정 만들기",
     "haveAccount": "이미 계정이 있으신가요?",
     "signIn": "로그인",
-    "genericError": "문제가 발생했습니다. 다시 시도해 주세요."
+    "genericError": "문제가 발생했습니다. 다시 시도해 주세요.",
+    "stepAccount": "1. 계정 정보",
+    "stepNiche": "2. 업종 선택",
+    "nicheTitle": "비즈니스 업종을 선택해 주세요",
+    "nicheDesc": "업종에 꼭 필요한 모듈만 자동으로 활성화하여 메뉴를 깔끔하게 유지합니다.",
+    "backStep": "이전",
+    "continueToNiche": "계속하기",
+    "companyNameLabel": "회사명 (선택 사항)",
+    "companyNamePlaceholder": "예: 프라임 부동산, 스마일 클리닉"
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "이메일을 확인하세요",

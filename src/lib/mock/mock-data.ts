@@ -83,6 +83,8 @@ export const MOCK_ADMIN_ACCOUNT = {
   id: "mock-account-01",
   name: "Woodesk Imóveis & Negócios",
   default_currency: "BRL",
+  segment: "imobiliarias" as const,
+  onboarding_completed_at: "2026-01-01T00:00:00.000Z",
 };
 
 // ------------------------------------------------------------

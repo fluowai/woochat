@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { ModuleGate } from '@/components/layout/module-gate';
 import {
   Sparkles,
   Sliders,
@@ -47,7 +48,7 @@ interface IcpItem {
   ai_evaluation_prompt?: string;
 }
 
-export default function IcpSettingsPage() {
+function IcpSettingsPageContent() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [recalculating, setRecalculating] = useState(false);
@@ -678,5 +679,13 @@ export default function IcpSettingsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function IcpSettingsPage() {
+  return (
+    <ModuleGate moduleCode="prospecting">
+      <IcpSettingsPageContent />
+    </ModuleGate>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { ModuleGate } from '@/components/layout/module-gate';
 import Link from 'next/link';
 import {
   BookmarkCheck,
@@ -41,7 +42,7 @@ import {
   type SavedSearchList,
 } from '@/components/prospecting/types';
 
-export default function ProspectingPage() {
+function ProspectingPageContent() {
   const [tab, setTab] = useState<'radar' | 'maps' | 'cnpj' | 'saved' | 'leads' | 'import'>('radar');
 
   // --- TAB 0: Radar CNPJ ---
@@ -1118,5 +1119,13 @@ export default function ProspectingPage() {
         loading={convertingToFunnel}
       />
     </div>
+  );
+}
+
+export default function ProspectingPage() {
+  return (
+    <ModuleGate moduleCode="prospecting">
+      <ProspectingPageContent />
+    </ModuleGate>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { ModuleGate } from '@/components/layout/module-gate';
 import { useTranslations } from 'next-intl';
 import { Bot, Sparkles, Settings2, BarChart3, ShieldCheck, CheckCircle2, AlertCircle, Play } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -15,7 +16,7 @@ import { canEditSettings } from '@/lib/auth/roles';
 
 type Tab = 'my_agents' | 'templates' | 'playground' | 'sdr' | 'setup' | 'usage';
 
-export default function AgentsPage() {
+function AgentsPageContent() {
   const t = useTranslations('Agents');
   const { accountRole } = useAuth();
   const canViewUsage = accountRole ? canEditSettings(accountRole) : false;
@@ -170,5 +171,13 @@ export default function AgentsPage() {
         </Tabs>
       )}
     </div>
+  );
+}
+
+export default function AgentsPage() {
+  return (
+    <ModuleGate moduleCode="ai_agents">
+      <AgentsPageContent />
+    </ModuleGate>
   );
 }

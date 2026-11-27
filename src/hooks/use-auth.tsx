@@ -34,6 +34,17 @@ import {
   type ActiveContext,
   type UserLevel,
 } from "@/lib/auth/routing";
+import {
+  DEFAULT_MODULE_CATALOG,
+  type EffectiveAccountModule,
+  type ModuleCode,
+} from "@/lib/saas/modules";
+import {
+  getDefaultModulesForSegment,
+  isSegmentId,
+  resolveSegment,
+  type SegmentId,
+} from "@/lib/segments";
 
 interface Profile {
   id: string;
@@ -57,6 +68,8 @@ interface AccountSummary {
   /** Default deal currency (ISO-4217). NOT NULL DEFAULT 'USD' in the
    *  DB (migration 021); narrowed to DEFAULT_CURRENCY when absent. */
   default_currency: string;
+  segment: SegmentId | null;
+  onboarding_completed_at: string | null;
 }
 
 /**
@@ -126,6 +139,20 @@ interface AuthContextValue {
   accountRole: AccountRole | null;
   /** Lightweight account meta — id + name + default_currency. Null while loading. */
   account: AccountSummary | null;
+  /** Light-weight niche segment resolved for the active account. */
+  accountSegment: SegmentId;
+  /** True when a newly created account has not picked/confirmed a niche yet. */
+  needsNicheOnboarding: boolean;
+  /** Effective modules (plan entitlement + account niche/manual state). */
+  accountModules: EffectiveAccountModule[];
+  /** True while `/api/account/modules` is in flight. */
+  modulesLoading: boolean;
+  /** Returns true when the module is active for the current account. */
+  hasActiveModule: (code: ModuleCode) => boolean;
+  /** Returns detailed entitlement/activation state for a module. */
+  getModuleState: (code: ModuleCode) => EffectiveAccountModule | null;
+  /** Re-fetch account modules after niche or toggle changes. */
+  refreshModules: () => Promise<void>;
   /** Account default deal currency. Falls back to DEFAULT_CURRENCY
    *  while loading or when no account is resolved, so callers can use
    *  it unconditionally. */
@@ -282,6 +309,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // settles later. Callers that gate on `profile.*` need to know which
   // window they're in — see the type doc above.
   const [profileLoading, setProfileLoading] = useState(true);
+  const [accountModules, setAccountModules] = useState<EffectiveAccountModule[]>([]);
+  const [modulesLoading, setModulesLoading] = useState(true);
+  const [apiSegment, setApiSegment] = useState<SegmentId | null>(null);
+  const [apiOnboardingCompleted, setApiOnboardingCompleted] = useState<boolean | null>(null);
 
   const switchContext = useCallback((newContext: ActiveContext) => {
     setActiveContextState(newContext);
@@ -292,6 +323,62 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const loadAccountModules = useCallback(async (targetAccountId: string | null) => {
+    if (!targetAccountId) {
+      setAccountModules([]);
+      setModulesLoading(false);
+      return;
+    }
+
+    if (isMockMode()) {
+      const mockDefaultSet = new Set(getDefaultModulesForSegment(MOCK_ADMIN_ACCOUNT.segment));
+      setAccountModules(
+        DEFAULT_MODULE_CATALOG.map((meta) => {
+          const enabled = meta.isCore || mockDefaultSet.has(meta.code);
+          return {
+            code: meta.code,
+            name: meta.name,
+            description: meta.description,
+            category: meta.category,
+            isCore: meta.isCore,
+            entitledByPlan: true,
+            enabledByAccount: enabled,
+            effectiveEnabled: enabled,
+            source: meta.isCore ? "core" : "preset",
+          };
+        }),
+      );
+      setApiSegment(MOCK_ADMIN_ACCOUNT.segment);
+      setApiOnboardingCompleted(true);
+      setModulesLoading(false);
+      return;
+    }
+
+    setModulesLoading(true);
+    try {
+      const res = await fetch("/api/account/modules", { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          segment?: string;
+          onboardingCompleted?: boolean;
+          modules?: EffectiveAccountModule[];
+        };
+        if (Array.isArray(data.modules)) {
+          setAccountModules(data.modules);
+        }
+        if (isSegmentId(data.segment)) {
+          setApiSegment(data.segment);
+        }
+        if (typeof data.onboardingCompleted === "boolean") {
+          setApiOnboardingCompleted(data.onboardingCompleted);
+        }
+      }
+    } catch (err) {
+      console.warn("[AuthProvider] loadAccountModules warning:", err);
+    } finally {
+      setModulesLoading(false);
+    }
+  }, []);
   // Tracks the user ID we've successfully initiated/completed fetching
   // a profile for. This prevents redundant re-fetches and toggling
   // profileLoading back to true on window focus events/token refresh.
@@ -354,25 +441,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // account name lookup itself can't.
         let accountRow: AccountSummary | null = null;
         if (data.account_id) {
-          const { data: account, error: accountErr } = await supabase
+          let accountRes = await supabase
             .from("accounts")
-            // default_currency added in migration 021; narrowed to the
-            // USD fallback below for older schemas where it reads null.
-            .select("id, name, default_currency")
+            // default_currency added in migration 021; segment in 047;
+            // onboarding_completed_at in 108. Fall back cleanly on older schemas.
+            .select("id, name, default_currency, segment, onboarding_completed_at")
             .eq("id", data.account_id)
             .maybeSingle();
-          if (accountErr) {
+
+          if (accountRes.error) {
+            accountRes = (await supabase
+              .from("accounts")
+              .select("id, name, default_currency")
+              .eq("id", data.account_id)
+              .maybeSingle()) as typeof accountRes;
+          }
+
+          if (accountRes.error) {
             console.error("[AuthProvider] fetchAccount error:", {
-              message: accountErr.message,
-              details: accountErr.details,
-              hint: accountErr.hint,
-              code: accountErr.code,
+              message: accountRes.error.message,
+              details: accountRes.error.details,
+              hint: accountRes.error.hint,
+              code: accountRes.error.code,
             });
-          } else if (account) {
+          } else if (accountRes.data) {
+            const acc = accountRes.data as {
+              id: string;
+              name: string;
+              default_currency?: string | null;
+              segment?: string | null;
+              onboarding_completed_at?: string | null;
+            };
             accountRow = {
-              id: account.id,
-              name: account.name,
-              default_currency: account.default_currency ?? DEFAULT_CURRENCY,
+              id: acc.id,
+              name: acc.name,
+              default_currency: acc.default_currency ?? DEFAULT_CURRENCY,
+              segment: isSegmentId(acc.segment) ? acc.segment : null,
+              onboarding_completed_at:
+                acc.onboarding_completed_at !== undefined
+                  ? acc.onboarding_completed_at
+                  : "legacy",
             };
           }
         }
@@ -401,6 +509,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           account_role: accountRole,
         });
         setAccount(accountRow);
+        void loadAccountModules(accountRow?.id ?? data.account_id ?? null);
 
         try {
           const isWhitelabelStack =
@@ -511,7 +620,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setProfileLoading(false);
     }
-  }, []);
+  }, [loadAccountModules]);
 
   useEffect(() => {
     const supabase = createClient();
@@ -532,6 +641,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(MOCK_ADMIN_USER);
           setProfile(MOCK_ADMIN_PROFILE);
           setAccount(MOCK_ADMIN_ACCOUNT);
+          void loadAccountModules(MOCK_ADMIN_ACCOUNT.id);
           const isWhitelabel =
             process.env.NEXT_PUBLIC_APP_MODE === "whitelabel" ||
             Boolean(process.env.NEXT_PUBLIC_RESELLER_ID);
@@ -579,6 +689,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // pages that gate on it don't wait forever on the logged-out
           // path (the route guard or redirect should fire instead).
           setProfileLoading(false);
+          setModulesLoading(false);
         }
       } catch (err) {
         console.error("[AuthProvider] init threw:", err);
@@ -606,6 +717,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         lastFetchedUserIdRef.current = null;
         setProfile(null);
         setAccount(null);
+        setAccountModules([]);
+        setApiSegment(null);
+        setApiOnboardingCompleted(null);
+        setModulesLoading(false);
         setIsMegaAdmin(false);
         setIsSuperAdmin(false);
         setReseller(null);
@@ -621,7 +736,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearTimeout(safetyTimer);
       subscription.unsubscribe();
     };
-  }, [fetchProfile]);
+  }, [fetchProfile, loadAccountModules]);
 
   const signOut = useCallback(async () => {
     disableMockMode();
@@ -648,12 +763,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setProfile(null);
     setAccount(null);
+    setAccountModules([]);
+    setApiSegment(null);
+    setApiOnboardingCompleted(null);
+    setModulesLoading(false);
     setIsMegaAdmin(false);
     setIsSuperAdmin(false);
     setReseller(null);
     setActiveContextState("company");
     window.location.href = "/login";
   }, []);
+
+  const refreshModules = useCallback(async () => {
+    await loadAccountModules(account?.id ?? profile?.account_id ?? null);
+  }, [account?.id, profile?.account_id, loadAccountModules]);
+
+  const hasActiveModule = useCallback(
+    (code: ModuleCode): boolean => {
+      if (modulesLoading || accountModules.length === 0) return true;
+      const found = accountModules.find((m) => m.code === code);
+      return found ? found.effectiveEnabled : true;
+    },
+    [modulesLoading, accountModules],
+  );
+
+  const getModuleState = useCallback(
+    (code: ModuleCode): EffectiveAccountModule | null => {
+      return accountModules.find((m) => m.code === code) ?? null;
+    },
+    [accountModules],
+  );
+
+  const accountSegment = useMemo<SegmentId>(() => {
+    return resolveSegment(apiSegment ?? account?.segment ?? null).id;
+  }, [apiSegment, account?.segment]);
 
   const refreshProfile = useCallback(async () => {
     if (isMockMode()) return;
@@ -911,6 +1054,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           ? "ready"
           : "unlinked";
 
+  const needsNicheOnboarding = useMemo(() => {
+    if (profileLoading || modulesLoading) return false;
+    if (isMegaAdmin || isSuperAdmin) return false;
+    if (impersonation.isImpersonating || resellerImpersonation.isImpersonating) return false;
+    if (!derived.canEditSettings || !account) return false;
+    if (apiOnboardingCompleted !== null) return !apiOnboardingCompleted;
+    return account.onboarding_completed_at === null;
+  }, [
+    profileLoading,
+    modulesLoading,
+    isMegaAdmin,
+    isSuperAdmin,
+    impersonation.isImpersonating,
+    resellerImpersonation.isImpersonating,
+    derived.canEditSettings,
+    account,
+    apiOnboardingCompleted,
+  ]);
+
   return (
     <AuthContext.Provider
       value={{
@@ -921,6 +1083,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signOut,
         refreshProfile,
         account,
+        accountSegment,
+        needsNicheOnboarding,
+        accountModules,
+        modulesLoading,
+        hasActiveModule,
+        getModuleState,
+        refreshModules,
         defaultCurrency: account?.default_currency ?? DEFAULT_CURRENCY,
         accountStatus,
         accountStatusDetail: statusDetail,
@@ -966,6 +1135,13 @@ export function useAuth(): AuthContextValue {
       },
       refreshProfile: async () => { },
       account: null,
+      accountSegment: "generico",
+      needsNicheOnboarding: false,
+      accountModules: [],
+      modulesLoading: false,
+      hasActiveModule: () => true,
+      getModuleState: () => null,
+      refreshModules: async () => { },
       defaultCurrency: DEFAULT_CURRENCY,
       // Outside the provider there is nothing to resolve yet — 'loading'
       // keeps the access alert from firing on, say, the login page.

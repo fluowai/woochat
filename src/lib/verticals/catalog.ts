@@ -1,4 +1,10 @@
-export type VerticalModuleCode = 'real_estate' | 'medical_clinic' | 'legal_services' | 'automotive';
+export type VerticalModuleCode =
+  | 'real_estate'
+  | 'medical_clinic'
+  | 'legal_services'
+  | 'automotive'
+  | 'barbershop'
+  | 'construction_store';
 
 export interface VerticalField {
   key: string;
@@ -18,7 +24,10 @@ export interface VerticalModuleDefinition {
 
 export const VERTICAL_MODULES: VerticalModuleDefinition[] = [
   {
-    code: 'real_estate', slug: 'imob', name: 'ImobIA', shortName: 'Imobiliário',
+    code: 'real_estate',
+    slug: 'imob',
+    name: 'ImobIA',
+    shortName: 'Imobiliário',
     description: 'Cadastre imóveis, organize oportunidades e acompanhe visitas pelo WhatsApp.',
     recordLabel: 'imóvel',
     fields: [
@@ -30,7 +39,10 @@ export const VERTICAL_MODULES: VerticalModuleDefinition[] = [
     ],
   },
   {
-    code: 'medical_clinic', slug: 'clinica', name: 'ClínicaIA', shortName: 'Clínicas',
+    code: 'medical_clinic',
+    slug: 'clinica',
+    name: 'ClínicaIA',
+    shortName: 'Clínicas',
     description: 'Organize pacientes, especialidades e próximos agendamentos em um só lugar.',
     recordLabel: 'paciente',
     fields: [
@@ -42,7 +54,10 @@ export const VERTICAL_MODULES: VerticalModuleDefinition[] = [
     ],
   },
   {
-    code: 'legal_services', slug: 'advocacia', name: 'AdvogadoIA', shortName: 'Advocacia',
+    code: 'legal_services',
+    slug: 'advocacia',
+    name: 'AdvogadoIA',
+    shortName: 'Advocacia',
     description: 'Registre casos, áreas jurídicas e consultas sem perder o contexto do cliente.',
     recordLabel: 'caso',
     fields: [
@@ -54,7 +69,10 @@ export const VERTICAL_MODULES: VerticalModuleDefinition[] = [
     ],
   },
   {
-    code: 'automotive', slug: 'auto', name: 'AutoIA', shortName: 'Automotivo',
+    code: 'automotive',
+    slug: 'auto',
+    name: 'AutoIA',
+    shortName: 'Automotivo',
     description: 'Controle veículos, orçamentos e serviços com follow-up automatizado.',
     recordLabel: 'veículo',
     fields: [
@@ -63,6 +81,36 @@ export const VERTICAL_MODULES: VerticalModuleDefinition[] = [
       { key: 'servico', label: 'Serviço', placeholder: 'Revisão, funilaria...' },
       { key: 'orcamento', label: 'Orçamento', placeholder: 'R$ 0,00' },
       { key: 'entrega', label: 'Entrega prevista', placeholder: 'Data e horário' },
+    ],
+  },
+  {
+    code: 'barbershop',
+    slug: 'barbearia',
+    name: 'BarbeariaIA',
+    shortName: 'Barbearia & Beleza',
+    description: 'Gerencie serviços, profissionais, horários e atendimentos recorrentes de beleza.',
+    recordLabel: 'agendamento',
+    fields: [
+      { key: 'servico', label: 'Serviço', placeholder: 'Corte, barba, coloração...' },
+      { key: 'profissional', label: 'Profissional', placeholder: 'Nome do barbeiro ou especialista' },
+      { key: 'horario', label: 'Horário', placeholder: 'Data e horário' },
+      { key: 'valor', label: 'Valor', placeholder: 'R$ 0,00' },
+      { key: 'observacoes', label: 'Observações', placeholder: 'Preferências do cliente' },
+    ],
+  },
+  {
+    code: 'construction_store',
+    slug: 'materiais',
+    name: 'ObraIA',
+    shortName: 'Comércio & Materiais',
+    description: 'Organize pedidos, orçamentos de materiais e entregas agendadas pelo WhatsApp.',
+    recordLabel: 'pedido',
+    fields: [
+      { key: 'produto', label: 'Produto / Lista', placeholder: 'Cimento, piso, acabamento...' },
+      { key: 'quantidade', label: 'Quantidade', placeholder: 'Ex.: 20 sacos, 45m²' },
+      { key: 'valor', label: 'Valor', placeholder: 'R$ 0,00' },
+      { key: 'entrega', label: 'Entrega', placeholder: 'Endereço ou data prevista' },
+      { key: 'status', label: 'Status', placeholder: 'Orçamento, separado, entregue...' },
     ],
   },
 ];

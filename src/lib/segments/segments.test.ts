@@ -1,22 +1,29 @@
 import { describe, expect, it } from 'vitest';
+import { MODULE_CODES } from '@/lib/saas/modules';
+import { getVerticalModule } from '@/lib/verticals/catalog';
 import {
   buildCustomFieldSeeds,
   buildPipelineStageSeeds,
   findField,
+  getDefaultModulesForSegment,
   getSegment,
   listSegments,
   resolveSegment,
 } from './index';
 
 describe('segment registry', () => {
-  it('lists the supported vertical segments', () => {
+  it('lists all 11 supported vertical segments/niches', () => {
     expect(listSegments().map((s) => s.id)).toEqual([
       'imobiliarias',
-      'home_care',
-      'servicos',
-      'advocacia',
       'clinicas',
+      'advocacia',
       'automotivo',
+      'barbearia',
+      'home_care',
+      'vendas_b2b',
+      'servicos',
+      'infoprodutos',
+      'comercio_local',
       'generico',
     ]);
   });
@@ -25,6 +32,22 @@ describe('segment registry', () => {
     expect(resolveSegment('nao_existe').id).toBe('generico');
     expect(resolveSegment(null).id).toBe('generico');
     expect(resolveSegment(undefined).id).toBe('generico');
+  });
+
+  it('maps every niche defaultModules entry to valid MODULE_CODES and valid verticals', () => {
+    const validCodes = new Set<string>(MODULE_CODES);
+    for (const segment of listSegments()) {
+      expect(segment.defaultModules.length).toBeGreaterThan(0);
+      for (const modCode of segment.defaultModules) {
+        expect(validCodes.has(modCode), `${segment.id} has invalid module ${modCode}`).toBe(true);
+      }
+      if (segment.verticalModule) {
+        expect(getVerticalModule(segment.verticalModule)).not.toBeNull();
+        expect(segment.defaultModules).toContain(segment.verticalModule);
+      }
+    }
+    expect(getDefaultModulesForSegment('vendas_b2b')).toContain('prospecting');
+    expect(getDefaultModulesForSegment('imobiliarias')).not.toContain('prospecting');
   });
 });
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { ModuleGate } from "@/components/layout/module-gate";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import type { Contact, Deal, Profile, Task } from "@/types";
@@ -67,7 +68,7 @@ function toLocalInputValue(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-export default function TasksPage() {
+function TasksPageContent() {
   const t = useTranslations("Tasks");
   const { accountId } = useAuth();
   const supabase = createClient();
@@ -668,5 +669,13 @@ export default function TasksPage() {
         </ul>
       )}
     </div>
+  );
+}
+
+export default function TasksPage() {
+  return (
+    <ModuleGate moduleCode="tasks">
+      <TasksPageContent />
+    </ModuleGate>
   );
 }

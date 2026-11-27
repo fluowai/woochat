@@ -72,7 +72,11 @@
     "menuSettings": "Configurações",
     "menuSignOut": "Sair",
     "prospecting": "Prospecção B2B",
-    "cadences": "Cadências"
+    "cadences": "Cadências",
+    "customizeModules": "Personalizar módulos",
+    "groupMain": "Principal",
+    "groupSales": "Comercial",
+    "groupAutomation": "Automação & IA"
   },
   "Header": {
     "dashboard": "Painel",
@@ -1934,7 +1938,7 @@
       "quick-replies": "Respostas rápidas",
       "fields": "Campos e tags",
       "deals": "Negócios e moeda",
-      "segment": "Segmento de vendas",
+      "segment": "Nicho e módulos",
       "members": "Membros da equipe",
       "api": "Chaves de API",
       "n8n": "n8n",
@@ -2089,8 +2093,8 @@
       "saveSuccess": "Moeda padrão atualizada"
     },
     "segment": {
-      "title": "Segmento de vendas",
-      "description": "Escolha o segmento que combina com o negócio. Novos funis começam com as etapas do segmento, e novos contatos recebem os campos dele.",
+      "title": "Nicho e módulos",
+      "description": "Escolha o nicho do seu negócio para ajustar funis, campos e personalizar quais módulos ficam visíveis no menu.",
       "save": "Salvar",
       "saving": "Salvando...",
       "saveSuccess": "Segmento de vendas alterado para {name}",
@@ -2101,11 +2105,23 @@
       "current": "Atual",
       "meta": "{stages} etapas · {fields} campos",
       "list": {
-        "imobiliarias": "Funil imobiliário: lead → visita → proposta → ganho, com campos do imóvel.",
-        "home_care": "Funil de home care recorrente: orçamento → contratado.",
-        "servicos": "Funil de serviços: orçamento → execução → ganho.",
-        "generico": "Funil neutro para qualquer negócio: lead → proposta → ganho."
-      }
+        "imobiliarias": "Funil imobiliário com visitas, campos do imóvel e módulo ImobIA.",
+        "home_care": "Funil de home care recorrente: orçamento e contratação.",
+        "servicos": "Funil de serviços: orçamento, execução e acompanhamento.",
+        "generico": "Estrutura enxuta para qualquer negócio: Inbox, CRM, Tarefas e IA.",
+        "clinicas": "Triagem de pacientes, agendamentos e módulo ClínicaIA.",
+        "advocacia": "Triagem jurídica, consultas e módulo AdvogadoIA.",
+        "automotivo": "Orçamentos por placa/veículo, serviços e módulo AutoIA.",
+        "barbearia": "Agendamento rápido, recorrência e módulo BarbeariaIA.",
+        "vendas_b2b": "Prospecção B2B, Radar CNPJ, cadências, chamadas e IA SDR.",
+        "infoprodutos": "Funis visuais, disparos em massa, automações e IA.",
+        "comercio_local": "Atendimento rápido, pedidos, campanhas e IA no WhatsApp."
+      },
+      "nicheSectionTitle": "Nicho de atuação",
+      "applyPresetLabel": "Ajustar os módulos do menu automaticamente para este nicho",
+      "restorePreset": "Restaurar padrão do nicho",
+      "modulesSectionTitle": "Módulos do menu",
+      "modulesSectionDesc": "Ative ou oculte módulos opcionais conforme a necessidade da sua equipe. Recursos essenciais permanecem sempre ativos."
     },
     "aiConfig": {
       "title": "Configuração do agente",
@@ -2302,7 +2318,15 @@
     "submit": "Criar conta",
     "haveAccount": "Já tem uma conta?",
     "signIn": "Entrar",
-    "genericError": "Ocorreu um erro. Por favor, tente novamente."
+    "genericError": "Ocorreu um erro. Por favor, tente novamente.",
+    "stepAccount": "1. Sua conta",
+    "stepNiche": "2. Seu nicho",
+    "nicheTitle": "Qual é o nicho do seu negócio?",
+    "nicheDesc": "Liberamos automaticamente apenas os módulos que fazem sentido para a sua operação.",
+    "backStep": "Voltar",
+    "continueToNiche": "Continuar",
+    "companyNameLabel": "Nome da empresa (opcional)",
+    "companyNamePlaceholder": "Ex.: Clínica Sorriso, Imobiliária Prime"
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "Verifique seu e-mail",

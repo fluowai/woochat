@@ -7,6 +7,7 @@ import {
   type SegmentField,
   type SegmentId,
 } from '@/lib/segments/types';
+import type { ModuleCode } from '@/lib/saas/modules';
 
 export * from '@/lib/segments/types';
 export { SEGMENT_DEFINITIONS } from '@/lib/segments/catalog';
@@ -30,6 +31,13 @@ export function isSegmentId(value: unknown): value is SegmentId {
 
 export function listSegments(): SegmentDefinition[] {
   return SEGMENT_IDS.map((id) => SEGMENT_DEFINITIONS[id]);
+}
+
+/** Return the default enabled module codes for a given niche/segment. */
+export function getDefaultModulesForSegment(
+  id: string | null | undefined,
+): readonly ModuleCode[] {
+  return resolveSegment(id).defaultModules;
 }
 
 /**

@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
+import { ModuleGate } from "@/components/layout/module-gate"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import {
@@ -71,7 +72,7 @@ const TEMPLATE_ICON: Record<TemplateSlug, typeof Zap> = {
   real_estate_feedback: MessageSquareHeart,
 }
 
-export default function AutomationsPage() {
+function AutomationsPageContent() {
   const router = useRouter()
   const canCreate = useCan("send-messages")
   const t = useTranslations("Automations.list")
@@ -468,5 +469,13 @@ function AutomationCard({
         </div>
       </div>
     </li>
+  )
+}
+
+export default function AutomationsPage() {
+  return (
+    <ModuleGate moduleCode="automations">
+      <AutomationsPageContent />
+    </ModuleGate>
   )
 }

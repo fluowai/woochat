@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { ModuleGate } from '@/components/layout/module-gate';
 import {
   FastForward,
   Plus,
@@ -64,7 +65,7 @@ interface CadenceItem {
   created_at: string;
 }
 
-export default function CadencesPage() {
+function CadencesPageContent() {
   const [cadences, setCadences] = useState<CadenceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [processingQueue, setProcessingQueue] = useState(false);
@@ -784,5 +785,13 @@ export default function CadencesPage() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+export default function CadencesPage() {
+  return (
+    <ModuleGate moduleCode="cadences">
+      <CadencesPageContent />
+    </ModuleGate>
   );
 }

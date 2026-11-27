@@ -22,6 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { listSegments } from '@/lib/segments';
 
 interface CreateCompanyDialogProps {
   open?: boolean;
@@ -134,10 +135,11 @@ export function CreateCompanyDialog({
                   <SelectValue placeholder="Selecione o segmento" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="generico">Geral / Comercial Padrão</SelectItem>
-                  <SelectItem value="imobiliarias">Imobiliária & Corretores</SelectItem>
-                  <SelectItem value="servicos">Prestadores de Serviços & B2B</SelectItem>
-                  <SelectItem value="home_care">Saúde & Home Care</SelectItem>
+                  {listSegments().map((seg) => (
+                    <SelectItem key={seg.id} value={seg.id}>
+                      {seg.name}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

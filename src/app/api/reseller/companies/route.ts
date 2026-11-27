@@ -10,6 +10,8 @@ import { requireResellerRole } from '@/lib/resellers/server';
 import { listResellerCompanies } from '@/lib/resellers/resellers';
 import { toErrorResponse } from '@/lib/auth/account';
 import { enforceProvisioning } from '@/lib/saas/enforce';
+import { applyNicheModules } from '@/lib/saas/modules';
+import { isSegmentId } from '@/lib/segments';
 import { seedSegmentResources } from '@/lib/segments/seeding';
 import { resellerAdminClient } from '@/lib/resellers/admin-client';
 import { generateInviteToken, inviteExpiresAt } from '@/lib/auth/invitations';
@@ -43,10 +45,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const segment =
-      typeof body?.segment === 'string' && body.segment.trim()
-        ? body.segment.trim()
-        : 'generico';
+    const rawSegment =
+      typeof body?.segment === 'string' ? body.segment.trim().toLowerCase() : 'generico';
+    const segment = isSegmentId(rawSegment) ? rawSegment : 'generico';
     const adminEmail =
       typeof body?.adminEmail === 'string'
         ? body.adminEmail.trim().toLowerCase()
@@ -66,6 +67,7 @@ export async function POST(request: Request) {
         name,
         segment,
         reseller_id: reseller.id,
+        onboarding_completed_at: new Date().toISOString(),
       })
       .select('id, name, segment, created_at')
       .single();
@@ -78,7 +80,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. Automatically seed segment resources (funnel, stages, fields)
+    // 2. Automatically seed segment resources (funnel, stages, fields) + niche modules
     try {
       await seedSegmentResources(adminDb, {
         accountId: newAccount.id,
@@ -86,6 +88,12 @@ export async function POST(request: Request) {
       });
     } catch (seedErr) {
       console.warn('[reseller/companies] seed resources warning:', seedErr);
+    }
+
+    try {
+      await applyNicheModules(adminDb, newAccount.id, segment, { source: 'preset' });
+    } catch (modErr) {
+      console.warn('[reseller/companies] apply niche modules warning:', modErr);
     }
 
     // 3. Provision Company Admin invitation if email is provided

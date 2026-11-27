@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   requireResellerRole: vi.fn(),
   listResellerCompanies: vi.fn(),
   enforceProvisioning: vi.fn(),
+  applyNicheModules: vi.fn(),
   seedSegmentResources: vi.fn(),
   adminInsert: vi.fn(),
   adminSelect: vi.fn(),
@@ -22,6 +23,10 @@ vi.mock('@/lib/resellers/resellers', () => ({
 
 vi.mock('@/lib/saas/enforce', () => ({
   enforceProvisioning: mocks.enforceProvisioning,
+}));
+
+vi.mock('@/lib/saas/modules', () => ({
+  applyNicheModules: mocks.applyNicheModules,
 }));
 
 vi.mock('@/lib/segments/seeding', () => ({
