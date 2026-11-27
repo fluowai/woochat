@@ -2867,3 +2867,12 @@ Formato: `[data] o quê · por quê · arquivos`.
   arquivo sem erros (apenas avisos de `any` já existentes/compatíveis com o
   parser do payload); `git diff --check` aprovado.
 
+
+# 2026-11-27 — Voice SDR / Discadora IA
+
+- Criado o núcleo inicial de campanhas de voz outbound multi-tenant: provedores, campanhas, mailing validado, chamadas, eventos idempotentes, lista de não contato e transcrições.
+- Adicionado normalizador de telefones brasileiros, deduplicação, rejeição de números inválidos e testes unitários.
+- Adicionadas APIs de campanhas, importação de mailing e webhook genérico de eventos de telefonia.
+- Adicionada a tela inicial `/voice-campaigns` para criação e acompanhamento básico de campanhas.
+- Migração `109_voice_sdr_campaigns.sql` criada de forma aditiva/idempotente e bundle `supabase/000_FULL_DATABASE_SETUP.sql` regenerado.
+- Homologação real de operadora ainda depende de credenciais e número de teste do provedor.

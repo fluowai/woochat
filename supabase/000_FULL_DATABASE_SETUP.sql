@@ -9058,6 +9058,7 @@ CREATE TABLE IF NOT EXISTS pix_payments (
 CREATE INDEX IF NOT EXISTS pix_payments_flow_run_idx ON pix_payments(flow_run_id);
 CREATE INDEX IF NOT EXISTS pix_payments_account_status_idx ON pix_payments(account_id, status);
 ALTER TABLE pix_payments ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS pix_payments_member_select ON pix_payments;
 CREATE POLICY pix_payments_member_select ON pix_payments FOR SELECT USING (is_account_member(account_id));
 
 
@@ -9286,6 +9287,545 @@ CREATE INDEX IF NOT EXISTS idx_prospecting_leads_account_list
 
 
 -- ------------------------------------------------------------
+-- MIGRATION: 105_public_integrations_api.sql
+-- ------------------------------------------------------------
+-- Public API access for the encrypted tenant integration registry.
+-- The scope is stored in api_keys.scopes (free text[]), so this migration
+-- documents the contract without changing existing key rows.
+--
+-- integrations:manage grants CRUD over integration metadata and secrets.
+-- Responses never include decrypted credentials.
+COMMENT ON TABLE public.tenant_integrations IS
+  'Encrypted per-account integrations. Public API scope: integrations:manage.';
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 106_harden_secrets_rls.sql
+-- ------------------------------------------------------------
+-- Migration 106: Harden secrets and engine tables
+--
+-- The Woodesk engine tables are read and written only by server-side code
+-- using the service-role key (see src/lib/engine/client.ts and
+-- src/app/api/engine/**). The broad member policies introduced in 086 let
+-- any authenticated member read api_token, webhook_secret, sso_secret and
+-- inbound_webhook_token through PostgREST. Remove those grants entirely:
+-- the service role bypasses RLS, so server-side flows keep working.
+
+DROP POLICY IF EXISTS "Users can manage their account woodesk configs" ON woodesk_engine_configs;
+DROP POLICY IF EXISTS "Users can manage their account flow bindings" ON woodesk_flow_bindings;
+DROP POLICY IF EXISTS "Users can view their account engine logs" ON woodesk_engine_logs;
+
+REVOKE ALL ON TABLE woodesk_engine_configs FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE woodesk_flow_bindings FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE woodesk_engine_logs FROM PUBLIC, anon, authenticated;
+
+GRANT ALL ON TABLE woodesk_engine_configs TO service_role;
+GRANT ALL ON TABLE woodesk_flow_bindings TO service_role;
+GRANT ALL ON TABLE woodesk_engine_logs TO service_role;
+
+-- 095 created this policy without an IF NOT EXISTS guard. Recreate it
+-- idempotently so replaying migrations does not fail with 42710.
+DROP POLICY IF EXISTS pix_payments_member_select ON pix_payments;
+CREATE POLICY pix_payments_member_select ON pix_payments
+  FOR SELECT USING (is_account_member(account_id));
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 107_team_sectors_and_strict_assignment_visibility.sql
+-- ------------------------------------------------------------
+-- 107_team_sectors_and_strict_assignment_visibility.sql
+--
+-- Adds an optional sector directory for account teams and makes the
+-- assignment rule strict: agents only see conversations assigned to them.
+-- Owners/admins retain account-wide visibility. The existing account_role
+-- hierarchy remains the access-level source of truth.
+
+CREATE TABLE IF NOT EXISTS public.team_sectors (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  account_id UUID NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  slug TEXT NOT NULL,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (account_id, slug)
+);
+
+ALTER TABLE public.team_sectors ENABLE ROW LEVEL SECURITY;
+CREATE INDEX IF NOT EXISTS idx_team_sectors_account_active
+  ON public.team_sectors(account_id, active);
+
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS sector_id UUID REFERENCES public.team_sectors(id) ON DELETE SET NULL;
+
+ALTER TABLE public.conversations
+  ADD COLUMN IF NOT EXISTS sector_id UUID REFERENCES public.team_sectors(id) ON DELETE SET NULL;
+
+CREATE INDEX IF NOT EXISTS idx_profiles_sector_id ON public.profiles(sector_id);
+CREATE INDEX IF NOT EXISTS idx_conversations_sector_id ON public.conversations(sector_id);
+CREATE INDEX IF NOT EXISTS idx_conversations_assigned_agent_id
+  ON public.conversations(assigned_agent_id);
+
+-- Preserve existing assignments when sectors are introduced.
+UPDATE public.conversations c
+SET sector_id = p.sector_id
+FROM public.profiles p
+WHERE c.assigned_agent_id = p.user_id
+  AND c.sector_id IS NULL
+  AND p.sector_id IS NOT NULL;
+
+DROP POLICY IF EXISTS team_sectors_select ON public.team_sectors;
+CREATE POLICY team_sectors_select ON public.team_sectors
+  FOR SELECT TO authenticated
+  USING (is_account_member(account_id));
+
+DROP POLICY IF EXISTS team_sectors_insert ON public.team_sectors;
+CREATE POLICY team_sectors_insert ON public.team_sectors
+  FOR INSERT TO authenticated
+  WITH CHECK (is_account_member(account_id, 'admin'));
+
+DROP POLICY IF EXISTS team_sectors_update ON public.team_sectors;
+CREATE POLICY team_sectors_update ON public.team_sectors
+  FOR UPDATE TO authenticated
+  USING (is_account_member(account_id, 'admin'))
+  WITH CHECK (is_account_member(account_id, 'admin'));
+
+DROP POLICY IF EXISTS team_sectors_delete ON public.team_sectors;
+CREATE POLICY team_sectors_delete ON public.team_sectors
+  FOR DELETE TO authenticated
+  USING (is_account_member(account_id, 'admin'));
+
+DROP POLICY IF EXISTS conversations_select ON public.conversations;
+CREATE POLICY conversations_select ON public.conversations FOR SELECT USING (
+  (SELECT is_platform_member('support'))
+  OR EXISTS (
+    SELECT 1 FROM public.accounts a
+    WHERE a.id = conversations.account_id
+      AND a.reseller_id IS NOT NULL
+      AND is_reseller_member(a.reseller_id, 'support')
+  )
+  OR (
+    is_account_member(conversations.account_id)
+    AND (
+      is_account_member(conversations.account_id, 'admin')
+      OR conversations.assigned_agent_id = auth.uid()
+    )
+  )
+);
+
+COMMENT ON COLUMN public.profiles.sector_id IS
+  'Optional team sector; account_role remains the access-level source of truth.';
+COMMENT ON POLICY conversations_select ON public.conversations IS
+  'Owners/admins see account conversations; agents/viewers see only assigned conversations; platform/reseller support retains its existing support scope.';
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 108_niche_presets_and_account_modules.sql
+-- ------------------------------------------------------------
+-- ============================================================
+-- 108_niche_presets_and_account_modules
+--
+-- Additive, idempotent migration enabling niche-based automatic
+-- module activation at signup/provisioning while keeping legacy
+-- accounts and plan entitlements 100% compatible.
+-- ============================================================
+
+-- 1. Expand accounts.segment CHECK constraint to all 11 niches
+ALTER TABLE accounts
+  DROP CONSTRAINT IF EXISTS accounts_segment_check;
+ALTER TABLE accounts
+  ADD CONSTRAINT accounts_segment_check
+  CHECK (segment IN (
+    'imobiliarias',
+    'clinicas',
+    'advocacia',
+    'automotivo',
+    'barbearia',
+    'home_care',
+    'vendas_b2b',
+    'servicos',
+    'infoprodutos',
+    'comercio_local',
+    'generico'
+  ));
+
+-- 2. Track whether niche onboarding was explicitly completed
+ALTER TABLE accounts
+  ADD COLUMN IF NOT EXISTS onboarding_completed_at TIMESTAMPTZ;
+
+-- Backfill existing accounts so legacy tenants never get an unexpected modal
+UPDATE accounts
+SET onboarding_completed_at = COALESCE(created_at, NOW())
+WHERE onboarding_completed_at IS NULL;
+
+-- 3. Add missing menu module codes (`tasks`, `calls`) and expand vertical_records
+INSERT INTO modules (code, name, description, category, is_active, is_core, sort_order)
+VALUES
+  ('tasks', 'Tarefas e Follow-up', 'Lembretes e tarefas operacionais vinculadas a contatos e negócios.', 'core', TRUE, FALSE, 25),
+  ('calls', 'Chamadas e Voz', 'Atendimento por voz e softphone integrado.', 'channels', TRUE, FALSE, 145)
+ON CONFLICT (code) DO UPDATE SET
+  name = EXCLUDED.name,
+  description = EXCLUDED.description,
+  category = EXCLUDED.category,
+  is_active = EXCLUDED.is_active,
+  sort_order = EXCLUDED.sort_order,
+  updated_at = NOW();
+
+INSERT INTO plan_modules (plan_id, module_id, enabled)
+SELECT
+  p.id,
+  m.id,
+  CASE
+    WHEN m.code = 'tasks' THEN TRUE
+    WHEN m.code = 'calls' THEN (p.code <> 'starter')
+    ELSE TRUE
+  END
+FROM plans p
+JOIN modules m ON m.code IN ('tasks', 'calls')
+ON CONFLICT (plan_id, module_id) DO NOTHING;
+
+ALTER TABLE vertical_records
+  DROP CONSTRAINT IF EXISTS vertical_records_module_code_check;
+ALTER TABLE vertical_records
+  ADD CONSTRAINT vertical_records_module_code_check
+  CHECK (module_code IN (
+    'real_estate',
+    'medical_clinic',
+    'legal_services',
+    'automotive',
+    'barbershop',
+    'construction_store'
+  ));
+
+-- 4. Per-account active modules (experience layer on top of plan_modules)
+CREATE TABLE IF NOT EXISTS account_modules (
+  account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  module_code TEXT NOT NULL REFERENCES modules(code) ON DELETE CASCADE,
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  source TEXT NOT NULL DEFAULT 'preset' CHECK (source IN ('preset', 'manual', 'admin')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (account_id, module_code)
+);
+
+CREATE INDEX IF NOT EXISTS idx_account_modules_account_enabled
+  ON account_modules(account_id, enabled);
+
+DROP TRIGGER IF EXISTS set_updated_at ON account_modules;
+CREATE TRIGGER set_updated_at BEFORE UPDATE ON account_modules
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+ALTER TABLE account_modules ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS account_modules_select ON account_modules;
+DROP POLICY IF EXISTS account_modules_insert ON account_modules;
+DROP POLICY IF EXISTS account_modules_update ON account_modules;
+DROP POLICY IF EXISTS account_modules_delete ON account_modules;
+
+CREATE POLICY account_modules_select ON account_modules
+  FOR SELECT USING (is_account_member(account_id));
+CREATE POLICY account_modules_insert ON account_modules
+  FOR INSERT WITH CHECK (is_account_member(account_id, 'admin'));
+CREATE POLICY account_modules_update ON account_modules
+  FOR UPDATE USING (is_account_member(account_id, 'admin'))
+  WITH CHECK (is_account_member(account_id, 'admin'));
+CREATE POLICY account_modules_delete ON account_modules
+  FOR DELETE USING (is_account_member(account_id, 'admin'));
+
+-- 5. Helper function to apply a niche's preset modules to an account
+CREATE OR REPLACE FUNCTION public.apply_niche_module_preset(
+  p_account_id UUID,
+  p_segment TEXT,
+  p_preserve_manual BOOLEAN DEFAULT FALSE
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_segment TEXT;
+  v_enabled_codes TEXT[];
+BEGIN
+  v_segment := CASE LOWER(BTRIM(COALESCE(p_segment, '')))
+    WHEN 'imobiliarias' THEN 'imobiliarias'
+    WHEN 'clinicas' THEN 'clinicas'
+    WHEN 'advocacia' THEN 'advocacia'
+    WHEN 'automotivo' THEN 'automotivo'
+    WHEN 'barbearia' THEN 'barbearia'
+    WHEN 'home_care' THEN 'home_care'
+    WHEN 'vendas_b2b' THEN 'vendas_b2b'
+    WHEN 'servicos' THEN 'servicos'
+    WHEN 'infoprodutos' THEN 'infoprodutos'
+    WHEN 'comercio_local' THEN 'comercio_local'
+    ELSE 'generico'
+  END;
+
+  v_enabled_codes := CASE v_segment
+    WHEN 'imobiliarias' THEN ARRAY['crm','inbox','tasks','ai_agents','automations','broadcasts','real_estate','whatsapp_meta','whatsapp_qr']
+    WHEN 'clinicas' THEN ARRAY['crm','inbox','tasks','ai_agents','automations','broadcasts','medical_clinic','whatsapp_meta','whatsapp_qr']
+    WHEN 'advocacia' THEN ARRAY['crm','inbox','tasks','ai_agents','automations','legal_services','whatsapp_meta','whatsapp_qr']
+    WHEN 'automotivo' THEN ARRAY['crm','inbox','tasks','automations','broadcasts','automotive','whatsapp_meta','whatsapp_qr']
+    WHEN 'barbearia' THEN ARRAY['crm','inbox','ai_agents','automations','broadcasts','barbershop','whatsapp_meta','whatsapp_qr']
+    WHEN 'home_care' THEN ARRAY['crm','inbox','tasks','ai_agents','automations','whatsapp_meta','whatsapp_qr']
+    WHEN 'vendas_b2b' THEN ARRAY['crm','inbox','tasks','prospecting','cadences','radar_cnpj','calls','ai_agents','automations','flows','whatsapp_meta','whatsapp_qr']
+    WHEN 'servicos' THEN ARRAY['crm','inbox','tasks','ai_agents','automations','broadcasts','whatsapp_meta','whatsapp_qr']
+    WHEN 'infoprodutos' THEN ARRAY['crm','inbox','flows','broadcasts','automations','ai_agents','whatsapp_meta','whatsapp_qr']
+    WHEN 'comercio_local' THEN ARRAY['crm','inbox','ai_agents','automations','broadcasts','whatsapp_meta','whatsapp_qr']
+    ELSE ARRAY['crm','inbox','tasks','ai_agents','automations','whatsapp_meta','whatsapp_qr']
+  END;
+
+  INSERT INTO public.account_modules (account_id, module_code, enabled, source)
+  SELECT
+    p_account_id,
+    m.code,
+    (m.is_core OR m.code = ANY(v_enabled_codes)),
+    'preset'
+  FROM public.modules m
+  WHERE m.is_active = TRUE
+  ON CONFLICT (account_id, module_code) DO UPDATE
+    SET enabled = EXCLUDED.enabled,
+        source = 'preset',
+        updated_at = NOW()
+    WHERE NOT (p_preserve_manual AND account_modules.source = 'manual');
+END;
+$$;
+
+ALTER FUNCTION public.apply_niche_module_preset(UUID, TEXT, BOOLEAN) OWNER TO postgres;
+
+-- 6. Update handle_new_user() to capture company_name + niche segment from signup metadata
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+DROP FUNCTION IF EXISTS public.handle_new_user();
+
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_full_name TEXT;
+  v_company_name TEXT;
+  v_raw_segment TEXT;
+  v_segment TEXT;
+  v_onboarding_at TIMESTAMPTZ;
+  v_account_id UUID;
+BEGIN
+  v_full_name := COALESCE(NEW.raw_user_meta_data->>'full_name', '');
+  v_company_name := NULLIF(BTRIM(COALESCE(NEW.raw_user_meta_data->>'company_name', '')), '');
+  v_raw_segment := LOWER(BTRIM(COALESCE(NEW.raw_user_meta_data->>'segment', '')));
+
+  IF v_raw_segment IN (
+    'imobiliarias',
+    'clinicas',
+    'advocacia',
+    'automotivo',
+    'barbearia',
+    'home_care',
+    'vendas_b2b',
+    'servicos',
+    'infoprodutos',
+    'comercio_local',
+    'generico'
+  ) THEN
+    v_segment := v_raw_segment;
+    v_onboarding_at := NOW();
+  ELSE
+    v_segment := 'generico';
+    v_onboarding_at := NULL;
+  END IF;
+
+  INSERT INTO public.accounts (name, owner_user_id, segment, onboarding_completed_at)
+  VALUES (
+    COALESCE(v_company_name, NULLIF(v_full_name, ''), NEW.email, 'My account'),
+    NEW.id,
+    v_segment,
+    v_onboarding_at
+  )
+  RETURNING id INTO v_account_id;
+
+  INSERT INTO public.profiles (user_id, full_name, email, account_id, account_role)
+  VALUES (NEW.id, v_full_name, NEW.email, v_account_id, 'owner');
+
+  IF v_onboarding_at IS NOT NULL THEN
+    PERFORM public.apply_niche_module_preset(v_account_id, v_segment, FALSE);
+  END IF;
+
+  RETURN NEW;
+EXCEPTION WHEN OTHERS THEN
+  RAISE WARNING 'Failed to bootstrap account/profile for user %: %', NEW.id, SQLERRM;
+  RETURN NEW;
+END;
+$$;
+
+ALTER FUNCTION public.handle_new_user() OWNER TO postgres;
+
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 109_voice_sdr_campaigns.sql
+-- ------------------------------------------------------------
+-- Voice SDR campaigns: additive, idempotent, tenant-scoped.
+
+CREATE TABLE IF NOT EXISTS public.voice_provider_accounts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  provider text NOT NULL CHECK (provider IN ('twilio','zenvia','nvoip','vonage','plivo','custom')),
+  display_name text NOT NULL,
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','active','disabled','error')),
+  credentials_encrypted text,
+  default_from_number text,
+  webhook_secret_encrypted text,
+  configuration jsonb NOT NULL DEFAULT '{}'::jsonb,
+  last_tested_at timestamptz,
+  last_error text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_voice_provider_accounts_account ON public.voice_provider_accounts(account_id, status);
+
+CREATE TABLE IF NOT EXISTS public.voice_campaigns (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  description text,
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','validating','ready','running','paused','completed','failed','cancelled')),
+  provider_account_id uuid REFERENCES public.voice_provider_accounts(id) ON DELETE SET NULL,
+  agent_id uuid REFERENCES public.ai_agent_presets(id) ON DELETE SET NULL,
+  from_number text,
+  campaign_type text NOT NULL DEFAULT 'sdr' CHECK (campaign_type IN ('sdr','survey','confirmation','reactivation','notification')),
+  dial_mode text NOT NULL DEFAULT 'progressive' CHECK (dial_mode IN ('progressive','predictive','preview')),
+  concurrency_limit integer NOT NULL DEFAULT 1 CHECK (concurrency_limit BETWEEN 1 AND 100),
+  daily_call_limit integer NOT NULL DEFAULT 100 CHECK (daily_call_limit BETWEEN 1 AND 100000),
+  max_attempts integer NOT NULL DEFAULT 3 CHECK (max_attempts BETWEEN 1 AND 20),
+  retry_policy jsonb NOT NULL DEFAULT '{"no_answer_hours":4,"busy_hours":2,"failed_hours":24}'::jsonb,
+  business_hours jsonb NOT NULL DEFAULT '{"timezone":"America/Sao_Paulo","days":[1,2,3,4,5],"start":"08:00","end":"18:00"}'::jsonb,
+  recording_policy text NOT NULL DEFAULT 'consent' CHECK (recording_policy IN ('always','consent','never')),
+  consent_policy text NOT NULL DEFAULT 'required' CHECK (consent_policy IN ('required','legitimate_interest','manual_review')),
+  agent_config jsonb NOT NULL DEFAULT '{}'::jsonb,
+  script_version integer NOT NULL DEFAULT 1,
+  created_by uuid,
+  started_at timestamptz,
+  paused_at timestamptz,
+  completed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_voice_campaigns_account ON public.voice_campaigns(account_id, status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.voice_campaign_contacts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  campaign_id uuid NOT NULL REFERENCES public.voice_campaigns(id) ON DELETE CASCADE,
+  contact_id uuid REFERENCES public.contacts(id) ON DELETE SET NULL,
+  lead_id uuid REFERENCES public.prospecting_leads(id) ON DELETE SET NULL,
+  external_id text,
+  name_snapshot text,
+  phone_original text NOT NULL,
+  phone_e164 text,
+  phone_type text CHECK (phone_type IS NULL OR phone_type IN ('mobile','fixed','unknown')),
+  validation_status text NOT NULL DEFAULT 'pending' CHECK (validation_status IN ('pending','valid','invalid','duplicate','blocked','no_consent','already_contacted','ready')),
+  consent_status text NOT NULL DEFAULT 'unknown' CHECK (consent_status IN ('unknown','granted','denied','not_required','manual_review')),
+  do_not_call boolean NOT NULL DEFAULT false,
+  priority integer NOT NULL DEFAULT 0,
+  attempt_count integer NOT NULL DEFAULT 0,
+  next_attempt_at timestamptz,
+  last_attempt_at timestamptz,
+  final_outcome text,
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_voice_campaign_contacts_queue ON public.voice_campaign_contacts(campaign_id, validation_status, next_attempt_at, priority DESC);
+CREATE INDEX IF NOT EXISTS idx_voice_campaign_contacts_phone ON public.voice_campaign_contacts(account_id, phone_e164);
+
+CREATE TABLE IF NOT EXISTS public.voice_calls (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  campaign_id uuid REFERENCES public.voice_campaigns(id) ON DELETE SET NULL,
+  campaign_contact_id uuid REFERENCES public.voice_campaign_contacts(id) ON DELETE SET NULL,
+  provider text NOT NULL,
+  provider_call_id text,
+  direction text NOT NULL DEFAULT 'outbound' CHECK (direction IN ('inbound','outbound')),
+  status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','reserved','dialing','ringing','answered','screening','ai_conversation','transferred','completed','no_answer','busy','voicemail','failed','cancelled')),
+  from_number text,
+  to_number text,
+  started_at timestamptz,
+  answered_at timestamptz,
+  ended_at timestamptz,
+  duration_seconds integer,
+  hangup_cause text,
+  recording_url text,
+  recording_storage_path text,
+  cost_estimate numeric(12,6),
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_voice_calls_provider_event ON public.voice_calls(provider, provider_call_id) WHERE provider_call_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_voice_calls_account ON public.voice_calls(account_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.voice_call_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  voice_call_id uuid REFERENCES public.voice_calls(id) ON DELETE CASCADE,
+  provider text NOT NULL,
+  provider_event_id text,
+  event_type text NOT NULL,
+  event_at timestamptz NOT NULL DEFAULT now(),
+  payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+  signature_valid boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_voice_call_events_provider_event ON public.voice_call_events(provider, provider_event_id) WHERE provider_event_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS public.voice_do_not_call (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  phone_e164 text NOT NULL,
+  reason text,
+  source text NOT NULL DEFAULT 'manual',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(account_id, phone_e164)
+);
+
+CREATE TABLE IF NOT EXISTS public.voice_transcripts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  voice_call_id uuid NOT NULL REFERENCES public.voice_calls(id) ON DELETE CASCADE,
+  language text NOT NULL DEFAULT 'pt-BR',
+  transcript text,
+  segments jsonb NOT NULL DEFAULT '[]'::jsonb,
+  summary text,
+  sentiment text,
+  intent text,
+  confidence numeric(5,4),
+  ai_model text,
+  prompt_version integer NOT NULL DEFAULT 1,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.voice_provider_accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.voice_campaigns ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.voice_campaign_contacts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.voice_calls ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.voice_call_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.voice_do_not_call ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.voice_transcripts ENABLE ROW LEVEL SECURITY;
+
+DO $$ DECLARE t text; BEGIN
+  FOREACH t IN ARRAY ARRAY['voice_provider_accounts','voice_campaigns','voice_campaign_contacts','voice_calls','voice_call_events','voice_do_not_call','voice_transcripts'] LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I_select ON public.%I', t, t);
+    EXECUTE format('CREATE POLICY %I_select ON public.%I FOR SELECT USING (is_account_member(account_id) OR (SELECT is_platform_member(''mega_admin'')))', t, t);
+    EXECUTE format('DROP POLICY IF EXISTS %I_write ON public.%I', t, t);
+    EXECUTE format('CREATE POLICY %I_write ON public.%I FOR ALL USING (is_account_member(account_id, ''agent'') OR (SELECT is_platform_member(''mega_admin''))) WITH CHECK (is_account_member(account_id, ''agent'') OR (SELECT is_platform_member(''mega_admin'')))', t, t);
+  END LOOP;
+END $$;
+
+
+-- ------------------------------------------------------------
 -- VERIFICAÇÃO FINAL DE ESQUEMA (CI ASSERTIONS)
 -- ------------------------------------------------------------
 -- Post-migration assertions for the CI job in
@@ -9474,6 +10014,22 @@ BEGIN
   END IF;
   IF to_regclass('public.plan_modules') IS NULL THEN
     RAISE EXCEPTION 'public.plan_modules is missing — migration 090 did not apply';
+  END IF;
+
+  -- 106 removes the member policies from the Woodesk engine tables.
+  -- They hold bearer tokens and HMAC secrets, so they are server-only.
+  IF EXISTS (
+    SELECT 1 FROM unnest(ARRAY[
+      'public.woodesk_engine_configs',
+      'public.woodesk_flow_bindings',
+      'public.woodesk_engine_logs'
+    ]) AS t(tbl)
+    WHERE has_table_privilege('anon', t.tbl, 'SELECT')
+       OR has_table_privilege('authenticated', t.tbl, 'SELECT')
+       OR NOT has_table_privilege('service_role', t.tbl, 'SELECT')
+  ) THEN
+    RAISE EXCEPTION
+      'a Woodesk engine secret table is still readable by anon/authenticated — migration 106 did not apply';
   END IF;
 
   RAISE NOTICE 'schema verification passed';
