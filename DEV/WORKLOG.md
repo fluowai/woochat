@@ -1,5 +1,13 @@
 # DEV/WORKLOG.md — o que mudou
 
+## 2026-11-27 — Portal da revenda reorganizado e módulos por plano
+
+- Reorganizado o portal da revenda em abas visíveis de Visão geral, Clientes, Planos e funções, Módulos e Configurações; o menu lateral ficou reduzido aos destinos principais.
+- Criado o painel de módulos exclusivos do super admin da revenda, com catálogo por categoria, proteção de módulos essenciais e seleção por plano.
+- Criada a API tenant-scoped `/api/reseller/modules` para listar planos/módulos e persistir os vínculos em `plan_modules`, validando que o plano pertence à revenda.
+- Adicionado acesso à Central de Integrações para APIs e formas de pagamento dentro de Configurações.
+- Verificação: `npm run typecheck`, `npm run lint -- --no-cache` e `git diff --check` aprovados.
+
 ## 2026-11-24 — API pública para integrações externas e Hermes
 
 - Adicionado o escopo `integrations:manage` para chaves da API pública.

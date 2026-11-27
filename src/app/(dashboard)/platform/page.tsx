@@ -185,6 +185,13 @@ export default function PlatformAdminPage() {
           <span>Planos & Cotas</span>
         </Link>
         <Link
+          href="/platform/payment-connections"
+          className="bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all"
+        >
+          <CreditCard className="h-3.5 w-3.5" />
+          <span>Meios de Pagamento</span>
+        </Link>
+        <Link
           href="/platform/modules"
           className="bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all"
         >

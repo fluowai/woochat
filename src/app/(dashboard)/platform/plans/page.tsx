@@ -95,6 +95,7 @@ export default function PlatformPlansPage() {
   const [editingPlan, setEditingPlan] = useState<PlanItem | null>(null);
   const [form, setForm] = useState<FormState>(defaultForm);
   const [isPending, startTransition] = useTransition();
+  const [audienceTab, setAudienceTab] = useState<"user" | "reseller">("user");
 
   const loadPlans = useCallback(async () => {
     setLoading(true);
@@ -383,16 +384,24 @@ export default function PlatformPlansPage() {
         </Button>
       </div>
 
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-muted/40 p-1 sm:w-fit">
+        {([['user', 'Planos para clientes finais'], ['reseller', 'Planos de revenda']] as const).map(([value, label]) => (
+          <button key={value} type="button" onClick={() => setAudienceTab(value)} className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${audienceTab === value ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
+            {label} <span className="ml-1 text-xs">({plans.filter((plan) => plan.audience === value).length})</span>
+          </button>
+        ))}
+      </div>
+
       {/* Plans Grid */}
       <div className="grid gap-6 md:grid-cols-3">
-        {[...plans].sort((a, b) => Number(a.audience === "reseller") - Number(b.audience === "reseller")).map((p, index, orderedPlans) => {
+        {plans.filter((plan) => plan.audience === audienceTab).map((p, index, orderedPlans) => {
           const isFeatured = p.code.toLowerCase() === "pro";
           return (
             <div key={p.id} className="contents">
               {(index === 0 || orderedPlans[index - 1]?.audience !== p.audience) && (
                 <div className="md:col-span-3">
                   <h2 className="text-lg font-bold text-foreground">
-                    {p.audience === "reseller" ? "Planos de Revenda" : "Planos de Usuários Finais"}
+                    {p.audience === "reseller" ? "Planos para Revendas" : "Planos para Clientes Finais"}
                   </h2>
                   <p className="text-sm text-muted-foreground">
                     {p.audience === "reseller" ? "Limites comerciais destinados a parceiros revendedores." : "Planos aplicados diretamente aos clientes finais."}

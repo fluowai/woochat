@@ -181,9 +181,8 @@ export function Sidebar({
       return [
         { href: "/reseller?section=overview", labelKey: "resellerOverview", icon: LayoutDashboard },
         { href: "/reseller?section=clients", labelKey: "resellerClients", icon: Users },
-        { href: "/reseller?section=branding", labelKey: "resellerBranding", icon: Palette },
-        { href: "/reseller/onboarding", labelKey: "resellerDomain", icon: Globe },
-        { href: "/reseller?section=infra", labelKey: "resellerInfrastructure", icon: ShieldCheck },
+        { href: "/reseller?section=plans", label: "Planos e funções", icon: Layers },
+        { href: "/reseller?section=modules", label: "Módulos", icon: SlidersHorizontal },
       ];
     }
 

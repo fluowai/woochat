@@ -18,6 +18,7 @@ import {
   Wand2,
   ArrowRight,
   KeyRound,
+  CreditCard,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import {
@@ -34,6 +35,7 @@ import { InfraPanel } from '@/components/reseller/infra-panel';
 import { BrandingPanel } from '@/components/reseller/branding-panel';
 import { CreateCompanyDialog } from '@/components/reseller/create-company-dialog';
 import { PlanManagementPanel } from '@/components/plans/plan-management-panel';
+import { ModuleManagementPanel } from '@/components/reseller/module-management-panel';
 
 export default function ResellerPortalPage() {
   const t = useTranslations('Reseller.page');
@@ -118,7 +120,7 @@ export default function ResellerPortalPage() {
   const needsOnboarding =
     isSuperAdmin && partner.reseller.branding?.onboarding_completed === false;
   const requestedSection = searchParams.get('section');
-  const activeSection = requestedSection === 'branding' || requestedSection === 'infra'
+  const activeSection = requestedSection === 'clients' || requestedSection === 'plans' || requestedSection === 'modules' || requestedSection === 'settings' || requestedSection === 'branding' || requestedSection === 'infra'
     ? requestedSection
     : 'overview';
 
@@ -180,13 +182,13 @@ export default function ResellerPortalPage() {
         </div>
       )}
 
-      {isSuperAdmin && <PlanManagementPanel />}
-
       <Tabs value={activeSection} className="space-y-6">
-        <TabsList className="sr-only">
+        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-5">
           <TabsTrigger value="overview">Visão geral</TabsTrigger>
-          <TabsTrigger value="branding">Identidade visual</TabsTrigger>
-          <TabsTrigger value="infra">Infraestrutura</TabsTrigger>
+          <TabsTrigger value="clients">Clientes</TabsTrigger>
+          {isSuperAdmin && <TabsTrigger value="plans">Planos e funções</TabsTrigger>}
+          {isSuperAdmin && <TabsTrigger value="modules">Módulos</TabsTrigger>}
+          <TabsTrigger value="settings">Configurações</TabsTrigger>
         </TabsList>
 
         {/* Tab 1: Overview */}
@@ -295,6 +297,14 @@ export default function ResellerPortalPage() {
           </Card>
         </TabsContent>
 
+        <TabsContent value="clients" className="space-y-6">
+          <Card className="border-border bg-card"><CardHeader><CardTitle>{t('clientsTitle')}</CardTitle><CardDescription>{t('clientsDesc')}</CardDescription></CardHeader><CardContent>{companies.length === 0 ? <div className="text-muted-foreground py-8 text-center text-sm">{t('clientsEmpty')}</div> : <div className="divide-border divide-y">{companies.map((c) => <div key={c.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex items-center gap-2"><span className="font-semibold">{c.name}</span><Badge variant="secondary" className="text-xs capitalize">{c.segment}</Badge></div><p className="text-muted-foreground text-xs">{t('createdAt', { date: new Date(c.createdAt).toLocaleDateString() })}</p></div><div className="flex items-center gap-3"><Badge className="border-emerald-500/20 bg-emerald-500/10 text-emerald-600">{c.subscriptionStatus ?? t('subscriptionFallback')}</Badge><Button size="sm" onClick={() => handleEnterTenant(c.id, c.name)} disabled={enteringId === c.id} className="gap-1.5 bg-amber-500 text-xs text-white hover:bg-amber-600"><KeyRound className="size-3.5" />Acessar</Button></div></div>)}</div>}</CardContent></Card>
+        </TabsContent>
+
+        <TabsContent value="plans"><PlanManagementPanel /></TabsContent>
+
+        <TabsContent value="modules"><ModuleManagementPanel /></TabsContent>
+
         {/* Tab 2: Branding */}
         <TabsContent value="branding">
           <BrandingPanel canEdit={isSuperAdmin} />
@@ -303,6 +313,12 @@ export default function ResellerPortalPage() {
         {/* Tab 3: Infrastructure (Supabase & MinIO) */}
         <TabsContent value="infra">
           <InfraPanel canEdit={isSuperAdmin} />
+        </TabsContent>
+
+        <TabsContent value="settings" className="grid gap-6 lg:grid-cols-2">
+          <BrandingPanel canEdit={isSuperAdmin} />
+          <InfraPanel canEdit={isSuperAdmin} />
+          <Card className="border-border bg-card lg:col-span-2"><CardHeader><CardTitle className="flex items-center gap-2"><CreditCard className="size-5 text-primary" />APIs e formas de pagamento</CardTitle><CardDescription>Conecte os provedores usados pela sua revenda e mantenha as credenciais isoladas por tenant.</CardDescription></CardHeader><CardContent><Link href="/settings?tab=integrations"><Button variant="outline">Abrir Central de Integrações</Button></Link></CardContent></Card>
         </TabsContent>
       </Tabs>
     </div>
