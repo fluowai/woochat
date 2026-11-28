@@ -41,6 +41,19 @@ interface GeneratedResult {
   trigger_config?: any;
   nodes: BuilderNode[];
   typebot_json?: any;
+  strategy?: FunnelStrategy;
+  commercial_review?: { score: number; issues: string[]; passed: string[] };
+}
+
+interface FunnelStrategy {
+  segment: string;
+  audience: string;
+  objective: string;
+  architecture: string;
+  offer: string;
+  qualificationCriteria: string[];
+  primaryCta: string;
+  leadRouting: string;
 }
 
 const EXAMPLE_PROMPTS = [
@@ -58,6 +71,7 @@ export function AiGenerateModal({
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
   const [generatedResult, setGeneratedResult] = useState<GeneratedResult | null>(null);
+  const [strategyReview, setStrategyReview] = useState<FunnelStrategy | null>(null);
 
   const handleGenerate = async () => {
     if (!prompt.trim()) {
@@ -70,7 +84,7 @@ export function AiGenerateModal({
       const res = await fetch('/api/flows/ai-generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt }),
+        body: JSON.stringify({ prompt, mode: 'strategy' }),
       });
 
       if (!res.ok) {
@@ -78,13 +92,30 @@ export function AiGenerateModal({
         throw new Error(err.error || 'Falha ao gerar funil com IA');
       }
 
-      const data = (await res.json()) as GeneratedResult;
-      if (!data.nodes || !Array.isArray(data.nodes) || data.nodes.length === 0) {
-        throw new Error('A IA não retornou blocos válidos para o funil.');
-      }
+      const data = (await res.json()) as { strategy: FunnelStrategy };
+      setStrategyReview(data.strategy);
+      toast.success('Estratégia identificada. Revise antes de gerar os blocos.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao gerar funil');
+    } finally {
+      setLoading(false);
+    }
+  };
 
+  const handleGenerateFlow = async () => {
+    if (!strategyReview) return;
+    setLoading(true);
+    try {
+      const res = await fetch('/api/flows/ai-generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt, strategy: strategyReview, mode: 'generate' }),
+      });
+      const data = (await res.json()) as GeneratedResult & { error?: string };
+      if (!res.ok || !Array.isArray(data.nodes) || data.nodes.length === 0) throw new Error(data.error || 'A IA não retornou blocos válidos para o funil.');
       setGeneratedResult(data);
-      toast.success('Funil arquitetado com sucesso!');
+      setStrategyReview(null);
+      toast.success('Funil estratégico gerado com sucesso!');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Erro ao gerar funil');
     } finally {
@@ -138,7 +169,30 @@ export function AiGenerateModal({
   return (
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="sm:max-w-[620px] border-primary/20 bg-background/95 backdrop-blur-md">
-        {generatedResult ? (
+        {strategyReview ? (
+          <div className="flex flex-col gap-4 py-2">
+            <DialogHeader>
+              <DialogTitle className="text-xl font-bold">Revise a estratégia do funil</DialogTitle>
+              <DialogDescription>A IA identificou esta estratégia. Confirme para gerar os blocos e ramificações.</DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-3 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm">
+              <div><strong>Segmento:</strong> {strategyReview.segment}</div>
+              <div><strong>Público:</strong> {strategyReview.audience}</div>
+              <div><strong>Objetivo:</strong> {strategyReview.objective}</div>
+              <div><strong>Arquitetura:</strong> {strategyReview.architecture}</div>
+              <div><strong>Oferta:</strong> {strategyReview.offer}</div>
+              <div><strong>Qualificação:</strong> {strategyReview.qualificationCriteria.join(' • ')}</div>
+              <div><strong>CTA principal:</strong> {strategyReview.primaryCta}</div>
+              <div><strong>Roteamento:</strong> {strategyReview.leadRouting}</div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setStrategyReview(null)} disabled={loading}>Editar prompt</Button>
+              <Button type="button" onClick={handleGenerateFlow} disabled={loading} className="gap-2 bg-primary text-primary-foreground">
+                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />} Gerar funil estratégico
+              </Button>
+            </DialogFooter>
+          </div>
+        ) : generatedResult ? (
           // ---- Tela de Confirmação & Exportação Typebot ----
           <div className="flex flex-col gap-4 py-2">
             <DialogHeader>
@@ -164,6 +218,12 @@ export function AiGenerateModal({
                     {generatedResult.name}
                   </span>
                 </div>
+                {generatedResult.commercial_review && (
+                  <div className="text-xs text-muted-foreground">
+                    Qualidade comercial: <span className="font-semibold text-foreground">{generatedResult.commercial_review.score}/100</span>
+                    {generatedResult.commercial_review.issues.length > 0 && <div className="mt-1 text-amber-300">{generatedResult.commercial_review.issues.join(' ')}</div>}
+                  </div>
+                )}
                 <Badge variant="outline" className="border-primary/40 text-primary bg-primary/5 text-xs">
                   {generatedResult.nodes.length} blocos
                 </Badge>

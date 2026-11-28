@@ -8,6 +8,59 @@ import { exportToTypebot } from '@/lib/flows/typebot-converter';
 interface AiGenerateFlowRequest {
   prompt: string;
   niche?: string;
+  mode?: 'strategy' | 'generate';
+  strategy?: FunnelStrategy;
+}
+
+export interface FunnelStrategy {
+  segment: string;
+  audience: string;
+  objective: string;
+  architecture: 'qualification' | 'scheduling' | 'direct_sale' | 'diagnosis' | 'support';
+  offer: string;
+  qualificationCriteria: string[];
+  primaryCta: string;
+  leadRouting: string;
+}
+
+function inferStrategy(prompt: string): FunnelStrategy {
+  const p = prompt.toLowerCase();
+  const isMarketing = /(marketing|assessoria|agênc|agenc|tráfego|trafego|consultoria|software b2b)/i.test(p);
+  const isRealEstate = /(imob|imóv|imov|corret|apartamento|casa)/i.test(p);
+  const isHealth = /(clín|clinic|médic|medic|dent|odonto|paciente)/i.test(p);
+  const isScheduling = /(agend|marcar|consulta|horário|horario|visita|demonstração|demonstracao)/i.test(p);
+  const isSale = /(vender|venda|comprar|checkout|pagamento|pix|preço|preco|orçamento|orcamento)/i.test(p);
+  const segment = isMarketing ? 'Serviços B2B' : isRealEstate ? 'Mercado imobiliário' : isHealth ? 'Saúde e serviços' : 'Negócios e atendimento';
+  const audience = isMarketing ? 'Donos, gestores e decisores da empresa-alvo' : isRealEstate ? 'Compradores, locatários ou proprietários em potencial' : isHealth ? 'Pacientes e responsáveis pelo atendimento' : 'Leads interessados na oferta';
+  const architecture = isScheduling ? (isMarketing ? 'diagnosis' : 'scheduling') : isSale ? 'direct_sale' : 'qualification';
+  const objective = isScheduling ? 'Qualificar e conduzir o lead para um agendamento' : isSale ? 'Converter interesse em oportunidade comercial' : 'Identificar necessidade e separar leads por potencial';
+  const criteria = isMarketing ? ['tamanho da equipe', 'investimento atual', 'principal gargalo', 'poder de decisão'] : isRealEstate ? ['tipo de interesse', 'região', 'faixa de investimento', 'prazo de decisão'] : isHealth ? ['necessidade', 'urgência', 'preferência de horário', 'convênio'] : ['necessidade principal', 'momento de compra', 'faixa de investimento'];
+  return {
+    segment,
+    audience,
+    objective,
+    architecture,
+    offer: isMarketing ? 'Diagnóstico ou consultoria personalizada' : isSale ? 'Oferta principal com próximo passo claro' : 'Atendimento consultivo com orientação inicial',
+    qualificationCriteria: criteria,
+    primaryCta: isScheduling ? 'Agendar atendimento' : isSale ? 'Avançar para compra ou proposta' : 'Falar com especialista',
+    leadRouting: 'Leads quentes recebem atendimento humano prioritário; demais recebem tag e follow-up.',
+  };
+}
+
+function commercialReview(strategy: FunnelStrategy, nodes: BuilderNode[]) {
+  const text = JSON.stringify(nodes).toLowerCase();
+  const checks = [
+    ['objetivo definido', Boolean(strategy.objective)],
+    ['qualificação presente', strategy.qualificationCriteria.some((item) => text.includes(item.split(' ')[0]))],
+    ['captura de contato', /(collect_phone|collect_email|telefone|whatsapp|e-mail|email)/i.test(text)],
+    ['próximo passo', /(handoff|agendar|proposta|comprar|pagamento|crm_lead)/i.test(text)],
+  ] as const;
+  const passed = checks.filter(([, ok]) => ok).length;
+  return {
+    score: Math.round((passed / checks.length) * 100),
+    issues: checks.filter(([, ok]) => !ok).map(([label]) => `Revisar: ${label}.`),
+    passed: checks.filter(([, ok]) => ok).map(([label]) => label),
+  };
 }
 
 /**
@@ -957,6 +1010,11 @@ export async function POST(request: Request) {
       );
     }
 
+    const strategy = body.strategy || inferStrategy(prompt);
+    if (body.mode === 'strategy') {
+      return NextResponse.json({ strategy });
+    }
+
     let aiConfig = null;
     try {
       aiConfig = await loadAiConfig(supabase, accountId, { requireActive: false });
@@ -976,11 +1034,17 @@ export async function POST(request: Request) {
         trigger_config: fallbackFlow.trigger_config,
         nodes: fallbackFlow.nodes,
         typebot_json: typebotJson,
+        strategy,
+        commercial_review: commercialReview(strategy, fallbackFlow.nodes),
       });
     }
 
-    const systemPrompt = `Você é um arquiteto sênior especialista em automação e funis de WhatsApp e Typebot para o CRM WACRM.
+    const systemPrompt = `Você é um arquiteto sênior especialista em estratégia comercial, automação e funis de WhatsApp e Typebot para o CRM WACRM.
 Sua missão é criar a estrutura lógica completa de um funil em formato JSON.
+
+BRIEFING ESTRATÉGICO JÁ DEFINIDO (não ignore este contexto):
+${JSON.stringify(strategy, null, 2)}
+Construa uma jornada coerente com esse briefing. Faça qualificação progressiva, evite perguntas redundantes, conduza o lead ao CTA principal e crie caminhos distintos para lead quente, lead em avaliação e atendimento humano quando fizer sentido.
 
 REGRAS CRÍTICAS DE COMPREENSÃO DE NICHO (B2B vs B2C):
 1. ATENÇÃO MÁXIMA A ASSESSORIAS E SERVIÇOS B2B:
@@ -1029,6 +1093,8 @@ Responda EXCLUSIVAMENTE o objeto JSON, sem nenhum texto introdutório ou cercas 
           trigger_config: parsed.trigger_config || { keywords: ['oi', 'ola'], match_type: 'contains' },
           nodes: normalizedNodes,
           typebot_json: typebotJson,
+          strategy,
+          commercial_review: commercialReview(strategy, normalizedNodes),
         });
       }
     } catch {
@@ -1045,6 +1111,8 @@ Responda EXCLUSIVAMENTE o objeto JSON, sem nenhum texto introdutório ou cercas 
       trigger_config: fallback.trigger_config,
       nodes: fallback.nodes,
       typebot_json: typebotJson,
+      strategy,
+      commercial_review: commercialReview(strategy, fallback.nodes),
     });
   } catch (err) {
     return toErrorResponse(err);

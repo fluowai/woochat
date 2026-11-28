@@ -1,5 +1,13 @@
 # DEV/WORKLOG.md — o que mudou
 
+## 2026-11-28 — Geração estratégica de funis com IA
+
+- A criação por IA passou a ter uma etapa de briefing estratégico antes da geração dos blocos, inferindo segmento, público, objetivo, arquitetura comercial, critérios de qualificação, CTA e roteamento.
+- A rota `/api/flows/ai-generate` agora aceita `mode: strategy`, recebe o briefing na geração final e retorna `commercial_review` com score e alertas comerciais, preservando o contrato anterior de `nodes` e `typebot_json`.
+- O modal de funis agora apresenta a estratégia para revisão antes de consumir a geração completa e mostra a qualidade comercial no resultado.
+- Adicionado teste cobrindo briefing B2B de assessoria de marketing para imobiliárias.
+- Verificação parcial: `git diff --check` aprovado. A suíte ficou bloqueada nesta sessão pela ausência de `typescript`/dependências completas após `npm ci` não concluir.
+
 ## 2026-11-28 — Navegação lateral exclusiva no portal da revenda
 
 - Removida a segunda barra de abas interna do portal; cada item do menu lateral agora exibe somente sua própria área via `section` na URL.

@@ -35,6 +35,24 @@ describe('POST /api/flows/ai-generate', () => {
     mocks.loadAiConfig.mockResolvedValue(null);
   });
 
+  it('returns a strategic brief before generating the funnel', async () => {
+    const request = new Request('http://localhost:3000/api/flows/ai-generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'strategy',
+        prompt: 'funil para assessoria de marketing para imobiliárias com diagnóstico e agendamento',
+      }),
+    });
+
+    const response = await POST(request);
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(data.strategy.segment).toBe('Serviços B2B');
+    expect(data.strategy.architecture).toBe('diagnosis');
+    expect(data.strategy.qualificationCriteria).toContain('principal gargalo');
+  });
+
   it('generates marketing agency funnel when asked for marketing advisory for real estate agencies and NEVER consumer apartment sales', async () => {
     const userPrompt = 'funil para qualificar leads para assessoria de marketing para imobiliarias';
 
