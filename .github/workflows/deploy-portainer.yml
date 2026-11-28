@@ -173,15 +173,12 @@ jobs:
           # O registry pode demorar alguns segundos a propagar o manifesto.
           # Deployar antes disso falha com "manifest unknown" no pull.
           for attempt in $(seq 1 20); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' \
-              -H "Authorization: Bearer ${GHCR_TOKEN}" \
-              -H 'Accept: application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.docker.distribution.manifest.v2+json' \
-              "https://${REGISTRY}/v2/${IMAGE_NAME}/manifests/sha-${GITHUB_SHA}")
-            if [ "$code" = "200" ]; then
+            if docker buildx imagetools inspect \
+              "${REGISTRY}/${IMAGE_NAME}:sha-${GITHUB_SHA}" >/dev/null 2>&1; then
               echo "a imagem ${REGISTRY}/${IMAGE_NAME}:sha-${GITHUB_SHA} já está no registry"
               exit 0
             fi
-            echo "tentativa ${attempt}/20 — o registry respondeu ${code}"
+            echo "tentativa ${attempt}/20 — o manifesto ainda não está disponível no registry"
             sleep 6
           done
           echo "::error::a imagem ainda não aparece no registry — o pull no Portainer vai falhar"
