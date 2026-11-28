@@ -1,6 +1,7 @@
 export type VerticalModuleCode =
   | 'real_estate'
   | 'medical_clinic'
+  | 'medical_clinic_commercial'
   | 'legal_services'
   | 'automotive'
   | 'barbershop'
@@ -51,6 +52,21 @@ export const VERTICAL_MODULES: VerticalModuleDefinition[] = [
       { key: 'profissional', label: 'Profissional', placeholder: 'Nome do profissional' },
       { key: 'agendamento', label: 'Agendamento', placeholder: 'Data e horário' },
       { key: 'origem', label: 'Origem', placeholder: 'WhatsApp, Google, indicação...' },
+    ],
+  },
+  {
+    code: 'medical_clinic_commercial',
+    slug: 'clinica-comercial',
+    name: 'Clínica Comercial IA',
+    shortName: 'Comercial Clínico',
+    description: 'Agenda, confirmação, pagamentos de sinal e reativação comercial de pacientes.',
+    recordLabel: 'oportunidade clínica',
+    fields: [
+      { key: 'procedimento', label: 'Procedimento', placeholder: 'Consulta ou procedimento' },
+      { key: 'profissional', label: 'Profissional', placeholder: 'Nome do profissional' },
+      { key: 'data_agendamento', label: 'Data do agendamento', placeholder: 'Data e horário' },
+      { key: 'status_pagamento', label: 'Pagamento', placeholder: 'Pendente, sinal pago ou confirmado' },
+      { key: 'proxima_acao', label: 'Próxima ação', placeholder: 'Confirmar, lembrar ou reativar' },
     ],
   },
   {

@@ -258,9 +258,9 @@ export function BrandingPanel({ canEdit }: { canEdit: boolean }) {
           </div>
 
           {/* Form Grid */}
-          <div className="grid gap-6 md:grid-cols-2">
+          <div className="grid gap-x-10 gap-y-8 md:grid-cols-2 xl:grid-cols-3">
             {/* Left Column: Brand Names & URLs */}
-            <div className="space-y-4">
+            <div className="space-y-5">
               <div className="space-y-2">
                 <Label htmlFor="brand-name">Nome da Marca</Label>
                 <Input
@@ -324,7 +324,7 @@ export function BrandingPanel({ canEdit }: { canEdit: boolean }) {
             </div>
 
             {/* Right Column: Logos, Favicon & Color */}
-            <div className="space-y-4">
+            <div className="space-y-5 md:col-span-1 xl:col-span-2 xl:grid xl:grid-cols-2 xl:gap-x-8 xl:gap-y-5 xl:space-y-0">
               <div className="space-y-2">
                 <Label htmlFor="logo-url">URL do Logotipo (Modo Claro)</Label>
                 <Input
@@ -365,7 +365,7 @@ export function BrandingPanel({ canEdit }: { canEdit: boolean }) {
               </div>
 
               {/* Theme & Color Picker */}
-              <div className="space-y-2 pt-2">
+              <div className="space-y-2 pt-2 xl:col-span-2">
                 <Label>Cor Primária da Marca</Label>
                 <div className="flex flex-wrap gap-2 pt-1">
                   {THEME_PRESETS.map((p) => {

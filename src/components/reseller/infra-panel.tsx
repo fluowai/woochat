@@ -303,7 +303,7 @@ export function InfraPanel({ canEdit }: { canEdit: boolean }) {
             void handleSave();
           }}
         >
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-x-8 gap-y-5 md:grid-cols-2 xl:grid-cols-3">
             <div className="space-y-1.5">
               <Label className="text-muted-foreground" htmlFor="infra-supabase-url">
                 {t('supabaseUrlLabel')}
@@ -374,7 +374,7 @@ export function InfraPanel({ canEdit }: { canEdit: boolean }) {
           </div>
 
           <div
-            className={`grid gap-4 md:grid-cols-2 ${minioEnabled ? '' : 'opacity-50'}`}
+            className={`grid gap-x-8 gap-y-5 md:grid-cols-2 xl:grid-cols-3 ${minioEnabled ? '' : 'opacity-50'}`}
           >
             <div className="space-y-1.5">
               <Label className="text-muted-foreground" htmlFor="infra-minio-endpoint">

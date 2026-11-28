@@ -21,6 +21,7 @@ export const MODULE_CODES = [
   'white_label',
   'real_estate',
   'medical_clinic',
+  'medical_clinic_commercial',
   'construction_store',
   'barbershop',
   'legal_services',
@@ -190,6 +191,14 @@ export const DEFAULT_MODULE_CATALOG: readonly ModuleCatalogMeta[] = [
     category: 'vertical',
     isCore: false,
     sortOrder: 210,
+  },
+  {
+    code: 'medical_clinic_commercial',
+    name: 'Clínica Comercial IA',
+    description: 'Agenda de pacientes, confirmação, pagamento de sinal e reativação comercial.',
+    category: 'vertical',
+    isCore: false,
+    sortOrder: 215,
   },
   {
     code: 'construction_store',
@@ -457,7 +466,10 @@ export async function getEffectiveAccountModules(
         }
       }
 
-      const effectiveEnabled = meta.isCore || (entitledByPlan && enabledByAccount);
+      // A platform/re reseller admin can grant an account-level override for
+      // a manually activated module without changing the reseller's plan.
+      const adminOverride = source === 'admin' && enabledByAccount;
+      const effectiveEnabled = meta.isCore || ((entitledByPlan || adminOverride) && enabledByAccount);
 
       return {
         code: meta.code,
@@ -567,7 +579,7 @@ export async function setAccountModuleEnabled(
     throw new ModuleToggleError('Módulos essenciais não podem ser desativados.', 400);
   }
 
-  if (enabled && !target.entitledByPlan) {
+  if (enabled && !target.entitledByPlan && source !== 'admin') {
     throw new ModuleToggleError(
       `O módulo '${target.name}' não está incluído no seu plano atual.`,
       403

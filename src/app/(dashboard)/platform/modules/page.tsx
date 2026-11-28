@@ -124,9 +124,9 @@ export default function PlatformModulesPage() {
             <ArrowLeft className="h-3 w-3" />
             Planos &amp; Cotas
           </Link>
-          <h1 className="text-2xl font-bold">Módulos por plano</h1>
+          <h1 className="text-2xl font-bold">Módulos adicionais</h1>
           <p className="text-muted-foreground text-sm">
-            Controle os recursos liberados para cada assinatura.
+            Libere módulos complementares por plano para revendas e clientes finais.
           </p>
         </div>
         <Button variant="outline" onClick={() => void load()}>
@@ -136,9 +136,11 @@ export default function PlatformModulesPage() {
       </div>
       <Card>
         <CardHeader>
-          <CardTitle>Catálogo de módulos</CardTitle>
+          <CardTitle>Catálogo de módulos complementares</CardTitle>
           <CardDescription>
-            Módulos essenciais não podem ser desativados.
+            Cada plano libera apenas os recursos selecionados. O menu de cada cliente
+            fica enxuto e mostra somente os módulos autorizados; módulos essenciais não
+            podem ser desativados.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">

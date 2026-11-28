@@ -2940,6 +2940,12 @@ Formato: `[data] o quê · por quê · arquivos`.
   cadastro/teste de provedor não ativa cobrança por si só.
 - Verificação: `git diff --check` aprovado. `npm run typecheck` e ESLint
   iniciaram, mas ficaram sem saída no runner Windows nesta janela operacional.
+# 2026-11-28 — Respiro visual no portal da revenda
+
+- Reorganizada a seção de configurações para usar uma coluna por painel, evitando que Identidade Visual e Infraestrutura fiquem comprimidas lado a lado.
+- Aproveitada a largura adicional para distribuir campos em grids responsivos com espaçamento maior, mantendo o comportamento mobile.
+- Verificação: `git diff --check` aprovado. Lint/typecheck não puderam ser executados porque as dependências e binários locais não estão disponíveis.
+
 # 2026-11-27 — Checkout e confirmação de pagamentos
 
 - Criado checkout autenticado em `/api/billing/checkout`, resolvendo a conexão
@@ -2959,3 +2965,7 @@ Formato: `[data] o quê · por quê · arquivos`.
   apenas a origem muda para o domínio white-label quando ele está ativo.
 - O cadastro preserva `plan_code` no metadata do signup para manter o plano
   selecionado durante o fluxo de criação da conta.
+# 2026-11-28 — Módulos adicionais no Mega Admin
+
+- Exposta a rota existente `/platform/modules` na navegação global como **Módulos adicionais**.
+- Atualizados título e descrição da tela para comunicar a liberação de módulos complementares por plano, mantendo o controle de acesso e o menu enxuto por cliente/revenda.

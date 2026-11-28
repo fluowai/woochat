@@ -106,6 +106,13 @@ export async function PATCH(request: Request) {
         );
       }
 
+      if (body.moduleCode === 'medical_clinic_commercial') {
+        return NextResponse.json(
+          { error: 'Este módulo é ativado exclusivamente pelo Mega Admin ou Super Admin.' },
+          { status: 403 }
+        );
+      }
+
       const modules = await setAccountModuleEnabled(
         ctx.supabase,
         ctx.accountId,
@@ -174,6 +181,12 @@ export async function PATCH(request: Request) {
       const validCodes = (body.enabledModules as unknown[]).filter(
         (item): item is ModuleCode => isModuleCode(item)
       );
+      if (validCodes.includes('medical_clinic_commercial')) {
+        return NextResponse.json(
+          { error: 'O módulo Clínica Comercial IA é ativado exclusivamente pelo Mega Admin ou Super Admin.' },
+          { status: 403 }
+        );
+      }
       await setAccountModulesBatch(ctx.supabase, ctx.accountId, validCodes, 'manual');
     } else if (nextSegment && body.applyPreset !== false) {
       await applyNicheModules(ctx.supabase, ctx.accountId, nextSegment, {
