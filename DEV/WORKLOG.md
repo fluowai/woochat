@@ -3025,6 +3025,11 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Revisados Canais, Agentes, Configurações, Fluxos, Admin, Plataforma, mensagens de erro e metadata mobile/PWA.
 - Identificadores técnicos internos do provider `waha`, rotas, env vars e sessões foram preservados para compatibilidade.
 
+# 2026-11-28 — Inbox: densidade da lista e divisória central
+
+- SLA de atendimento foi movido para uma tag abaixo da identificação da conversa.
+- Corrigida a largura duplicada entre wrapper e lista lateral, eliminando o vão central e deixando a divisória mais evidente.
+
 # 2026-11-28 — Inbox: filtro por instância WhatsApp
 
 - Adicionado seletor de instância na lista da caixa de entrada, com opção
@@ -3064,3 +3069,19 @@ Formato: `[data] o quê · por quê · arquivos`.
 - A nova ação da IA só promove uma conversa a oportunidade quando há sinal comercial explícito do cliente e confiança mínima de 70%; tentativa de reativação, follow-up, suporte ou relacionamento permanecem como contato.
 - Áudios recebidos via Meta e WAHA agora tentam transcrição antes de serem enviados aos fluxos, automações e agente de IA; o áudio original continua preservado.
 - Verificação: `git diff --check` e `npm run typecheck` aprovados.
+# Correção de ativação do agente WAHA e limite de resposta — 2026-11-28
+
+- Corrigido o webhook WAHA para aguardar (`await`) o processamento do agente antes de finalizar a requisição; isso evita que a execução seja interrompida antes do envio.
+- Reduzido o limite determinístico de respostas do WhatsApp para 500 caracteres e reforçado no prompt o formato curto, humano e de 1–3 parágrafos.
+- Evidência de homologação: a conversa da instância 49 recebeu “Oi boa noite” da 3260 às 19:24, mas não apresentou resposta do agente.
+- O reenvio pela UI ficou bloqueado porque a sessão do CRM mudou para um usuário sem conversas (contador 0); repetir após restaurar a sessão correta e publicar o código.
+- Validação: `git diff --check` passou. O Vitest local não iniciou por `vitest/config` não resolvido no `node_modules`; o `typecheck` foi iniciado, mas a execução local não retornou conclusão nesta sessão.
+
+# 2026-11-28 — Ligações e Discadora liberadas nos planos
+
+- Criada a migração aditiva `117_plan_calls_entitlement.sql`, habilitando o
+  módulo `calls` em todos os planos comerciais e corrigindo contas existentes
+  que receberam o preset antigo com a Discadora desativada.
+- Atualizado o preset de onboarding para liberar Chamadas, Discadora e Voice
+  SDR em todos os segmentos, preservando desativações manuais explícitas.
+- Verificação: bundle de migrações regenerado e `git diff --check` aprovado.
