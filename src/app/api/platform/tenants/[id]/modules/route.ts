@@ -6,10 +6,10 @@ import { setAccountModuleEnabled } from '@/lib/saas/modules';
 
 export const runtime = 'nodejs';
 
-export async function PATCH(request: Request, { params }: { params: Promise<{ accountId: string }> }) {
+export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const ctx = await requirePlatformRole('mega_admin');
-    const { accountId } = await params;
+    const { id: accountId } = await params;
     const body = (await request.json().catch(() => null)) as { enabled?: unknown; reason?: unknown } | null;
     if (typeof body?.enabled !== 'boolean') {
       return NextResponse.json({ error: 'Informe enabled como booleano.' }, { status: 400 });
