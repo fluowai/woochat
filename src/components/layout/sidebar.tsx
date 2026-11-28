@@ -163,9 +163,9 @@ export function Sidebar({
         { href: "/platform/resellers", labelKey: "platformResellers", icon: Building2 },
         { href: "/platform/licenses", labelKey: "platformLicenses", icon: KeyRound },
         { href: "/platform/plans", labelKey: "platformPlans", icon: Layers },
-        { href: "/platform/modules", label: "Módulos adicionais", icon: SlidersHorizontal },
         { href: "/platform/tenants", labelKey: "platformTenants", icon: Users },
         { href: "/platform/freellm", labelKey: "platformFreeLlm", icon: Bot },
+        { href: "/platform/modules", label: "Módulos & Clínica IA", icon: SlidersHorizontal },
         { href: "/platform/audit", labelKey: "platformAudit", icon: Activity },
       ] as Array<{
         href: string;

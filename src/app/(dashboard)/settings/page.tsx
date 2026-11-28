@@ -49,7 +49,7 @@ export default function SettingsPage() {
 function SettingsPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { defaultCurrency, accountRole } = useAuth();
+  const { defaultCurrency, accountRole, isMegaAdmin, isSuperAdmin } = useAuth();
   const { mode } = useTheme();
   const t = useTranslations('Settings');
   const isOperator = accountRole === 'agent' || accountRole === 'viewer';
@@ -59,7 +59,11 @@ function SettingsPageInner() {
   // app sidebar/header working. Legacy tab values (tags, custom-fields)
   // resolve onto their new home; unknown/empty → the Overview landing.
   const resolved = resolveSection(searchParams.get('tab'));
-  const section = isOperator && (resolved === 'overview' || SECTION_META[resolved]?.adminOnly) ? 'profile' : resolved;
+  const section =
+    (isOperator && (resolved === 'overview' || SECTION_META[resolved]?.adminOnly)) ||
+    ((isMegaAdmin || isSuperAdmin) && resolved === 'segment')
+      ? 'profile'
+      : resolved;
 
   const go = (next: SettingsSection) => {
     const params = new URLSearchParams(searchParams.toString());

@@ -33,7 +33,7 @@ export function SettingsRail({
   hints?: Partial<Record<SettingsSection, ReactNode>>;
 }) {
   const t = useTranslations('Settings');
-  const { accountRole } = useAuth();
+  const { accountRole, isMegaAdmin, isSuperAdmin } = useAuth();
   const isOperator = accountRole === 'agent' || accountRole === 'viewer';
   const activeRef = useRef<HTMLButtonElement>(null);
 
@@ -60,7 +60,9 @@ export function SettingsRail({
     >
       {RAIL_GROUPS.map(({ label, group }) => {
         const items = SETTINGS_SECTIONS.filter(
-          (s) => SECTION_META[s].group === group && (!isOperator || !SECTION_META[s].adminOnly),
+          (s) => SECTION_META[s].group === group &&
+            (!isOperator || !SECTION_META[s].adminOnly) &&
+            (!(isMegaAdmin || isSuperAdmin) || s !== 'segment'),
         );
         if (items.length === 0) return null;
         return (
