@@ -15,7 +15,7 @@ import {
   STORAGE_KEY,
   THEME_IDS,
 } from "@/lib/themes";
-import { BRAND_TITLE, BRAND_TITLE_TEMPLATE } from "@/lib/brand";
+import { BRAND, BRAND_TITLE, BRAND_TITLE_TEMPLATE } from "@/lib/brand";
 
 // ZapData's public product surface uses Figtree. Keep the same family across
 // the app so navigation, forms and operational data have one coherent rhythm.
