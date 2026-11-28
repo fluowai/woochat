@@ -310,8 +310,8 @@ export function MessageBubble({
             // eslint-disable-next-line @next/next/no-img-element
             <img src={senderAvatarUrl} alt="" className="h-full w-full object-cover" />
           ) : (
-            <div className="flex h-full w-full items-center justify-center text-[11px] font-black text-[#D6A63A]">
-              W
+            <div className="flex h-full w-full items-center justify-center bg-muted text-[11px] font-semibold text-muted-foreground">
+              {(senderName || "L").charAt(0).toUpperCase()}
             </div>
           )}
         </div>

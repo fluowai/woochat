@@ -1,5 +1,11 @@
 # DEV/WORKLOG.md — o que mudou
 
+## 2026-11-28 — Correção dos mapas de ícones do módulo Clínica Comercial
+
+- Adicionado `medical_clinic_commercial` aos mapas de ícones da navegação e da tela de módulos.
+- Correção direcionada aos erros de TypeScript dos workflows CI #187 e Deploy #180.
+- Verificação: `git diff --check` sem erros nos arquivos alterados; a validação global permanece limitada pela instalação local inconsistente de dependências.
+
 ## 2026-11-28 — Geração estratégica de funis com IA
 
 - A criação por IA passou a ter uma etapa de briefing estratégico antes da geração dos blocos, inferindo segmento, público, objetivo, arquitetura comercial, critérios de qualificação, CTA e roteamento.
@@ -2969,3 +2975,15 @@ Formato: `[data] o quê · por quê · arquivos`.
 
 - Exposta a rota existente `/platform/modules` na navegação global como **Módulos adicionais**.
 - Atualizados título e descrição da tela para comunicar a liberação de módulos complementares por plano, mantendo o controle de acesso e o menu enxuto por cliente/revenda.
+# 2026-11-28 — Gestão de empresas clientes pela revenda
+
+- Adicionada a gestão de empresas clientes no portal da revenda: edição de nome e segmento, alteração de status (ativo, suspenso ou período de teste) e exclusão com confirmação.
+- Criada a rota protegida `PATCH/DELETE /api/reseller/companies/[id]`, validando super administrador e vínculo `reseller_id` antes de qualquer alteração.
+- Incluído diálogo responsivo de edição com estados de carregamento, mensagens em português e ação destrutiva explícita.
+
+# 2026-11-28 — Inbox: identidade da instância e avatar do lead
+
+- A consulta de conversas agora hidrata a instância WhatsApp vinculada (`channel.name`).
+- Cabeçalho e lista usam o nome da instância; mensagens recebidas usam o nome e o avatar do lead.
+- Aumentadas as larguras laterais e o contraste das divisórias para melhorar a leitura da conversa.
+- Verificação: typecheck aprovado; lint indisponível porque o binário `eslint` não está instalado no runner.

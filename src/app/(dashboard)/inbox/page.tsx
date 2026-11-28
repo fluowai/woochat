@@ -796,7 +796,7 @@ function InboxPageInner() {
             thread can occupy the full width. Always visible on lg+. */}
         <div
           className={cn(
-            "flex h-full flex-1 lg:flex-none lg:w-[280px] xl:w-[300px] 2xl:w-[320px]",
+            "flex h-full flex-1 lg:flex-none lg:w-[320px] xl:w-[340px] 2xl:w-[360px] border-r-2 border-border/80",
             hasActiveConv ? "hidden lg:flex" : "flex",
           )}
         >
@@ -856,7 +856,7 @@ function InboxPageInner() {
               onClick={handleToggleContactPanel}
               aria-hidden="true"
             />
-            <div className="fixed inset-y-0 right-0 z-50 flex w-[85vw] max-w-sm shadow-2xl lg:static lg:z-auto lg:w-64 xl:w-70 lg:shadow-none animate-in slide-in-from-right duration-200">
+            <div className="fixed inset-y-0 right-0 z-50 flex w-[85vw] max-w-sm shadow-2xl lg:static lg:z-auto lg:w-72 xl:w-80 lg:border-l-2 lg:border-border/80 lg:shadow-none animate-in slide-in-from-right duration-200">
               <ContactSidebar
                 contact={activeContact}
                 conversation={activeConversation}

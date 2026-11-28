@@ -730,8 +730,9 @@ function ConversationItem({
   const isGroup = Boolean(
     contact?.phone?.includes("@g.us") || contact?.company === "Grupo WhatsApp"
   );
-  const displayName = contact?.name || (isGroup ? (t("whatsappGroup") || "Grupo WhatsApp") : contact?.phone) || t("unknown");
-  const initials = displayName.charAt(0).toUpperCase();
+  const displayName = conversation.channel?.name || (isGroup ? (t("whatsappGroup") || "Grupo WhatsApp") : contact?.phone) || t("unknown");
+  const leadName = contact?.name || (isGroup ? (t("whatsappGroup") || "Grupo WhatsApp") : contact?.phone) || t("unknown");
+  const initials = leadName.charAt(0).toUpperCase();
 
   const handleClick = useCallback(() => {
     if (selectionMode && onToggleSelect) {
@@ -781,7 +782,7 @@ function ConversationItem({
         {contact?.avatar_url ? (
           <img
             src={contact.avatar_url}
-            alt={displayName}
+            alt={leadName}
             className="h-10 w-10 rounded-full object-cover"
           />
         ) : isGroup ? (

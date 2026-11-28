@@ -940,7 +940,8 @@ export function MessageThread({
   }
 
   const isGroup = Boolean(contact.phone?.includes("@g.us") || contact.company === "Grupo WhatsApp");
-  const displayName = contact.name || (isGroup ? "Grupo WhatsApp" : contactHandle(contact));
+  const displayName = conversation.channel?.name || (isGroup ? "Grupo WhatsApp" : contactHandle(contact));
+  const leadDisplayName = contact.name || (isGroup ? "Grupo WhatsApp" : contactHandle(contact));
   const messageGroups = groupMessagesByDate(messages);
   const currentStatus = STATUS_OPTIONS.find(
     (s) => s.value === conversation.status
@@ -984,7 +985,7 @@ export function MessageThread({
             {contact.avatar_url ? (
               <img
                 src={contact.avatar_url}
-                alt={displayName}
+                alt={leadDisplayName}
                 className="h-full w-full object-cover"
               />
             ) : isGroup ? (
@@ -1394,7 +1395,7 @@ export function MessageThread({
                               }
                               senderAvatarUrl={
                                 msg.sender_type === "customer"
-                                  ? null
+                                  ? contact?.avatar_url ?? null
                                   : impersonation.isImpersonating
                                     ? accountOwnerProfile?.avatar_url ?? null
                                     : profiles.find((p) => p.user_id === msg.sender_id)?.avatar_url ?? null
