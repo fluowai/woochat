@@ -1,155 +1,46 @@
-// ============================================================
-// Email templates — HTML + text versions for every transactional
-// message the app sends through Resend.
-//
-// All templates are functions that take a small payload and return
-// `{ subject, html, text }` ready for `resend.emails.send()`.
-// ============================================================
+// Transactional email templates used by Resend.
 
-export interface EmailTemplate {
-  subject: string;
-  html: string;
-  text: string;
+export interface EmailTemplate { subject: string; html: string; text: string }
+export interface EmailBrand { name: string; logoUrl?: string | null; primaryColor?: string | null; supportUrl?: string | null }
+export interface SignupConfirmationParams { fullName: string; confirmUrl: string; brandName: string; brand?: EmailBrand }
+export interface PasswordResetParams { fullName: string; resetUrl: string; brandName: string; brand?: EmailBrand }
+export interface InviteMemberParams { inviterName: string; accountName: string; role: string; inviteUrl: string; brandName: string; expiresInDays: number; brand?: EmailBrand }
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character);
 }
 
-export interface SignupConfirmationParams {
-  fullName: string;
-  confirmUrl: string;
-  brandName: string;
+function safeUrl(value: string): string {
+  try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) ? escapeHtml(url.toString()) : '#'; } catch { return '#'; }
 }
 
-export interface PasswordResetParams {
-  fullName: string;
-  resetUrl: string;
-  brandName: string;
+function shell(brand: EmailBrand, preheader: string, body: string): string {
+  const name = escapeHtml(brand.name);
+  const primaryColor = /^#[0-9a-f]{6}$/i.test(brand.primaryColor ?? '') ? brand.primaryColor : '#ff6a00';
+  const logo = brand.logoUrl
+    ? `<img src="${safeUrl(brand.logoUrl)}" alt="${name}" height="36" style="display:block;max-width:180px;height:36px;width:auto;object-fit:contain;" />`
+    : `<span style="color:#ffffff;font-size:18px;font-weight:800;letter-spacing:-.03em;">${name}</span>`;
+  const support = brand.supportUrl ? `<a href="${safeUrl(brand.supportUrl)}" style="color:${primaryColor};text-decoration:none;">Fale com o suporte</a>` : 'Este é um e-mail automático; por favor, não responda.';
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${name}</title></head><body style="margin:0;background:#f4f6f8;color:#182230;font-family:Arial,Helvetica,sans-serif;"><div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(preheader)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f8;padding:32px 12px;"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:620px;background:#ffffff;border:1px solid #e5e9ef;border-radius:18px;overflow:hidden;box-shadow:0 8px 30px rgba(24,34,48,.07);"><tr><td style="background:#111827;padding:25px 32px;">${logo}</td></tr><tr><td style="padding:38px 40px 34px;">${body}</td></tr><tr><td style="border-top:1px solid #edf0f3;padding:22px 40px;color:#697586;font-size:12px;line-height:1.6;">${support}<br><span style="color:#9aa4b2;">Enviado com segurança por ${name}.</span></td></tr></table><p style="max-width:620px;margin:18px auto 0;color:#8a95a3;font-size:11px;line-height:1.5;">Se você não reconhece esta mensagem, pode ignorá-la com segurança.</p></td></tr></table></body></html>`;
 }
 
-export interface InviteMemberParams {
-  inviterName: string;
-  accountName: string;
-  role: string;
-  inviteUrl: string;
-  brandName: string;
-  expiresInDays: number;
+function content(title: string, greeting: string, description: string, buttonLabel: string, url: string, note: string, brand: EmailBrand): string {
+  const primaryColor = /^#[0-9a-f]{6}$/i.test(brand.primaryColor ?? '') ? brand.primaryColor : '#ff6a00';
+  const safeButtonUrl = safeUrl(url);
+  return `<h1 style="margin:0 0 12px;color:#182230;font-size:28px;line-height:1.2;letter-spacing:-.03em;">${escapeHtml(title)}</h1><p style="margin:0 0 20px;color:#405064;font-size:16px;line-height:1.65;">${greeting}</p><p style="margin:0;color:#405064;font-size:16px;line-height:1.65;">${description}</p><p style="margin:30px 0;text-align:center;"><a href="${safeButtonUrl}" style="display:inline-block;background:${primaryColor};border-radius:10px;color:#ffffff;text-decoration:none;padding:14px 24px;font-size:15px;font-weight:700;">${escapeHtml(buttonLabel)}</a></p><p style="margin:0 0 8px;color:#697586;font-size:13px;line-height:1.6;">${escapeHtml(note)}</p><p style="margin:0;word-break:break-all;color:#8a95a3;font-size:12px;line-height:1.5;"><a href="${safeButtonUrl}" style="color:${primaryColor};">${escapeHtml(url)}</a></p>`;
 }
 
-/** Wrap body content in a simple, responsive HTML shell. */
-function shell(brandName: string, body: string): string {
-  return `<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${brandName}</title>
-  <style>
-    body { margin: 0; padding: 0; background-color: #0b0f17; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
-    .container { max-width: 640px; margin: 0 auto; padding: 32px 16px; }
-    .card { background-color: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 32px; }
-    .brand { color: #6366f1; font-size: 14px; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
-    h1 { color: #f9fafb; font-size: 24px; font-weight: 700; margin: 16px 0 8px; }
-    p { color: #9ca3af; font-size: 16px; line-height: 1.6; margin: 8px 0; }
-    .button { display: inline-block; background-color: #6366f1; color: #ffffff !important; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: 600; font-size: 14px; margin: 24px 0; }
-    .footer { color: #4b5563; font-size: 12px; margin-top: 32px; text-align: center; }
-    a { color: #818cf8; }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <div class="card">
-      <div class="brand">${brandName}</div>
-      ${body}
-    </div>
-    <div class="footer">
-      ${brandName} &mdash; Automatizado. Por favor, não responda a este e-mail.
-    </div>
-  </div>
-</body>
-</html>`;
+export function signupConfirmationTemplate(params: SignupConfirmationParams): EmailTemplate {
+  const brand = params.brand ?? { name: params.brandName }; const name = params.fullName.trim() || 'Olá';
+  return { subject: `Confirme seu e-mail para começar — ${params.brandName}`, text: `Olá, ${name}!\n\nSua conta em ${params.brandName} está quase pronta. Confirme seu e-mail pelo link abaixo:\n\n${params.confirmUrl}\n\nO link expira em 24 horas.`, html: shell(brand, 'Sua conta está quase pronta: confirme seu endereço de e-mail.', content('Confirme seu e-mail', `Olá, ${escapeHtml(name)}!`, `Sua conta em <strong>${escapeHtml(params.brandName)}</strong> está quase pronta. Confirme seu endereço para liberar o acesso ao sistema.`, 'Confirmar meu e-mail', params.confirmUrl, 'Este link expira em 24 horas.', brand)) };
 }
 
-/** Account creation confirmation email. */
-export function signupConfirmationTemplate(
-  params: SignupConfirmationParams,
-): EmailTemplate {
-  const { fullName, confirmUrl, brandName } = params;
-  const subject = `Bem-vindo(a) ao ${brandName} — confirme seu e-mail`;
-
-  const body = `
-    <h1>Olá, ${fullName}!</h1>
-    <p>Obrigado por se registrar no <strong>${brandName}</strong>. Para ativar sua conta, clique no link abaixo para confirmar seu e-mail:</p>
-    <p style="text-align: center;">
-      <a href="${confirmUrl}" class="button">Confirmar e-mail</a>
-    </p>
-    <p>Se o botão não aparecer, copie e cole o link abaixo no seu navegador:</p>
-    <p style="word-break: break-all; font-size: 12px;">${confirmUrl}</p>
-    <p>Este link expira em 24 horas.</p>
-  `;
-
-  const text = `Olá, ${fullName}!
-
-Obrigado por se registrar no ${brandName}. Para ativar sua conta, confirme seu e-mail acessando o link abaixo:
-
-${confirmUrl}
-
-Este link expira em 24 horas.`;
-
-  return { subject, html: shell(brandName, body), text };
+export function passwordResetTemplate(params: PasswordResetParams): EmailTemplate {
+  const brand = params.brand ?? { name: params.brandName }; const name = params.fullName.trim() || 'Olá';
+  return { subject: `Redefina sua senha com segurança — ${params.brandName}`, text: `Olá, ${name}!\n\nRecebemos um pedido para redefinir sua senha em ${params.brandName}. Use o link abaixo:\n\n${params.resetUrl}\n\nO link expira em 1 hora. Se você não fez este pedido, ignore este e-mail.`, html: shell(brand, 'Recebemos seu pedido de recuperação de senha.', content('Redefina sua senha', `Olá, ${escapeHtml(name)}!`, `Recebemos um pedido para criar uma nova senha na sua conta do <strong>${escapeHtml(params.brandName)}</strong>.`, 'Criar nova senha', params.resetUrl, 'Este link expira em 1 hora. Se você não solicitou a alteração, nenhuma ação é necessária.', brand)) };
 }
 
-/** Password reset email. */
-export function passwordResetTemplate(
-  params: PasswordResetParams,
-): EmailTemplate {
-  const { fullName, resetUrl, brandName } = params;
-  const subject = `Recuperação de senha — ${brandName}`;
-
-  const body = `
-    <h1>Olá, ${fullName}!</h1>
-    <p>Recebemos um pedido para redefinir a senha da sua conta no <strong>${brandName}</strong>. Clique no link abaixo para criar uma nova senha:</p>
-    <p style="text-align: center;">
-      <a href="${resetUrl}" class="button">Redefinir senha</a>
-    </p>
-    <p>Se o botão não aparecer, copie e cole o link abaixo no seu navegador:</p>
-    <p style="word-break: break-all; font-size: 12px;">${resetUrl}</p>
-    <p>Este link expira em 1 hora. Se você não fez esse pedido, pode ignorar este e-mail com segurança.</p>
-  `;
-
-  const text = `Olá, ${fullName}!
-
-Recebemos um pedido para redefinir a senha da sua conta no ${brandName}. Acesse o link abaixo para criar uma nova senha:
-
-${resetUrl}
-
-Este link expira em 1 hora. Se você não fez esse pedido, pode ignorar este e-mail com segurança.`;
-
-  return { subject, html: shell(brandName, body), text };
-}
-
-/** Team invitation email. */
-export function inviteMemberTemplate(
-  params: InviteMemberParams,
-): EmailTemplate {
-  const { inviterName, accountName, role, inviteUrl, brandName, expiresInDays } = params;
-  const subject = `${inviterName} convidou você para o ${accountName} — ${brandName}`;
-
-  const body = `
-    <h1>Convite para ${accountName}</h1>
-    <p><strong>${inviterName}</strong> convidou você para se juntar à conta <strong>${accountName}</strong> no <strong>${brandName}</strong> com a função de <strong>${role}</strong>.</p>
-    <p style="text-align: center;">
-      <a href="${inviteUrl}" class="button">Aceitar convite</a>
-    </p>
-    <p>Se o botão não aparecer, copie e cole o link abaixo no seu navegador:</p>
-    <p style="word-break: break-all; font-size: 12px;">${inviteUrl}</p>
-    <p>Este convite expira em ${expiresInDays} dia(s). Se você não tem interesse, pode ignorar este e-mail.</p>
-  `;
-
-  const text = `${inviterName} convidou você para se juntar à conta ${accountName} no ${brandName} com a função de ${role}.
-
-Acesse o link abaixo para aceitar o convite:
-
-${inviteUrl}
-
-Este convite expira em ${expiresInDays} dia(s).`;
-
-  return { subject, html: shell(brandName, body), text };
+export function inviteMemberTemplate(params: InviteMemberParams): EmailTemplate {
+  const brand = params.brand ?? { name: params.brandName };
+  return { subject: `${params.inviterName} convidou você para ${params.accountName}`, text: `${params.inviterName} convidou você para participar de ${params.accountName} no ${params.brandName}, com a função de ${params.role}.\n\nAceite o convite pelo link abaixo:\n\n${params.inviteUrl}\n\nO convite expira em ${params.expiresInDays} dias.`, html: shell(brand, `Você recebeu um convite para participar de ${params.accountName}.`, content(`Convite para ${params.accountName}`, `<strong>${escapeHtml(params.inviterName)}</strong> convidou você para participar desta equipe no <strong>${escapeHtml(params.brandName)}</strong>, com a função de <strong>${escapeHtml(params.role)}</strong>.`, 'Aceite o convite para acessar o workspace e começar a colaborar com sua equipe.', 'Aceitar convite', params.inviteUrl, `Este convite expira em ${params.expiresInDays} dias.`, brand)) };
 }
