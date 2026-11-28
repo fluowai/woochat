@@ -1,5 +1,12 @@
 # DEV/WORKLOG.md — o que mudou
 
+## 2026-11-28 — Navegação lateral exclusiva no portal da revenda
+
+- Removida a segunda barra de abas interna do portal; cada item do menu lateral agora exibe somente sua própria área via `section` na URL.
+- Clientes, Planos e funções, Módulos e Configurações passaram a ter conteúdo isolado, sem repetir o resumo da revenda.
+- Corrigidos textos visíveis em inglês e status para português, incluindo administrador principal, assistente de configuração, Ativo, Suspenso e Período de teste.
+- Verificação: a validação local ficou limitada porque `node_modules/.bin/eslint` não está disponível e o TypeScript não encontra algumas definições de tipos no ambiente atual.
+
 ## 2026-11-28 — Cadastro manual de contatos passa a criar card no pipeline
 
 - Corrigido o cadastro manual de contatos: além de inserir em `contacts`, ele agora cria um negócio aberto (`deals`) no primeiro pipeline e na primeira etapa da conta.

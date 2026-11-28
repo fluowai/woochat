@@ -30,7 +30,6 @@ import {
 } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { InfraPanel } from '@/components/reseller/infra-panel';
 import { BrandingPanel } from '@/components/reseller/branding-panel';
 import { CreateCompanyDialog } from '@/components/reseller/create-company-dialog';
@@ -123,6 +122,15 @@ export default function ResellerPortalPage() {
   const activeSection = requestedSection === 'clients' || requestedSection === 'plans' || requestedSection === 'modules' || requestedSection === 'settings' || requestedSection === 'branding' || requestedSection === 'infra'
     ? requestedSection
     : 'overview';
+  const sectionTitle = activeSection === 'overview'
+    ? (partner.reseller.branding?.brand_name || partner.reseller.name)
+    : activeSection === 'clients'
+      ? 'Empresas clientes'
+      : activeSection === 'plans'
+        ? 'Planos e funções'
+        : activeSection === 'modules'
+          ? 'Módulos'
+          : 'Configurações';
 
   return (
     <div className="space-y-8 p-6">
@@ -131,7 +139,7 @@ export default function ResellerPortalPage() {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-foreground text-2xl font-bold tracking-tight">
-              {partner.reseller.branding?.brand_name || partner.reseller.name}
+              {sectionTitle}
             </h1>
             <Badge
               variant="outline"
@@ -145,19 +153,19 @@ export default function ResellerPortalPage() {
 
         <div className="flex items-center gap-2">
           {isSuperAdmin && (
-            <Link href="/reseller/onboarding">
+            <Link href="/reseller?section=settings">
               <Button variant="outline" size="sm" className="gap-1.5">
                 <Wand2 className="text-primary size-3.5" />
-                <span>Onboarding Wizard</span>
+                <span>Assistente de configuração</span>
               </Button>
             </Link>
           )}
-          {isSuperAdmin && <CreateCompanyDialog onCreated={loadData} />}
+          {isSuperAdmin && activeSection === 'clients' && <CreateCompanyDialog onCreated={loadData} />}
         </div>
       </div>
 
       {/* Onboarding Invitation Banner */}
-      {needsOnboarding && (
+      {needsOnboarding && activeSection === 'overview' && (
         <div className="border-primary/30 bg-primary/5 flex flex-col items-start justify-between gap-4 rounded-xl border p-4 shadow-xs sm:flex-row sm:items-center">
           <div className="flex items-center gap-3">
             <div className="bg-primary/10 text-primary flex size-10 items-center justify-center rounded-lg">
@@ -182,17 +190,8 @@ export default function ResellerPortalPage() {
         </div>
       )}
 
-      <Tabs value={activeSection} className="space-y-6">
-        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-5">
-          <TabsTrigger value="overview">Visão geral</TabsTrigger>
-          <TabsTrigger value="clients">Clientes</TabsTrigger>
-          {isSuperAdmin && <TabsTrigger value="plans">Planos e funções</TabsTrigger>}
-          {isSuperAdmin && <TabsTrigger value="modules">Módulos</TabsTrigger>}
-          <TabsTrigger value="settings">Configurações</TabsTrigger>
-        </TabsList>
-
-        {/* Tab 1: Overview */}
-        <TabsContent value="overview" className="space-y-6">
+      <div className="space-y-6">
+        {activeSection === 'overview' && <>
           <div className="grid gap-4 md:grid-cols-2">
             <Card className="border-border bg-card">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -220,7 +219,7 @@ export default function ResellerPortalPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold text-emerald-500 capitalize">
-                  {partner.reseller.status}
+                  {partner.reseller.status === 'active' ? 'Ativo' : partner.reseller.status === 'suspended' ? 'Suspenso' : 'Período de teste'}
                 </div>
                 <p className="text-muted-foreground text-xs">
                   {t('partnerLicenseDesc')}
@@ -268,11 +267,11 @@ export default function ResellerPortalPage() {
                         <Badge
                           className={
                             c.subscriptionStatus === 'active'
-                              ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-500'
+                              ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-600'
                               : 'bg-muted text-muted-foreground'
                           }
                         >
-                          {c.subscriptionStatus ?? t('subscriptionFallback')}
+                          {c.subscriptionStatus === 'active' ? 'Ativo' : c.subscriptionStatus === 'suspended' ? 'Suspenso' : c.subscriptionStatus === 'trial' ? 'Período de teste' : t('subscriptionFallback')}
                         </Badge>
                         <Button
                           size="sm"
@@ -295,32 +294,22 @@ export default function ResellerPortalPage() {
               )}
             </CardContent>
           </Card>
-        </TabsContent>
+        </>}
 
-        <TabsContent value="clients" className="space-y-6">
-          <Card className="border-border bg-card"><CardHeader><CardTitle>{t('clientsTitle')}</CardTitle><CardDescription>{t('clientsDesc')}</CardDescription></CardHeader><CardContent>{companies.length === 0 ? <div className="text-muted-foreground py-8 text-center text-sm">{t('clientsEmpty')}</div> : <div className="divide-border divide-y">{companies.map((c) => <div key={c.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex items-center gap-2"><span className="font-semibold">{c.name}</span><Badge variant="secondary" className="text-xs capitalize">{c.segment}</Badge></div><p className="text-muted-foreground text-xs">{t('createdAt', { date: new Date(c.createdAt).toLocaleDateString() })}</p></div><div className="flex items-center gap-3"><Badge className="border-emerald-500/20 bg-emerald-500/10 text-emerald-600">{c.subscriptionStatus ?? t('subscriptionFallback')}</Badge><Button size="sm" onClick={() => handleEnterTenant(c.id, c.name)} disabled={enteringId === c.id} className="gap-1.5 bg-amber-500 text-xs text-white hover:bg-amber-600"><KeyRound className="size-3.5" />Acessar</Button></div></div>)}</div>}</CardContent></Card>
-        </TabsContent>
+        {activeSection === 'clients' && <>
+          <Card className="border-border bg-card"><CardHeader><CardTitle>{t('clientsTitle')}</CardTitle><CardDescription>{t('clientsDesc')}</CardDescription></CardHeader><CardContent>{companies.length === 0 ? <div className="text-muted-foreground py-8 text-center text-sm">{t('clientsEmpty')}</div> : <div className="divide-border divide-y">{companies.map((c) => <div key={c.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex items-center gap-2"><span className="font-semibold">{c.name}</span><Badge variant="secondary" className="text-xs capitalize">{c.segment}</Badge></div><p className="text-muted-foreground text-xs">{t('createdAt', { date: new Date(c.createdAt).toLocaleDateString() })}</p></div><div className="flex items-center gap-3"><Badge className="border-emerald-500/20 bg-emerald-500/10 text-emerald-600">{c.subscriptionStatus === 'active' ? 'Ativo' : c.subscriptionStatus === 'suspended' ? 'Suspenso' : c.subscriptionStatus === 'trial' ? 'Período de teste' : t('subscriptionFallback')}</Badge><Button size="sm" onClick={() => handleEnterTenant(c.id, c.name)} disabled={enteringId === c.id} className="gap-1.5 bg-amber-500 text-xs text-white hover:bg-amber-600"><KeyRound className="size-3.5" />Acessar</Button></div></div>)}</div>}</CardContent></Card>
+        </>}
 
-        <TabsContent value="plans"><PlanManagementPanel /></TabsContent>
+        {activeSection === 'plans' && <PlanManagementPanel />}
 
-        <TabsContent value="modules"><ModuleManagementPanel /></TabsContent>
+        {activeSection === 'modules' && <ModuleManagementPanel />}
 
-        {/* Tab 2: Branding */}
-        <TabsContent value="branding">
-          <BrandingPanel canEdit={isSuperAdmin} />
-        </TabsContent>
-
-        {/* Tab 3: Infrastructure (Supabase & MinIO) */}
-        <TabsContent value="infra">
-          <InfraPanel canEdit={isSuperAdmin} />
-        </TabsContent>
-
-        <TabsContent value="settings" className="grid gap-6 lg:grid-cols-2">
+        {activeSection === 'settings' && <div className="grid gap-6 lg:grid-cols-2">
           <BrandingPanel canEdit={isSuperAdmin} />
           <InfraPanel canEdit={isSuperAdmin} />
           <Card className="border-border bg-card lg:col-span-2"><CardHeader><CardTitle className="flex items-center gap-2"><CreditCard className="size-5 text-primary" />APIs e formas de pagamento</CardTitle><CardDescription>Conecte os provedores usados pela sua revenda e mantenha as credenciais isoladas por tenant.</CardDescription></CardHeader><CardContent><Link href="/settings?tab=integrations"><Button variant="outline">Abrir Central de Integrações</Button></Link></CardContent></Card>
-        </TabsContent>
-      </Tabs>
+        </div>}
+      </div>
     </div>
   );
 }

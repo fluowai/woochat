@@ -183,6 +183,7 @@ export function Sidebar({
         { href: "/reseller?section=clients", labelKey: "resellerClients", icon: Users },
         { href: "/reseller?section=plans", label: "Planos e funções", icon: Layers },
         { href: "/reseller?section=modules", label: "Módulos", icon: SlidersHorizontal },
+        { href: "/reseller?section=settings", label: "Configurações", icon: Settings },
       ];
     }
 

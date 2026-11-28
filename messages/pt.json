@@ -3218,7 +3218,7 @@
     "page": {
       "restrictedTitle": "Portal do Revendedor",
       "restrictedDesc": "Sua conta não está associada a nenhuma organização de revenda parceira da Woodesk Comercial.",
-      "roleSuperAdmin": "Super Admin",
+      "roleSuperAdmin": "Administrador principal",
       "roleSupport": "Suporte",
       "subtitle": "Painel Super Admin de gestão de clientes e empresas vinculadas.",
       "companiesTitle": "Empresas Atendidas",
