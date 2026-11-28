@@ -116,6 +116,50 @@ describe('waha provider', () => {
     );
   });
 
+  it('sends interactive buttons through WAHA', async () => {
+    vi.stubEnv('WAHA_BASE_URL', 'http://localhost:3000');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: 'waha-buttons-1' }), { status: 201 })));
+
+    const result = await wahaProvider.sendInteractiveButtons({
+      phoneNumberId: 'account_demo',
+      accessToken: '',
+      to: '5511999999999',
+      bodyText: 'Escolha uma opção',
+      buttons: [{ id: 'sales', title: 'Vendas' }],
+    });
+
+    expect(result.messageId).toBe('waha-buttons-1');
+    expect(fetch).toHaveBeenCalledWith('http://localhost:3000/api/sendButtons', expect.objectContaining({ method: 'POST' }));
+    expect(JSON.parse((fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1].body)).toMatchObject({
+      session: 'account_demo',
+      chatId: '5511999999999@c.us',
+      body: 'Escolha uma opção',
+      buttons: [{ type: 'reply', text: 'Vendas', id: 'sales' }],
+    });
+  });
+
+  it('sends interactive lists through WAHA', async () => {
+    vi.stubEnv('WAHA_BASE_URL', 'http://localhost:3000');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: 'waha-list-1' }), { status: 201 })));
+
+    const result = await wahaProvider.sendInteractiveList({
+      phoneNumberId: 'account_demo',
+      accessToken: '',
+      to: '5511999999999',
+      bodyText: 'Escolha uma opção',
+      buttonLabel: 'Abrir menu',
+      sections: [{ title: 'Menu', rows: [{ id: 'support', title: 'Suporte' }] }],
+    });
+
+    expect(result.messageId).toBe('waha-list-1');
+    expect(fetch).toHaveBeenCalledWith('http://localhost:3000/api/sendList', expect.objectContaining({ method: 'POST' }));
+    expect(JSON.parse((fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1].body).message).toMatchObject({
+      description: 'Escolha uma opção',
+      button: 'Abrir menu',
+      sections: [{ title: 'Menu', rows: [{ title: 'Suporte', rowId: 'support' }] }],
+    });
+  });
+
   it('sends typing indicator via /api/startTyping with session and recipient', async () => {
     vi.stubEnv('WAHA_BASE_URL', 'http://localhost:3000');
     vi.stubGlobal(

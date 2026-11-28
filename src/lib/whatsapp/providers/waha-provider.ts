@@ -23,8 +23,8 @@ const capabilities: ProviderCapabilities = {
   qrConnect: true,
   reactions: true,
   typingIndicator: true,
-  interactiveButtons: false,
-  interactiveLists: false,
+  interactiveButtons: true,
+  interactiveLists: true,
   statusCallbacks: true,
   inboundWebhooks: true,
   requiresApprovedTemplates: false,
@@ -242,8 +242,51 @@ export const wahaProvider: WhatsAppProvider = {
   },
 
   sendTemplate: () => unsupported(),
-  sendInteractiveButtons: (_args: SendInteractiveButtonsArgs) => unsupported(),
-  sendInteractiveList: (_args: SendInteractiveListArgs) => unsupported(),
+
+  async sendInteractiveButtons(args: SendInteractiveButtonsArgs): Promise<MetaSendResult> {
+    const result = await request<{ id?: string; messageId?: string }>('/api/sendButtons', {
+      method: 'POST',
+      body: JSON.stringify({
+        session: args.phoneNumberId || 'default',
+        chatId: chatId(args.to),
+        header: args.headerText,
+        body: args.bodyText,
+        footer: args.footerText,
+        buttons: args.buttons.map((button) => ({
+          type: 'reply',
+          text: button.title,
+          id: button.id,
+        })),
+      }),
+    });
+    return { messageId: result.id || result.messageId || crypto.randomUUID() };
+  },
+
+  async sendInteractiveList(args: SendInteractiveListArgs): Promise<MetaSendResult> {
+    const result = await request<{ id?: string; messageId?: string }>('/api/sendList', {
+      method: 'POST',
+      body: JSON.stringify({
+        session: args.phoneNumberId || 'default',
+        chatId: chatId(args.to),
+        reply_to: args.contextMessageId || null,
+        message: {
+          title: args.headerText || undefined,
+          description: args.bodyText,
+          footer: args.footerText || undefined,
+          button: args.buttonLabel,
+          sections: args.sections.map((section) => ({
+            title: section.title || '',
+            rows: section.rows.map((row) => ({
+              title: row.title,
+              rowId: row.id,
+              description: row.description || null,
+            })),
+          })),
+        },
+      }),
+    });
+    return { messageId: result.id || result.messageId || crypto.randomUUID() };
+  },
 
   async sendReaction(args: SendReactionMessageArgs): Promise<void> {
     await request('/api/reaction', {
