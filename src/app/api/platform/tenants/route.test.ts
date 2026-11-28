@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   profilesData: [] as Array<Record<string, unknown>>,
   channelsData: [] as Array<Record<string, unknown>>,
   subscriptionsData: [] as Array<Record<string, unknown>>,
+  accountModulesData: [] as Array<Record<string, unknown>>,
   planRow: { id: 'plan-pro', code: 'pro', name: 'Woodesk Pro' } as Record<string, unknown> | null,
   existingProfileRow: null as Record<string, unknown> | null,
   singleAccountRow: { id: 'acc-1', name: 'Cliente Direto' } as Record<string, unknown> | null,
@@ -118,6 +119,16 @@ vi.mock('@/lib/resellers/admin-client', () => ({
           select: async () => ({
             data: mocks.subscriptionsData,
             error: null,
+          }),
+        };
+      }
+      if (table === 'account_modules') {
+        return {
+          select: () => ({
+            eq: async () => ({
+              data: mocks.accountModulesData,
+              error: null,
+            }),
           }),
         };
       }
