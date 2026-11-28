@@ -3,7 +3,7 @@
 # Cluster Swarm: core.wootech.com.br (woo-core-01)
 # Rede Overlay Externa: woo-network (ID: 90dc9qtro0euu4ype94xoawb7)
 # Repositório Principal: https://github.com/fluowai/woochat
-# Domínio Principal: https://woochat.wootech.com.br (e woocrm.wootech.com.br)
+# Domínios: https://woochat.wootech.com.br e https://minhaapi.wootech.com.br
 # Motor WhatsApp: WAHA HTTP API
 # Motor VoIP: WaCalls (WhatsApp VoIP WebRTC em Go)
 # Motor Funis: WooFunnel Typebot (https://github.com/fluowai/woofunnel)
@@ -110,7 +110,7 @@ services:
       labels:
         - 'traefik.enable=true'
         - 'traefik.docker.network=woo-network'
-        - 'traefik.http.routers.woocrm.rule=Host(`woochat.wootech.com.br`)'
+        - 'traefik.http.routers.woocrm.rule=Host(`woochat.wootech.com.br`) || Host(`minhaapi.wootech.com.br`)'
         - 'traefik.http.routers.woocrm.entrypoints=websecure'
         - 'traefik.http.routers.woocrm.tls=true'
         - 'traefik.http.routers.woocrm.tls.certresolver=letsencrypt'

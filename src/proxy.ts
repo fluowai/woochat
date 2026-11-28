@@ -34,7 +34,33 @@ const PROTECTED_PATHS = [
   '/modules',
 ];
 
+const WOO_API_HOST = 'minhaapi.wootech.com.br';
+const WOO_API_ALLOWED_PREFIXES = [
+  '/api/v1/',
+  '/api/health',
+  '/api/auth/',
+  '/api/account/api-keys',
+  '/api/whatsapp/instances',
+  '/api/whatsapp/config',
+  '/_next/',
+  '/login',
+  '/signup',
+  '/forgot-password',
+  '/reset-password',
+  '/verify-email',
+  '/auth/',
+];
+
 export async function proxy(request: NextRequest) {
+  const host = (request.headers.get('host') ?? '').split(':')[0].toLowerCase();
+  if (
+    host === WOO_API_HOST &&
+    request.nextUrl.pathname !== '/' &&
+    !WOO_API_ALLOWED_PREFIXES.some((prefix) => request.nextUrl.pathname.startsWith(prefix))
+  ) {
+    return NextResponse.redirect(new URL('/', request.url));
+  }
+
   const tenant = await resolveTenantByHost(request.headers.get('host') ?? '');
   const tenantConfig =
     tenant && tenant.kind === 'reseller' && tenant.resellerId

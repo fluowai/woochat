@@ -3085,3 +3085,9 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Atualizado o preset de onboarding para liberar Chamadas, Discadora e Voice
   SDR em todos os segmentos, preservando desativações manuais explícitas.
 - Verificação: bundle de migrações regenerado e `git diff --check` aprovado.
+# WooAPI — domínio dedicado ao produto de API WhatsApp — 2026-11-28
+
+- Criada a landing page pública condicional para `minhaapi.wootech.com.br`, com posicionamento exclusivo de API REST, webhooks, chaves e conexão WhatsApp.
+- O `src/proxy.ts` agora aplica host guard no domínio WooAPI: libera somente a landing, autenticação, health check, API pública `/api/v1` e os endpoints mínimos de conexão/API keys; rotas do CRM e módulos adicionais retornam para a raiz.
+- A stack Portainer passou a emitir TLS e rotear `minhaapi.wootech.com.br` para o mesmo serviço Next.js, mantendo `woochat.wootech.com.br` como superfície principal.
+- Pendências de publicação: criar o registro DNS apontando para o Traefik, validar o certificado Let's Encrypt e instalar as dependências do workspace antes de executar os gates locais.
