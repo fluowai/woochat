@@ -35,6 +35,7 @@ import { BrandingPanel } from '@/components/reseller/branding-panel';
 import { CreateCompanyDialog } from '@/components/reseller/create-company-dialog';
 import { PlanManagementPanel } from '@/components/plans/plan-management-panel';
 import { ModuleManagementPanel } from '@/components/reseller/module-management-panel';
+import { EditCompanyDialog } from '@/components/reseller/edit-company-dialog';
 
 export default function ResellerPortalPage() {
   const t = useTranslations('Reseller.page');
@@ -49,6 +50,7 @@ export default function ResellerPortalPage() {
   const [companies, setCompanies] = useState<ResellerManagedCompany[]>([]);
   const [enteringId, setEnteringId] = useState<string | null>(null);
   const [togglingMedicalId, setTogglingMedicalId] = useState<string | null>(null);
+  const [editingCompany, setEditingCompany] = useState<ResellerManagedCompany | null>(null);
 
   const handleToggleMedicalModule = async (company: ResellerManagedCompany) => {
     setTogglingMedicalId(company.id);
@@ -317,7 +319,8 @@ export default function ResellerPortalPage() {
         </>}
 
         {activeSection === 'clients' && <>
-          <Card className="border-border bg-card"><CardHeader><CardTitle>{t('clientsTitle')}</CardTitle><CardDescription>{t('clientsDesc')}</CardDescription></CardHeader><CardContent>{companies.length === 0 ? <div className="text-muted-foreground py-8 text-center text-sm">{t('clientsEmpty')}</div> : <div className="divide-border divide-y">{companies.map((c) => <div key={c.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex items-center gap-2"><span className="font-semibold">{c.name}</span><Badge variant="secondary" className="text-xs capitalize">{c.segment}</Badge></div><p className="text-muted-foreground text-xs">{t('createdAt', { date: new Date(c.createdAt).toLocaleDateString() })}</p></div><div className="flex items-center gap-3"><Badge className="border-emerald-500/20 bg-emerald-500/10 text-emerald-600">{c.subscriptionStatus === 'active' ? 'Ativo' : c.subscriptionStatus === 'suspended' ? 'Suspenso' : c.subscriptionStatus === 'trial' ? 'Período de teste' : t('subscriptionFallback')}</Badge><Button size="sm" variant="outline" onClick={() => handleToggleMedicalModule(c)} disabled={togglingMedicalId === c.id} className="h-8 text-xs">{c.medicalClinicCommercialEnabled ? 'Clínica IA ativa' : 'Ativar Clínica IA'}</Button><Button size="sm" onClick={() => handleEnterTenant(c.id, c.name)} disabled={enteringId === c.id} className="gap-1.5 bg-amber-500 text-xs text-white hover:bg-amber-600"><KeyRound className="size-3.5" />Acessar</Button></div></div>)}</div>}</CardContent></Card>
+          <Card className="border-border bg-card"><CardHeader><CardTitle>{t('clientsTitle')}</CardTitle><CardDescription>{t('clientsDesc')}</CardDescription></CardHeader><CardContent>{companies.length === 0 ? <div className="text-muted-foreground py-8 text-center text-sm">{t('clientsEmpty')}</div> : <div className="divide-border divide-y">{companies.map((c) => <div key={c.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex items-center gap-2"><span className="font-semibold">{c.name}</span><Badge variant="secondary" className="text-xs capitalize">{c.segment}</Badge></div><p className="text-muted-foreground text-xs">{t('createdAt', { date: new Date(c.createdAt).toLocaleDateString() })}</p></div><div className="flex items-center gap-3"><Badge className="border-emerald-500/20 bg-emerald-500/10 text-emerald-600">{c.subscriptionStatus === 'active' ? 'Ativo' : c.subscriptionStatus === 'suspended' ? 'Suspenso' : c.subscriptionStatus === 'trial' ? 'Período de teste' : t('subscriptionFallback')}</Badge><Button size="sm" variant="outline" onClick={() => handleToggleMedicalModule(c)} disabled={togglingMedicalId === c.id} className="h-8 text-xs">{c.medicalClinicCommercialEnabled ? 'Clínica IA ativa' : 'Ativar Clínica IA'}</Button><Button size="sm" variant="outline" onClick={() => setEditingCompany(c)} className="h-8 text-xs">Editar</Button><Button size="sm" onClick={() => handleEnterTenant(c.id, c.name)} disabled={enteringId === c.id} className="gap-1.5 bg-amber-500 text-xs text-white hover:bg-amber-600"><KeyRound className="size-3.5" />Acessar</Button></div></div>)}</div>}</CardContent></Card>
+          <EditCompanyDialog company={editingCompany} open={Boolean(editingCompany)} onOpenChange={(open) => { if (!open) setEditingCompany(null); }} onSaved={loadData} />
         </>}
 
         {activeSection === 'plans' && <PlanManagementPanel />}
