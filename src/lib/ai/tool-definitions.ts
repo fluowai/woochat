@@ -15,6 +15,29 @@ export const AGENT_TOOLS: AgentToolDefinition[] = [
   {
     type: 'function',
     function: {
+      name: 'classify_conversation',
+      description:
+        'Classifica a conversa como contato ou oportunidade comercial. Contato inclui follow-up, tentativa de reativação sem resposta positiva, suporte e relacionamento. Oportunidade exige sinal comercial explícito do cliente, como interesse em comprar/contratar, pedido de proposta/preço ou agendamento.',
+      parameters: {
+        type: 'object',
+        properties: {
+          classification: {
+            type: 'string',
+            enum: ['contact', 'opportunity'],
+            description: 'contact para relacionamento sem negociação real; opportunity somente com intenção comercial clara.',
+          },
+          confidence: { type: 'number', description: 'Confiança entre 0 e 1.' },
+          commercial_signal: { type: 'boolean', description: 'Verdadeiro apenas se o cliente demonstrou intenção comercial explícita.' },
+          reason: { type: 'string', description: 'Motivo curto baseado na conversa.' },
+          lifecycle: { type: 'string', enum: ['new', 'reactivation', 'existing_customer', 'support', 'unknown'] },
+        },
+        required: ['classification', 'confidence', 'commercial_signal', 'reason'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'schedule_meeting',
       description:
         'Agenda uma reunião comercial ou atendimento com o cliente no calendário do CRM.',
@@ -146,6 +169,7 @@ export const AGENT_TOOLS: AgentToolDefinition[] = [
 export function formatToolsDescription(): string {
   return [
     'FERRAMENTAS AUTÔNOMAS DISPONÍVEIS:',
+    '- Para classificar a conversa: [[ACTION:classify_conversation {"classification":"contact|opportunity", "confidence":0.0, "commercial_signal":false, "reason":"...", "lifecycle":"reactivation"}]]',
     'Você pode executar ações no CRM incluindo no final da sua resposta uma tag de ação com JSON:',
     '- Para agendar reunião: [[ACTION:schedule_meeting {"title": "Reunião com Nome", "scheduled_start": "YYYY-MM-DDTHH:MM:SSZ"}]]',
     '- Para qualificar BANT: [[ACTION:qualify_lead {"need_summary": "...", "budget_status": "identified|approved|unknown", "authority_status": "decision_maker|unknown"}]]',

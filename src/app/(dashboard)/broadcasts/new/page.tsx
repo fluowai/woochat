@@ -7,6 +7,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { toast } from 'sonner';
 import { MessageTemplate } from '@/types';
 import { Step1ChooseTemplate } from '@/components/broadcasts/step1-choose-template';
+import type { CampaignProductContext } from '@/components/broadcasts/step1-choose-template';
 import { Step2SelectAudience } from '@/components/broadcasts/step2-select-audience';
 import { Step3Personalize } from '@/components/broadcasts/step3-personalize';
 import { Step4ScheduleSend } from '@/components/broadcasts/step4-schedule-send';
@@ -44,6 +45,9 @@ export default function NewBroadcastPage() {
     batchPauseSec: 90,
   });
   const [replyAgent, setReplyAgent] = useState<CampaignReplyAgentRef | null>(null);
+  const [productContext, setProductContext] = useState<CampaignProductContext>({
+    type: 'service', name: '', description: '', offer: '', audience: '',
+  });
 
   const activeSteps =
     mode === 'custom_text'
@@ -73,6 +77,7 @@ export default function NewBroadcastPage() {
         headerMediaUrl,
         intervals,
         replyAgent,
+        productContext,
       });
       router.push(`/broadcasts/${broadcastId}`);
     } catch (err) {
@@ -119,6 +124,7 @@ export default function NewBroadcastPage() {
         tagIds: audience.tagIds,
         intervals,
         replyAgent,
+        productContext,
       },
       status: 'draft',
       total_recipients: 0,
@@ -217,6 +223,8 @@ export default function NewBroadcastPage() {
               onSelect={setTemplate}
               onNext={() => setCurrentStep(1)}
               onBack={() => router.push('/broadcasts')}
+              productContext={productContext}
+              onProductContextChange={setProductContext}
             />
           )}
           {currentStep === 1 && (
@@ -250,6 +258,7 @@ export default function NewBroadcastPage() {
               onIntervalsChange={setIntervals}
               replyAgent={replyAgent}
               onReplyAgentChange={setReplyAgent}
+              productContext={productContext}
               onSend={handleSend}
               onSaveDraft={handleSaveDraft}
               onBack={() => setCurrentStep(mode === 'custom_text' ? 1 : 2)}

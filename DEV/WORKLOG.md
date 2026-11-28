@@ -1,5 +1,12 @@
 # DEV/WORKLOG.md — o que mudou
 
+## 2026-11-28 — Campanhas orientadas a serviços e infoprodutos
+
+- O wizard de nova campanha agora coleta tipo de oferta, produto/serviço, descrição, público ideal e condição comercial.
+- A geração de copy recebe o briefing do produto, sem presumir que a campanha vende para uma empresa.
+- O passo de envio permite selecionar um agente existente, cadastrar um agente ou gerar um novo agente com IA contextualizado para o produto; o briefing fica persistido no `audience_filter` da campanha.
+- Verificação: `git diff --check` aprovado. Typecheck/lint ficaram limitados pela instalação local inconsistente de Next.js/ESLint e dependências ausentes.
+
 ## 2026-11-28 — Correção dos mapas de ícones do módulo Clínica Comercial
 
 - Adicionado `medical_clinic_commercial` aos mapas de ícones da navegação e da tela de módulos.

@@ -9,6 +9,8 @@ interface AiCopyRequest {
   niche?: string;
   offer?: string;
   tone?: string;
+  product?: string;
+  productType?: string;
 }
 
 function buildFallbackVariations(input: AiCopyRequest): {
@@ -51,6 +53,8 @@ export async function POST(request: Request) {
     const niche = String(body.niche || '').trim();
     const offer = String(body.offer || '').trim();
     const tone = String(body.tone || 'consultivo e humano').trim();
+    const product = String(body.product || '').trim();
+    const productType = String(body.productType || '').trim();
 
     if (!objective && !offer && !niche) {
       return NextResponse.json(
@@ -67,6 +71,7 @@ export async function POST(request: Request) {
           `Objetivo da campanha: ${objective || 'Gerar resposta e interesse comercial'}`,
           `Nicho / Público-alvo: ${niche || 'Empresas locais'}`,
           `Oferta / Diferencial: ${offer || objective}`,
+          `Produto/oferta: ${product || objective} (${productType || 'oferta comercial'})`,
           `Tom de voz: ${tone}`,
           'Regras obrigatórias:',
           '- Use as variáveis exatas {{nome}}, {{empresa}} e {{cidade}} quando fizer sentido.',

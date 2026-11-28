@@ -53,6 +53,14 @@ export interface CampaignReplyAgentRef {
   bookingUrl?: string;
 }
 
+export interface CampaignProductContext {
+  type: 'service' | 'infoproduct' | 'other';
+  name: string;
+  description: string;
+  offer: string;
+  audience: string;
+}
+
 interface BroadcastPayload {
   name: string;
   mode?: 'template' | 'custom_text';
@@ -63,6 +71,7 @@ interface BroadcastPayload {
   headerMediaUrl?: string;
   intervals?: CampaignIntervals;
   replyAgent?: CampaignReplyAgentRef | null;
+  productContext?: CampaignProductContext;
 }
 
 interface UseBroadcastSendingReturn {
@@ -362,6 +371,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             excludeTagIds: payload.audience.excludeTagIds,
             intervals: payload.intervals || null,
             replyAgent: payload.replyAgent || null,
+            productContext: payload.productContext || null,
           },
           status: 'sending',
           total_recipients: contacts.length,

@@ -10,6 +10,7 @@ import { ensureContactAvatar } from '@/lib/whatsapp/avatar';
 import { dispatchInboundToFlows } from '@/lib/flows/engine';
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply';
 import { dispatchInboundToEngine } from '@/lib/engine/inbound';
+import { transcribeAudio } from '@/lib/voice/voicebox-client';
 
 function db() {
   return createClient(
@@ -536,13 +537,26 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Audio follows the same downstream path as text. Keep the original media
+    // message even when STT is unavailable, but expose the transcript to the
+    // flow engine, automations and AI when possible.
+    let transcript: string | null = null;
+    if (!isOutboundFromPhone && contentType === 'audio' && rawMediaUrl) {
+      try {
+        transcript = (await transcribeAudio(rawMediaUrl)).trim() || null;
+      } catch (error) {
+        console.warn('[waha-webhook] audio transcription failed:', error instanceof Error ? error.message : error);
+      }
+    }
+
     // Format text: in group inbound messages, prefix with [AuthorName]: so agents see who spoke
+    const effectiveText = transcript || text;
     const deliveredText =
-      isGroup && !isOutboundFromPhone && text
-        ? text.startsWith(`[${authorName}]:`) || text.startsWith('[')
-          ? text
-          : `[${authorName}]: ${text}`
-        : text;
+      isGroup && !isOutboundFromPhone && effectiveText
+        ? effectiveText.startsWith(`[${authorName}]:`) || effectiveText.startsWith('[')
+          ? effectiveText
+          : `[${authorName}]: ${effectiveText}`
+        : effectiveText;
 
     const previewText = deliveredText || `[${contentType}]`;
     const nowIso = new Date().toISOString();
@@ -632,6 +646,7 @@ export async function POST(request: NextRequest) {
           author_phone: authorPhone,
           author_name: authorName,
           from_me: isOutboundFromPhone,
+          ...(transcript ? { transcription: transcript, transcription_source: 'voicebox' } : {}),
         },
       };
 
@@ -673,7 +688,7 @@ export async function POST(request: NextRequest) {
             channelId: channel.id,
             message: {
               kind: 'text',
-              text: text || '',
+          text: deliveredText || '',
               meta_message_id: externalMessageId || '',
             },
             isFirstInboundMessage: (existingConv?.unread_count ?? 0) === 0,
@@ -683,7 +698,7 @@ export async function POST(request: NextRequest) {
           });
 
           // Trigger AI Auto-reply when message was not consumed by a deterministic flow
-          if (!flowRes?.consumed && text && text.trim().length > 0) {
+          if (!flowRes?.consumed && deliveredText && deliveredText.trim().length > 0) {
             void dispatchInboundToAiReply({
               accountId: channel.account_id,
               conversationId,

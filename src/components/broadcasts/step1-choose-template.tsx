@@ -34,6 +34,16 @@ interface Step1Props {
   onSelect: (template: MessageTemplate | null) => void;
   onNext: () => void;
   onBack: () => void;
+  productContext: CampaignProductContext;
+  onProductContextChange: (context: CampaignProductContext) => void;
+}
+
+export interface CampaignProductContext {
+  type: 'service' | 'infoproduct' | 'other';
+  name: string;
+  description: string;
+  offer: string;
+  audience: string;
 }
 
 export function Step1ChooseTemplate({
@@ -45,6 +55,8 @@ export function Step1ChooseTemplate({
   onSelect,
   onNext,
   onBack,
+  productContext,
+  onProductContextChange,
 }: Step1Props) {
   const t = useTranslations('Broadcasts.wizard');
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
@@ -93,6 +105,9 @@ export function Step1ChooseTemplate({
         body: JSON.stringify({
           objective: aiObjective,
           niche: aiNiche,
+          offer: productContext.description || productContext.offer,
+          product: productContext.name,
+          productType: productContext.type,
           tone: aiTone,
         }),
       });
@@ -204,6 +219,15 @@ export function Step1ChooseTemplate({
 
       {mode === 'custom_text' ? (
         <div className="space-y-5">
+          <div className="rounded-xl border border-primary/25 bg-primary/5 p-4 space-y-3">
+            <div><p className="text-sm font-semibold text-foreground">O que você quer vender nesta campanha?</p><p className="mt-1 text-xs text-muted-foreground">Essas informações orientam a copy e o agente que responderá aos interessados.</p></div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="space-y-1"><Label className="text-xs text-muted-foreground">Tipo de oferta *</Label><select value={productContext.type} onChange={(e) => onProductContextChange({ ...productContext, type: e.target.value as CampaignProductContext['type'] })} className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"><option value="service">Serviço</option><option value="infoproduct">Infoproduto / Curso</option><option value="other">Produto / Outra oferta</option></select></div>
+              <div className="space-y-1 sm:col-span-2"><Label className="text-xs text-muted-foreground">Nome do produto, serviço ou curso *</Label><Input value={productContext.name} onChange={(e) => onProductContextChange({ ...productContext, name: e.target.value })} placeholder="Ex.: Consulta de tarô em Búzios ou curso de criação de sites" className="bg-background text-sm" /></div>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><div className="space-y-1"><Label className="text-xs text-muted-foreground">O que está sendo oferecido?</Label><Textarea rows={2} value={productContext.description} onChange={(e) => onProductContextChange({ ...productContext, description: e.target.value })} placeholder="Resultado, formato e principais diferenciais." className="bg-background text-sm" /></div><div className="space-y-1"><Label className="text-xs text-muted-foreground">Público ideal</Label><Textarea rows={2} value={productContext.audience} onChange={(e) => onProductContextChange({ ...productContext, audience: e.target.value })} placeholder="Quem tem maior chance de comprar?" className="bg-background text-sm" /></div></div>
+            <div className="space-y-1"><Label className="text-xs text-muted-foreground">Oferta, condição ou próximo passo</Label><Input value={productContext.offer} onChange={(e) => onProductContextChange({ ...productContext, offer: e.target.value })} placeholder="Ex.: sessão de 60 minutos, aula experimental ou inscrição com bônus" className="bg-background text-sm" /></div>
+          </div>
           {/* AI Copy Generator Box */}
           <div className="rounded-xl border border-primary/25 bg-primary/5 p-4 space-y-3">
             <div className="flex items-center justify-between">

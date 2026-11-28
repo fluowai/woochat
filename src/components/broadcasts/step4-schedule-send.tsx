@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { countAudience, type AudienceConfig } from '@/lib/broadcast-audience';
 import type { CampaignIntervals, CampaignReplyAgentRef } from '@/hooks/use-broadcast-sending';
+import type { CampaignProductContext } from './step1-choose-template';
 import { createClient } from '@/lib/supabase/client';
 import { MessageTemplate } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -38,6 +39,7 @@ interface Step4Props {
   onBack: () => void;
   isProcessing: boolean;
   progress: number;
+  productContext: CampaignProductContext;
 }
 
 export function Step4ScheduleSend({
@@ -56,6 +58,7 @@ export function Step4ScheduleSend({
   onBack,
   isProcessing,
   progress,
+  productContext,
 }: Step4Props) {
   const t = useTranslations('Broadcasts.wizard');
   const [showConfirm, setShowConfirm] = useState(false);
@@ -75,6 +78,33 @@ export function Step4ScheduleSend({
     'Transferir para vendedor humano assim que o lead pedir orçamento ou agendar reunião.'
   );
   const [newAgentBookingUrl, setNewAgentBookingUrl] = useState('');
+  const [generatingAgent, setGeneratingAgent] = useState(false);
+
+  async function handleGenerateAgent() {
+    if (!productContext.name.trim()) {
+      toast.error('Informe o nome do produto ou serviço na etapa de conteúdo.');
+      return;
+    }
+    setGeneratingAgent(true);
+    try {
+      const res = await fetch('/api/ai/generate-agent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+        niche: productContext.audience || productContext.name,
+        businessName: productContext.name,
+        tone: newAgentTone.toLowerCase().includes('direto') ? 'direct' : 'consultive',
+        goal: productContext.type === 'infoproduct' ? 'direct_sale' : 'qualify',
+        customDetails: [productContext.description, productContext.offer].filter(Boolean).join(' Oferta: '),
+      }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Não foi possível gerar o agente.');
+      const agent = data.agent;
+      setNewAgentName(agent.agent_name || `Consultor de ${productContext.name}`);
+      setNewAgentRole(productContext.type === 'infoproduct' ? 'Especialista em vendas e matrícula' : 'Consultor de atendimento e qualificação');
+      setNewAgentPrompt(agent.system_prompt || agent.company_pitch || 'Atenda o interessado com clareza e conduza para o próximo passo.');
+      setNewAgentHandoff('Transferir para humano quando o cliente pedir uma condição personalizada, suporte ou demonstrar intenção de compra.');
+      toast.success('Configuração do agente criada pela IA. Revise e salve abaixo.');
+    } catch (err) { toast.error(err instanceof Error ? err.message : 'Falha ao gerar agente.'); }
+    finally { setGeneratingAgent(false); }
+  }
 
   async function loadAgents() {
     setLoadingAgents(true);
@@ -265,6 +295,10 @@ export function Step4ScheduleSend({
           >
             <Plus className="h-3.5 w-3.5 mr-1 text-primary" />
             Cadastrar Novo Agente
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => { setAgentModalOpen(true); void handleGenerateAgent(); }} disabled={generatingAgent} className="text-xs h-8">
+            {generatingAgent ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Bot className="h-3.5 w-3.5 mr-1 text-primary" />}
+            Criar com IA
           </Button>
         </div>
 

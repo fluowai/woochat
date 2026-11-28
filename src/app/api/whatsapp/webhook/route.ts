@@ -26,6 +26,7 @@ import {
 import { resolveNextRoundRobinAgent } from '@/lib/routing/round-robin'
 import { handleIncomingLeadReply } from '@/lib/cadences/stop-on-reply'
 import { dispatchInboundToEngine } from '@/lib/engine/inbound'
+import { transcribeAudio } from '@/lib/voice/voicebox-client'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -773,12 +774,28 @@ async function processMessage(
   }
 
   // Parse message content based on type
-  const { contentText, mediaUrl, mediaType, interactiveReplyId } =
+  let { contentText, mediaUrl, mediaType, interactiveReplyId } =
     await parseMessageContent(
       message,
       accessToken,
       mirrorMedia ? { accountId } : null
     )
+
+  // Audio must enter the same AI/classification path as text. The media mirror
+  // gives us a durable URL; if transcription is unavailable we keep the audio
+  // intact and simply skip autonomous processing for this message.
+  let audioTranscript: string | null = null
+  if (message.type === 'audio' && mediaUrl) {
+    try {
+      const transcript = await transcribeAudio(mediaUrl)
+      if (transcript?.trim()) {
+        audioTranscript = transcript.trim()
+        contentText = audioTranscript
+      }
+    } catch (error) {
+      console.warn('[webhook] audio transcription failed:', error instanceof Error ? error.message : error)
+    }
+  }
 
   // Resolve swipe-reply context if present. A missing parent is fine —
   // we just store NULL and the UI renders the message without a quote.
@@ -860,6 +877,7 @@ async function processMessage(
         // the column; null for every other content_type so existing inserts
         // behave identically.
         interactive_reply_id: interactiveReplyId,
+        ...(audioTranscript ? { metadata: { transcription: audioTranscript, transcription_source: 'voicebox' } } : {}),
       },
       { onConflict: 'conversation_id,message_id', ignoreDuplicates: true }
     )

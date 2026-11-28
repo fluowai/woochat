@@ -9947,14 +9947,18 @@ ON CONFLICT (plan_id, module_id) DO UPDATE SET enabled = FALSE;
 -- ------------------------------------------------------------
 -- MIGRATION: 114_inbox_roles_and_visibility.sql
 -- ------------------------------------------------------------
--- Adds operational account roles and makes inbox visibility match the role model.
--- Owners/admins/coordinators/supervisors/BKO/quality are managers; agents are
--- attendants and may only read conversations assigned to their auth user.
+-- Adds operational account roles and enforces role-based inbox visibility.
 
 ALTER TYPE public.account_role_enum ADD VALUE IF NOT EXISTS 'coordinator';
 ALTER TYPE public.account_role_enum ADD VALUE IF NOT EXISTS 'supervisor';
 ALTER TYPE public.account_role_enum ADD VALUE IF NOT EXISTS 'bko';
 ALTER TYPE public.account_role_enum ADD VALUE IF NOT EXISTS 'quality';
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 115_inbox_role_policies.sql
+-- ------------------------------------------------------------
+-- Uses the roles added by migration 114 after its transaction has committed.
 
 CREATE OR REPLACE FUNCTION public.is_account_member(
   target_account_id UUID,
@@ -9963,29 +9967,16 @@ CREATE OR REPLACE FUNCTION public.is_account_member(
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
 AS $$
   SELECT EXISTS (
-    SELECT 1
-    FROM public.profiles p
+    SELECT 1 FROM public.profiles p
     WHERE p.user_id = auth.uid()
       AND p.account_id = target_account_id
       AND CASE p.account_role
-        WHEN 'owner' THEN 6
-        WHEN 'admin' THEN 5
-        WHEN 'coordinator' THEN 4
-        WHEN 'supervisor' THEN 3
-        WHEN 'bko' THEN 3
-        WHEN 'quality' THEN 3
-        WHEN 'agent' THEN 2
-        WHEN 'viewer' THEN 1
-      END >= CASE min_role
-        WHEN 'owner' THEN 6
-        WHEN 'admin' THEN 5
-        WHEN 'coordinator' THEN 4
-        WHEN 'supervisor' THEN 3
-        WHEN 'bko' THEN 3
-        WHEN 'quality' THEN 3
-        WHEN 'agent' THEN 2
-        WHEN 'viewer' THEN 1
-      END
+        WHEN 'owner' THEN 6 WHEN 'admin' THEN 5 WHEN 'coordinator' THEN 4
+        WHEN 'supervisor' THEN 3 WHEN 'bko' THEN 3 WHEN 'quality' THEN 3
+        WHEN 'agent' THEN 2 WHEN 'viewer' THEN 1 END >= CASE min_role
+        WHEN 'owner' THEN 6 WHEN 'admin' THEN 5 WHEN 'coordinator' THEN 4
+        WHEN 'supervisor' THEN 3 WHEN 'bko' THEN 3 WHEN 'quality' THEN 3
+        WHEN 'agent' THEN 2 WHEN 'viewer' THEN 1 END
   );
 $$;
 
@@ -10006,21 +9997,34 @@ CREATE POLICY conversations_select ON public.conversations FOR SELECT USING (
   (SELECT is_platform_member('support'))
   OR EXISTS (
     SELECT 1 FROM public.accounts a
-    WHERE a.id = conversations.account_id
-      AND a.reseller_id IS NOT NULL
+    WHERE a.id = conversations.account_id AND a.reseller_id IS NOT NULL
       AND is_reseller_member(a.reseller_id, 'support')
   )
   OR (
     is_account_member(conversations.account_id, 'viewer')
-    AND (
-      is_account_member(conversations.account_id, 'supervisor')
-      OR conversations.assigned_agent_id = auth.uid()
-    )
+    AND (is_account_member(conversations.account_id, 'supervisor')
+      OR conversations.assigned_agent_id = auth.uid())
   )
 );
 
 COMMENT ON POLICY conversations_select ON public.conversations IS
   'Managers see all account conversations; attendants see only conversations assigned to themselves.';
+
+
+-- ------------------------------------------------------------
+-- MIGRATION: 116_ai_contact_opportunity_classification.sql
+-- ------------------------------------------------------------
+-- Distinguishes relationship contacts from real commercial opportunities.
+-- Idempotent so it is safe to apply after the existing conversation migrations.
+ALTER TABLE public.conversations
+  ADD COLUMN IF NOT EXISTS commercial_classification TEXT NOT NULL DEFAULT 'contact'
+    CHECK (commercial_classification IN ('contact', 'opportunity')),
+  ADD COLUMN IF NOT EXISTS commercial_confidence NUMERIC(4,3),
+  ADD COLUMN IF NOT EXISTS commercial_reason TEXT,
+  ADD COLUMN IF NOT EXISTS commercial_last_evaluated_at TIMESTAMPTZ;
+
+CREATE INDEX IF NOT EXISTS idx_conversations_commercial_classification
+  ON public.conversations(account_id, commercial_classification);
 
 
 -- ------------------------------------------------------------

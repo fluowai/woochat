@@ -28,6 +28,26 @@ export async function executeAgentTool(
 
   try {
     switch (toolName) {
+      case 'classify_conversation': {
+        if (!ctx.conversationId) return { tool: toolName, success: false, error: 'conversationId é obrigatório' }
+        const requested = args.classification === 'opportunity' ? 'opportunity' : 'contact'
+        const confidence = Math.max(0, Math.min(1, Number(args.confidence) || 0))
+        const commercialSignal = args.commercial_signal === true
+        // A model cannot promote a relationship-only touch or a reactivation attempt
+        // into a deal without an explicit commercial signal from the customer.
+        const classification = requested === 'opportunity' && commercialSignal && confidence >= 0.7
+          ? 'opportunity'
+          : 'contact'
+        const reason = String(args.reason || 'Classificação automática da conversa.').trim().slice(0, 1000)
+        const { error } = await db.from('conversations').update({
+          commercial_classification: classification,
+          commercial_confidence: confidence,
+          commercial_reason: reason,
+          commercial_last_evaluated_at: new Date().toISOString(),
+        }).eq('id', ctx.conversationId).eq('account_id', ctx.accountId)
+        if (error) return { tool: toolName, success: false, error: error.message }
+        return { tool: toolName, success: true, data: { classification, confidence, reason, lifecycle: args.lifecycle || 'unknown' } }
+      }
       case 'schedule_meeting': {
         const title = String(args.title || 'Reunião Comercial')
         const startRaw = String(args.scheduled_start || '')
