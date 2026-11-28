@@ -199,6 +199,57 @@ export function ContactForm({
           .single();
         if (error) throw error;
         contactId = data.id;
+
+        // A contact only becomes visible on the Pipeline board through a
+        // `deals` row. Keep manual registration consistent with funnel/API
+        // ingestion by creating the initial open deal in the account's
+        // first pipeline and first stage.
+        if (contactId) {
+          const { data: pipeline } = await supabase
+            .from('pipelines')
+            .select('id, name')
+            .eq('account_id', accountId)
+            .order('created_at', { ascending: true })
+            .limit(1)
+            .maybeSingle();
+
+          if (pipeline) {
+            const { data: stage } = await supabase
+              .from('pipeline_stages')
+              .select('id')
+              .eq('pipeline_id', pipeline.id)
+              .order('position', { ascending: true })
+              .limit(1)
+              .maybeSingle();
+
+            if (stage) {
+              const { data: existingDeal } = await supabase
+                .from('deals')
+                .select('id')
+                .eq('account_id', accountId)
+                .eq('contact_id', contactId)
+                .eq('pipeline_id', pipeline.id)
+                .eq('status', 'open')
+                .maybeSingle();
+
+              if (!existingDeal) {
+                const { error: dealError } = await supabase.from('deals').insert({
+                  account_id: accountId,
+                  user_id: user.id,
+                  pipeline_id: pipeline.id,
+                  stage_id: stage.id,
+                  contact_id: contactId,
+                  title: `Lead: ${name.trim() || phone.trim()}`,
+                  value: 0,
+                  currency: 'BRL',
+                  origin: `Cadastro manual — ${pipeline.name}`,
+                  status: 'open',
+                });
+                if (dealError) throw dealError;
+              }
+            }
+          }
+        }
       }
 
       // Sync tags & optional enriched note

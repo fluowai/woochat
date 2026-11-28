@@ -1,5 +1,11 @@
 # DEV/WORKLOG.md — o que mudou
 
+## 2026-11-28 — Cadastro manual de contatos passa a criar card no pipeline
+
+- Corrigido o cadastro manual de contatos: além de inserir em `contacts`, ele agora cria um negócio aberto (`deals`) no primeiro pipeline e na primeira etapa da conta.
+- A criação é protegida contra duplicidade de negócio aberto para o mesmo contato/pipeline, fazendo o contato aparecer imediatamente no Kanban.
+- Verificação: `git diff --check` aprovado. Lint e typecheck ficaram bloqueados por dependências locais ausentes (`eslint` e definições `@types/*`) neste ambiente.
+
 ## 2026-11-27 — Correção do gate de CI após upgrade do ESLint
 
 - Rebaixado o ESLint do 10.x para o 9.39.5, compatível com `eslint-config-next` e os plugins usados pelo projeto.
