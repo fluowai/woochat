@@ -11,6 +11,14 @@ vi.mock("@/lib/flows/admin-client", () => ({
   supabaseAdmin: () => ({ __isMockAdminClient: true }),
 }));
 
+// The API-context tests exercise key parsing, scopes and rate limiting. The
+// product entitlement path has its own database contract and is mocked here
+// so these unit tests do not need to emulate Supabase's query builder.
+vi.mock("@/lib/whatsapp-api/product", () => ({
+  requireWhatsAppApiAccess: vi.fn().mockResolvedValue({ requestsPerMinute: 120 }),
+  consumeWhatsAppApiRequest: vi.fn().mockResolvedValue(undefined),
+}));
+
 // Mock the store so we control which row a hash resolves to.
 const findActiveKeyByHash = vi.fn<(hash: string) => Promise<ApiKeyRow | null>>();
 const touchLastUsed = vi.fn();
