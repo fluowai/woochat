@@ -43,6 +43,7 @@ function SignupPageInner() {
   // invite token in the query so it survives the signup → email
   // verification → redirect round-trip.
   const inviteToken = searchParams.get("invite");
+  const selectedPlanCode = searchParams.get("plan");
   const t = useTranslations("SignupPage");
 
   const [step, setStep] = useState<1 | 2>(1);
@@ -86,6 +87,7 @@ function SignupPageInner() {
       const metadata: Record<string, string> = {
         full_name: fullName.trim(),
       };
+      if (selectedPlanCode) metadata.plan_code = selectedPlanCode.trim().toLowerCase();
       if (!inviteToken) {
         if (companyName.trim()) {
           metadata.company_name = companyName.trim();

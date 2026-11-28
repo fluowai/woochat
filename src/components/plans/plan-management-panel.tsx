@@ -17,7 +17,10 @@ import {
   XCircle,
   Clock,
   Layers,
+  Copy,
+  ExternalLink,
 } from 'lucide-react';
+import { buildPlanSignupLink } from '@/lib/plans/links';
 
 export type PlanLimitData = {
   plan_id?: string;
@@ -74,6 +77,7 @@ export function PlanManagementPanel({ onChanged }: PlanManagementPanelProps) {
   const [form, setForm] = useState<FormState>(defaultForm);
   const [loading, setLoading] = useState(true);
   const [isPending, startTransition] = useTransition();
+  const [resellerDomain, setResellerDomain] = useState<string | null>(null);
 
   async function load() {
     setLoading(true);
@@ -95,7 +99,17 @@ export function PlanManagementPanel({ onChanged }: PlanManagementPanelProps) {
 
   useEffect(() => {
     void load();
+    void fetch('/api/reseller/domain', { cache: 'no-store' }).then(async (response) => {
+      if (!response.ok) return;
+      const data = (await response.json()) as { domain?: string | null; status?: string | null };
+      if (data.status === 'active') setResellerDomain(data.domain ?? null);
+    }).catch(() => undefined);
   }, []);
+
+  async function copyPlanLink(plan: Plan) {
+    await navigator.clipboard.writeText(buildPlanSignupLink(plan.code, window.location.origin, resellerDomain));
+    toast.success('Link do plano copiado.');
+  }
 
   function extractLimits(plan: Plan): PlanLimitData | undefined {
     if (Array.isArray(plan.plan_limits)) {
@@ -238,6 +252,10 @@ export function PlanManagementPanel({ onChanged }: PlanManagementPanelProps) {
       <div className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-muted-foreground">
         <strong className="text-foreground">Escopo da revenda:</strong>{' '}
         alterações feitas aqui afetam somente as contas vinculadas a esta revenda. Os planos oficiais da Wootech permanecem intactos.
+      </div>
+      <div className="rounded-lg border border-border bg-muted/20 px-4 py-3 text-xs text-muted-foreground">
+        <strong className="text-foreground">Domínio dos links:</strong>{' '}
+        {resellerDomain ? <span className="font-mono text-foreground">https://{resellerDomain}</span> : 'domínio padrão da plataforma. Configure e ative o domínio white-label para trocar apenas a origem.'}
       </div>
 
       {/* Form (Create / Edit) */}
@@ -496,6 +514,12 @@ export function PlanManagementPanel({ onChanged }: PlanManagementPanelProps) {
                 </div>
 
                 <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/40">
+                  <Button size="sm" variant="ghost" className="h-8 gap-1 text-xs" onClick={() => void copyPlanLink(plan)}>
+                    <Copy className="h-3 w-3" /> Link
+                  </Button>
+                  <a href={buildPlanSignupLink(plan.code, window.location.origin, resellerDomain)} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-semibold hover:bg-muted">
+                    <ExternalLink className="h-3 w-3" /> Abrir
+                  </a>
                   <Button
                     size="sm"
                     variant="outline"

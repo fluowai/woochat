@@ -1,5 +1,11 @@
 # DEV/WORKLOG.md — o que mudou
 
+## 2026-11-27 — Correção do gate de CI após upgrade do ESLint
+
+- Rebaixado o ESLint do 10.x para o 9.39.5, compatível com `eslint-config-next` e os plugins usados pelo projeto.
+- Atualizado o `package-lock.json` para que `npm ci` instale a mesma versão em todos os runners.
+- Verificação: conflitos de peer dependency removidos na resolução do lockfile; `git diff --check` executado. A reinstalação completa das dependências no runner Windows ficou sem saída nesta sessão.
+
 ## 2026-11-27 — Portal da revenda reorganizado e módulos por plano
 
 - Reorganizado o portal da revenda em abas visíveis de Visão geral, Clientes, Planos e funções, Módulos e Configurações; o menu lateral ficou reduzido aos destinos principais.
@@ -2890,3 +2896,45 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Adicionada a tela inicial `/voice-campaigns` para criação e acompanhamento básico de campanhas.
 - Migração `109_voice_sdr_campaigns.sql` criada de forma aditiva/idempotente e bundle `supabase/000_FULL_DATABASE_SETUP.sql` regenerado.
 - Homologação real de operadora ainda depende de credenciais e número de teste do provedor.
+
+# 2026-11-27 — Onboarding obrigatório de instâncias WhatsApp
+
+- Adicionado onboarding após a conexão da instância, com vínculo obrigatório de um atendente humano, agente de IA opcional e horário de atendimento opcional.
+- Novas conversas recebidas pelo WAHA são atribuídas automaticamente ao responsável humano configurado na instância.
+- Criada a migração `111_whatsapp_channel_onboarding.sql` e regenerado o bundle completo de migrações.
+- Verificação: typecheck aprovado, lint sem erros, testes direcionados de instâncias/webhook 16/16 aprovados e `git diff --check` aprovado.
+# 2026-11-27 — Auditoria de planos e conexões de pagamento do Mega Admin
+
+- Confirmada a separação funcional já presente em `/platform/plans`: abas
+  independentes para planos de clientes finais e planos de revenda, com
+  `audience` e cotas específicas preservados no backend.
+- Confirmada a área `/platform/payment-connections`, com escopo separado para
+  plataforma e revenda, credenciais criptografadas, ambiente sandbox/produção
+  e status operacional.
+- Regenerado `supabase/000_FULL_DATABASE_SETUP.sql` para incluir a migração
+  `110_platform_payment_connections.sql`; sem isso uma instalação limpa não
+  teria a tabela usada pela nova tela.
+- Ponto pendente para a próxima etapa: conectar o checkout/webhooks reais ao
+  registro de conexão selecionado. O adaptador atual ainda usa sandbox e o
+  cadastro/teste de provedor não ativa cobrança por si só.
+- Verificação: `git diff --check` aprovado. `npm run typecheck` e ESLint
+  iniciaram, mas ficaram sem saída no runner Windows nesta janela operacional.
+# 2026-11-27 — Checkout e confirmação de pagamentos
+
+- Criado checkout autenticado em `/api/billing/checkout`, resolvendo a conexão
+  da plataforma ou da revenda vinculada à conta.
+- Implementados adapters reais para criação de checkout no Mercado Pago e
+  PagBank, com registro de sessão, plano, conta, valor e status.
+- Criado webhook idempotente em `/api/webhooks/payments/[provider]`, com
+  atualização da assinatura somente quando o evento informa status aprovado.
+- Stone/Infinito Pay permanece bloqueado para checkout até existir o contrato
+  específico da API; não há aprovação simulada.
+- Migração aditiva: `112_billing_checkout_sessions.sql`.
+# 2026-11-27 — Links públicos de planos por domínio
+
+- Mega Admin e portal da revenda agora exibem ações para copiar e abrir o link
+  público de cada plano.
+- O link usa a mesma rota e o mesmo `plan` (`/signup?plan=...`); na revenda,
+  apenas a origem muda para o domínio white-label quando ele está ativo.
+- O cadastro preserva `plan_code` no metadata do signup para manter o plano
+  selecionado durante o fluxo de criação da conta.

@@ -17,12 +17,15 @@ import {
   Trash2,
   Sparkles,
   Layers,
+  Copy,
+  ExternalLink,
 } from "lucide-react";
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { buildPlanSignupLink } from '@/lib/plans/links';
 
 interface PlanItem {
   id: string;
@@ -214,6 +217,11 @@ export default function PlatformPlansPage() {
     setEditingPlan(null);
     setForm(defaultForm);
     setDialogOpen(true);
+  }
+
+  async function copyPlanLink(plan: PlanItem) {
+    await navigator.clipboard.writeText(buildPlanSignupLink(plan.code, window.location.origin));
+    toast.success('Link do plano copiado.');
   }
 
   function openEdit(plan: PlanItem) {
@@ -519,6 +527,12 @@ export default function PlatformPlansPage() {
 
                 {/* Edit & Delete Action Buttons */}
                 <div className="flex items-center justify-end gap-2 pt-3 border-t border-border/50">
+                  <Button size="sm" variant="ghost" className="gap-1.5 text-xs" onClick={() => void copyPlanLink(p)}>
+                    <Copy className="h-3.5 w-3.5" /> Link
+                  </Button>
+                  <a href={buildPlanSignupLink(p.code, window.location.origin)} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold hover:bg-muted">
+                    <ExternalLink className="h-3.5 w-3.5" /> Abrir
+                  </a>
                   <Button
                     size="sm"
                     variant="outline"
