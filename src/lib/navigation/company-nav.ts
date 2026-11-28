@@ -44,6 +44,7 @@ export interface CompanyNavItem {
 const VERTICAL_ICONS: Record<VerticalModuleCode, LucideIcon> = {
   real_estate: Building2,
   medical_clinic: HeartPulse,
+  medical_clinic_commercial: HeartPulse,
   legal_services: Gavel,
   automotive: Car,
   barbershop: Scissors,

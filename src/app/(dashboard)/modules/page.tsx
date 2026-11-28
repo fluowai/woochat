@@ -20,6 +20,7 @@ import { VERTICAL_MODULES, type VerticalModuleCode } from '@/lib/verticals/catal
 const icons: Record<VerticalModuleCode, typeof Building2> = {
   real_estate: Building2,
   medical_clinic: HeartPulse,
+  medical_clinic_commercial: HeartPulse,
   legal_services: Gavel,
   automotive: Car,
   barbershop: Scissors,
