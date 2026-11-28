@@ -699,7 +699,7 @@ export async function POST(request: NextRequest) {
 
           // Trigger AI Auto-reply when message was not consumed by a deterministic flow
           if (!flowRes?.consumed && deliveredText && deliveredText.trim().length > 0) {
-            void dispatchInboundToAiReply({
+            await dispatchInboundToAiReply({
               accountId: channel.account_id,
               conversationId,
               contactId,

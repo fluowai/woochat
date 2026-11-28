@@ -3,7 +3,7 @@ import { loadAiConfig } from './config'
 import { buildConversationContext } from './context'
 import { retrieveKnowledge } from './knowledge'
 import { generateReply } from './generate'
-import { buildSystemPrompt } from './defaults'
+import { buildSystemPrompt, limitWhatsAppReply } from './defaults'
 import { buildHandoffSummary } from './handoff'
 import { logAiUsage } from './usage'
 import { latestUserMessage } from './query'
@@ -356,7 +356,7 @@ async function processInboundAiReply(args: DispatchArgs): Promise<void> {
       sdrContext,
     })
 
-    const { text, handoff, usage } = await generateReply({
+    const { text: generatedText, handoff, usage } = await generateReply({
       config,
       systemPrompt,
       messages,
@@ -367,6 +367,7 @@ async function processInboundAiReply(args: DispatchArgs): Promise<void> {
         userId: configOwnerUserId,
       },
     })
+    const text = limitWhatsAppReply(generatedText)
 
     void logAiUsage(db, {
       accountId,
