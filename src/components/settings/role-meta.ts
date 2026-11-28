@@ -34,6 +34,30 @@ export const ROLE_META: Record<
     variant: 'admin',
     className: 'border-primary/40 bg-primary/10 text-primary',
   },
+  coordinator: {
+    icon: Shield,
+    label: 'coordinator',
+    variant: 'admin',
+    className: 'border-primary/40 bg-primary/10 text-primary',
+  },
+  supervisor: {
+    icon: Shield,
+    label: 'supervisor',
+    variant: 'admin',
+    className: 'border-primary/30 bg-primary/5 text-primary',
+  },
+  bko: {
+    icon: UserCog,
+    label: 'bko',
+    variant: 'muted',
+    className: 'border-border bg-muted text-muted-foreground',
+  },
+  quality: {
+    icon: UserCog,
+    label: 'quality',
+    variant: 'muted',
+    className: 'border-border bg-muted text-muted-foreground',
+  },
   agent: {
     icon: UserCog,
     label: 'agent',

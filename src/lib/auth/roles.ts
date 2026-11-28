@@ -15,14 +15,19 @@
 // changes a one-file diff.
 // ============================================================
 
-export type AccountRole = "owner" | "admin" | "agent" | "viewer";
+export type AccountRole =
+  | "owner"
+  | "admin"
+  | "coordinator"
+  | "supervisor"
+  | "bko"
+  | "quality"
+  | "agent"
+  | "viewer";
 
 /** Ordered list of every valid role, lowest privilege first. */
 export const ACCOUNT_ROLES: readonly AccountRole[] = [
-  "viewer",
-  "agent",
-  "admin",
-  "owner",
+  "viewer", "agent", "supervisor", "bko", "quality", "coordinator", "admin", "owner",
 ] as const;
 
 /**
@@ -32,8 +37,14 @@ export const ACCOUNT_ROLES: readonly AccountRole[] = [
 export function roleRank(role: AccountRole): number {
   switch (role) {
     case "owner":
-      return 4;
+      return 6;
     case "admin":
+      return 5;
+    case "coordinator":
+      return 4;
+    case "supervisor":
+    case "bko":
+    case "quality":
       return 3;
     case "agent":
       return 2;
@@ -77,7 +88,7 @@ export function canManageMembers(role: AccountRole): boolean {
  * name). Excludes per-user settings like avatar or own password.
  */
 export function canEditSettings(role: AccountRole): boolean {
-  return hasMinRole(role, "admin");
+  return hasMinRole(role, "coordinator");
 }
 
 /**

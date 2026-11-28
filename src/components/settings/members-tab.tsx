@@ -87,7 +87,7 @@ interface Member {
 
 interface Invitation {
   id: string;
-  role: 'admin' | 'agent' | 'viewer';
+  role: Exclude<AccountRole, 'owner'>;
   label: string | null;
   created_at: string;
   expires_at: string;
@@ -96,6 +96,10 @@ interface Invitation {
 // These roles are translated via `useTranslations("Settings.roles")` where they are used.
 const EDITABLE_ROLES: { value: AccountRole }[] = [
   { value: 'admin' },
+  { value: 'coordinator' },
+  { value: 'supervisor' },
+  { value: 'bko' },
+  { value: 'quality' },
   { value: 'agent' },
   { value: 'viewer' },
 ];
@@ -286,7 +290,7 @@ export function MembersTab() {
         title={t('title')}
         description={t('description')}
         action={
-          <RequireRole min="admin">
+          <RequireRole min="supervisor">
             <Button onClick={() => setInviteOpen(true)}>
               <Plus className="size-4" />
               {t('inviteMember')}
@@ -474,7 +478,7 @@ export function MembersTab() {
       </Card>
 
       {/* Pending invitations — admin+ only */}
-      <RequireRole min="admin">
+      <RequireRole min="supervisor">
         <div>
           <div className="mb-2 flex items-center gap-2">
             <UsersRound className="size-4 text-muted-foreground" />

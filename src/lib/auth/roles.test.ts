@@ -24,8 +24,12 @@ describe("roleRank", () => {
     // Keep these in lockstep with `is_account_member`'s CASE expression
     // in supabase/migrations/017_account_sharing.sql — any change here
     // means the SQL helper needs the same change.
-    expect(roleRank("owner")).toBe(4);
-    expect(roleRank("admin")).toBe(3);
+    expect(roleRank("owner")).toBe(6);
+    expect(roleRank("admin")).toBe(5);
+    expect(roleRank("coordinator")).toBe(4);
+    expect(roleRank("supervisor")).toBe(3);
+    expect(roleRank("bko")).toBe(3);
+    expect(roleRank("quality")).toBe(3);
     expect(roleRank("agent")).toBe(2);
     expect(roleRank("viewer")).toBe(1);
   });
@@ -89,6 +93,7 @@ describe("capability predicates", () => {
   it("canManageMembers: admin+ only", () => {
     expect(canManageMembers("owner")).toBe(true);
     expect(canManageMembers("admin")).toBe(true);
+    expect(canManageMembers("supervisor")).toBe(false);
     expect(canManageMembers("agent")).toBe(false);
     expect(canManageMembers("viewer")).toBe(false);
   });

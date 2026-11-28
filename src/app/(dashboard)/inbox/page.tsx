@@ -18,6 +18,7 @@ import { WifiOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMobileNav } from "@/app/(dashboard)/dashboard-shell";
 import { useAuth } from "@/hooks/use-auth";
+import { hasMinRole } from "@/lib/auth/roles";
 
 // Remembers the agent's show/hide choice for the desktop contact panel
 // across reloads and sessions (device-scoped, like the theme prefs).
@@ -36,7 +37,8 @@ export default function InboxPage() {
 
 function InboxPageInner() {
   const t = useTranslations("Inbox.page");
-  const { accountId } = useAuth();
+  const { accountId, user, accountRole } = useAuth();
+  const canViewAllConversations = accountRole ? hasMinRole(accountRole, "supervisor") : false;
   const router = useRouter();
   const searchParams = useSearchParams();
   /**
@@ -808,6 +810,8 @@ function InboxPageInner() {
             onDeleteConversations={handleDeleteConversations}
             resyncToken={resyncToken}
             accountId={accountId}
+            currentUserId={user?.id ?? null}
+            canViewAllConversations={canViewAllConversations}
           />
         </div>
 

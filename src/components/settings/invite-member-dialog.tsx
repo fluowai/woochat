@@ -38,8 +38,9 @@ import {
 } from '@/components/ui/select';
 import { useTranslations } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
+import type { AccountRole } from '@/lib/auth/roles';
 
-type InviteRole = 'admin' | 'agent' | 'viewer';
+type InviteRole = Exclude<AccountRole, 'owner'>;
 
 interface InviteMemberDialogProps {
   open: boolean;
@@ -278,6 +279,10 @@ export function InviteMemberDialog({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="admin">{tRoles('admin')}</SelectItem>
+                    <SelectItem value="coordinator">{tRoles('coordinator')}</SelectItem>
+                    <SelectItem value="supervisor">{tRoles('supervisor')}</SelectItem>
+                    <SelectItem value="bko">{tRoles('bko')}</SelectItem>
+                    <SelectItem value="quality">{tRoles('quality')}</SelectItem>
                     <SelectItem value="agent">{tRoles('agent')}</SelectItem>
                     <SelectItem value="viewer">{tRoles('viewer')}</SelectItem>
                   </SelectContent>

@@ -48,6 +48,8 @@ interface ConversationListProps {
    */
   resyncToken?: number;
   accountId?: string | null;
+  currentUserId?: string | null;
+  canViewAllConversations?: boolean;
 }
 
 const STATUS_COLORS: Record<ConversationStatus, string> = {
@@ -60,6 +62,7 @@ const STATUS_COLORS: Record<ConversationStatus, string> = {
 
 type InboxFilter = ConversationStatus | "all" | "unread" | "waiting" | "breached";
 type ChatTab = "direct" | "groups" | "all";
+type InboxChannel = { id: string; name: string; connection_state?: string | null };
 
 export function ConversationList({
   activeConversationId,
@@ -69,6 +72,8 @@ export function ConversationList({
   onDeleteConversations,
   resyncToken = 0,
   accountId,
+  currentUserId,
+  canViewAllConversations = false,
 }: ConversationListProps) {
   const t = useTranslations("Inbox.conversationList");
   const [selectionMode, setSelectionMode] = useState(false);
@@ -96,14 +101,23 @@ export function ConversationList({
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [channels, setChannels] = useState<InboxChannel[]>([]);
+  const [selectedChannelId, setSelectedChannelId] = useState<string>("all");
+
+  const visibleConversations = useMemo(
+    () => canViewAllConversations
+      ? conversations
+      : conversations.filter((conversation) => conversation.assigned_agent_id === currentUserId),
+    [canViewAllConversations, conversations, currentUserId],
+  );
 
   const directCount = useMemo(
-    () => conversations.filter((c) => !c.contact?.phone?.includes("@g.us")).length,
-    [conversations]
+    () => visibleConversations.filter((c) => !c.contact?.phone?.includes("@g.us")).length,
+    [visibleConversations]
   );
   const groupsCount = useMemo(
-    () => conversations.filter((c) => Boolean(c.contact?.phone?.includes("@g.us"))).length,
-    [conversations]
+    () => visibleConversations.filter((c) => Boolean(c.contact?.phone?.includes("@g.us"))).length,
+    [visibleConversations]
   );
   // Contact-based filters (issue #272). Tags use OR logic (a conversation
   // matches if its contact carries any selected tag), consistent with
@@ -188,17 +202,44 @@ export function ConversationList({
     };
   }, [accountId]);
 
+  // Load the account's WhatsApp instances once so the operator can scope the
+  // inbox to one number instead of mixing conversations from every instance.
+  useEffect(() => {
+    if (!canViewAllConversations) {
+      setChannels([]);
+      setSelectedChannelId("all");
+      return;
+    }
+    const supabase = createClient();
+    let cancelled = false;
+
+    (async () => {
+      let query = supabase
+        .from("whatsapp_channels")
+        .select("id, name, connection_state")
+        .order("name");
+      if (accountId) query = query.eq("account_id", accountId);
+
+      const { data } = await query;
+      if (!cancelled && data) setChannels(data as InboxChannel[]);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId, canViewAllConversations]);
+
   // Company options are derived from the loaded conversations — there's no
   // separate companies table, and only companies with a live conversation
   // are worth offering as an inbox filter.
   const companies = useMemo(() => {
     const set = new Set<string>();
-    for (const c of conversations) {
+    for (const c of visibleConversations) {
       const co = c.contact?.company?.trim();
       if (co) set.add(co);
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [conversations]);
+  }, [visibleConversations]);
 
   const tagsById = useMemo(() => {
     const m = new Map<string, Tag>();
@@ -207,12 +248,16 @@ export function ConversationList({
   }, [tags]);
 
   const filtered = useMemo(() => {
-    let result = conversations;
+    let result = visibleConversations;
 
     if (chatTab === "direct") {
       result = result.filter((c) => !c.contact?.phone?.includes("@g.us"));
     } else if (chatTab === "groups") {
       result = result.filter((c) => Boolean(c.contact?.phone?.includes("@g.us")));
+    }
+
+    if (selectedChannelId !== "all") {
+      result = result.filter((c) => c.channel?.id === selectedChannelId);
     }
 
     if (filter === "unread") {
@@ -253,7 +298,7 @@ export function ConversationList({
       const bTime = b.last_message_at ? new Date(b.last_message_at).getTime() : 0;
       return bTime - aTime;
     });
-  }, [conversations, chatTab, filter, search, selectedTagIds, selectedCompany]);
+  }, [visibleConversations, chatTab, filter, search, selectedTagIds, selectedCompany, selectedChannelId]);
 
   const toggleTag = useCallback((id: string) => {
     setSelectedTagIds((prev) =>
@@ -310,6 +355,7 @@ export function ConversationList({
   }, [accountId]);
 
   const activeFilter = FILTER_OPTIONS.find((o) => o.value === filter);
+  const activeChannel = channels.find((channel) => channel.id === selectedChannelId);
 
   return (
     // Compact operator layout: reserve more space for the active conversation.
@@ -359,7 +405,7 @@ export function ConversationList({
           <button
             type="button"
             onClick={() => setChatTab("all")}
-            title={`${t("tabAll")} (${conversations.length})`}
+            title={`${t("tabAll")} (${visibleConversations.length})`}
             className={cn(
               "flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-all min-w-0",
               chatTab === "all"
@@ -369,7 +415,7 @@ export function ConversationList({
           >
             <span className="truncate">{t("tabAll")}</span>
             <span className="rounded-full bg-muted-foreground/15 px-1.5 py-0.5 text-[10px] font-semibold shrink-0">
-              {conversations.length}
+              {visibleConversations.length}
             </span>
           </button>
         </div>
@@ -385,6 +431,60 @@ export function ConversationList({
         </div>
 
         <div className="flex flex-wrap items-center gap-1">
+          {canViewAllConversations && <DropdownMenu>
+            <DropdownMenuTrigger
+              className={cn(
+                "inline-flex max-w-44 items-center justify-center gap-1 rounded-md px-2 h-7 text-xs hover:bg-muted",
+                selectedChannelId !== "all"
+                  ? "text-primary"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+              aria-label="Filtrar por instância do WhatsApp"
+            >
+              <span className="truncate">
+                {activeChannel?.name ?? "Todas as instâncias"}
+              </span>
+              <ChevronDown className="h-3 w-3 shrink-0" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-56 border-border bg-popover">
+              <DropdownMenuItem
+                onClick={() => setSelectedChannelId("all")}
+                className={cn(
+                  "text-sm",
+                  selectedChannelId === "all"
+                    ? "text-primary"
+                    : "text-popover-foreground",
+                )}
+              >
+                Todas as instâncias
+              </DropdownMenuItem>
+              {channels.map((channel) => (
+                <DropdownMenuItem
+                  key={channel.id}
+                  onClick={() => setSelectedChannelId(channel.id)}
+                  className={cn(
+                    "text-sm",
+                    selectedChannelId === channel.id
+                      ? "text-primary"
+                      : "text-popover-foreground",
+                  )}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span
+                      className={cn(
+                        "h-2 w-2 shrink-0 rounded-full",
+                        channel.connection_state === "connected"
+                          ? "bg-emerald-500"
+                          : "bg-muted-foreground/40",
+                      )}
+                    />
+                    <span className="truncate">{channel.name}</span>
+                  </span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>}
+
           <DropdownMenu>
             <DropdownMenuTrigger className="inline-flex items-center justify-center h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground rounded-md hover:bg-muted">
               {activeFilter?.label ?? t("filterAll")}

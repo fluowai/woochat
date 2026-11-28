@@ -2987,3 +2987,43 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Cabeçalho e lista usam o nome da instância; mensagens recebidas usam o nome e o avatar do lead.
 - Aumentadas as larguras laterais e o contraste das divisórias para melhorar a leitura da conversa.
 - Verificação: typecheck aprovado; lint indisponível porque o binário `eslint` não está instalado no runner.
+
+# 2026-11-28 — WAHA: quotas de instâncias e mensagens interativas
+
+- A resolução de assinatura da quota passou a selecionar deterministicamente a assinatura mais recente, evitando fallback indevido para 1 instância em contas pagas.
+- Botões e listas do WAHA agora têm fallback para texto estruturado quando a versão do adapter/engine não suporta o endpoint interativo.
+- Verificação local bloqueada por dependências do runner: `@types/react` com erro de sintaxe e `vitest` indisponível.
+
+# 2026-11-28 — Inbox: filtro por instância WhatsApp
+
+- Adicionado seletor de instância na lista da caixa de entrada, com opção
+  "Todas as instâncias" e identificação visual do estado de conexão.
+- O filtro usa o `channel.id` da conversa para exibir somente as mensagens da
+  instância escolhida, preservando os demais filtros e o comportamento padrão.
+- Verificação: `git diff --check` aprovado; `npm run typecheck` bloqueado por
+  erro pré-existente de sintaxe em `node_modules/@types/react/index.d.ts`.
+
+# 2026-11-28 — Inbox: níveis de acesso por função
+
+- Reforçada a visibilidade do inbox: gestores podem selecionar instâncias e
+  atendentes (`agent`) veem apenas conversas atribuídas ao próprio usuário.
+- Adicionados os papéis operacionais `supervisor`, `bko`, `quality` e
+  `coordinator`, com hierarquia e opções de convite/edição na equipe.
+- Criada a migração `114_inbox_roles_and_visibility.sql`, atualizando o helper
+  de papéis e as políticas de canais/conversas; bundle SQL regenerado.
+- Verificação: `git diff --check` aprovado; typecheck continua bloqueado por
+  erro pré-existente de sintaxe em `node_modules/@types/react/index.d.ts`.
+
+# 2026-11-28 — Templates transacionais Resend
+
+- Redesenhados os e-mails de confirmação de conta, recuperação de senha e
+  convite de equipe em um layout responsivo, claro e consistente com a marca.
+- Incluídos preheader, CTA destacado, fallback de link, versão texto, rodapé
+  de suporte e suporte opcional a logo/cor primária da marca.
+- Adicionado escape de HTML e validação de URLs `http/https` para impedir que
+  dados dinâmicos ou links inválidos quebrem o layout ou introduzam conteúdo
+  inseguro.
+- Criados testes focados para marca, fallback, escape e protocolos inválidos.
+- Verificação: `git diff --check` aprovado; Vitest bloqueado porque o runner
+  não resolve `vitest/config`; typecheck bloqueado por erro de sintaxe
+  pré-existente em `node_modules/@types/react/index.d.ts`.

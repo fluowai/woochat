@@ -27,6 +27,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import type { AccountRole } from '@/lib/auth/roles';
 import {
   AlertTriangle,
   CheckCircle,
@@ -57,7 +58,7 @@ import { createClient } from '@/lib/supabase/client';
 interface PeekOk {
   ok: true;
   account_name: string;
-  role: 'admin' | 'agent' | 'viewer';
+  role: Exclude<AccountRole, 'owner'>;
   expires_at: string;
 }
 interface PeekFail {
