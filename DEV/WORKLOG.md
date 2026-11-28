@@ -1,5 +1,12 @@
 # DEV/WORKLOG.md — o que mudou
 
+## 2026-11-28 — Agenda nativa multi-nicho
+
+- Criada a base aditiva de agenda com serviços, profissionais, vínculo futuro entre ambos e disponibilidade semanal por profissional, com isolamento por conta/RLS em `119_native_scheduling.sql`.
+- Criada a tela `/agenda`, acessível pela navegação principal, com revisão de serviço, preço, duração, profissional e horários.
+- Criados `GET/POST /api/scheduling/config` e `POST /api/scheduling/ai-draft`; a IA gera um rascunho revisável a partir de linguagem natural antes da persistência.
+- A agenda existente de reuniões permanece compatível e não foi substituída.
+
 ## 2026-11-28 — Campanhas orientadas a serviços e infoprodutos
 
 - O wizard de nova campanha agora coleta tipo de oferta, produto/serviço, descrição, público ideal e condição comercial.
@@ -3091,3 +3098,10 @@ Formato: `[data] o quê · por quê · arquivos`.
 - O `src/proxy.ts` agora aplica host guard no domínio WooAPI: libera somente a landing, autenticação, health check, API pública `/api/v1` e os endpoints mínimos de conexão/API keys; rotas do CRM e módulos adicionais retornam para a raiz.
 - A stack Portainer passou a emitir TLS e rotear `minhaapi.wootech.com.br` para o mesmo serviço Next.js, mantendo `woochat.wootech.com.br` como superfície principal.
 - Pendências de publicação: criar o registro DNS apontando para o Traefik, validar o certificado Let's Encrypt e instalar as dependências do workspace antes de executar os gates locais.
+
+# WooAPI — catálogo e assinatura independentes — 2026-11-28
+
+- Criada a migração `118_whatsapp_api_product.sql` com catálogo, limites, assinaturas e contadores próprios da Minha API; os planos CRM permanecem intocados.
+- A autenticação da API pública agora exige assinatura WooAPI ativa/trial e aplica o limite de requisições por minuto do plano.
+- O WAHA continua compartilhado pela stack existente; a separação é de produto, domínio, entitlement e permissões, não de infraestrutura.
+- Migração 118 aplicada no Supabase com sucesso; verificado catálogo com 3 planos, 3 conjuntos de limites e as tabelas de assinaturas/consumo.

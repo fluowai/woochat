@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import Link from 'next/link';
 
 const API_HOST = 'minhaapi.wootech.com.br';
 
@@ -8,9 +9,9 @@ function WooApiLanding() {
     <main className="min-h-screen bg-[#07111f] text-white">
       <div className="mx-auto max-w-6xl px-6 py-6 lg:px-10">
         <header className="flex items-center justify-between">
-          <a href="/" className="text-xl font-semibold tracking-tight">
+          <Link href="/" className="text-xl font-semibold tracking-tight">
             Woo<span className="text-[#ff7a45]">API</span>
-          </a>
+          </Link>
           <nav className="flex items-center gap-3 text-sm">
             <a href="#documentation" className="hidden text-slate-300 transition hover:text-white sm:inline">
               Documentação

@@ -35,6 +35,7 @@ import { hashApiKey, looksLikeApiKey } from '@/lib/api-keys/keys';
 import { hasScope, type ApiScope } from '@/lib/api-keys/scopes';
 import { forbidden, rateLimited, unauthorized } from '@/lib/api/v1/respond';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
+import { consumeWhatsAppApiRequest, requireWhatsAppApiAccess } from '@/lib/whatsapp-api/product';
 
 export interface ApiKeyContext {
   /** Discriminant — lets shared logic tell key auth from cookie auth. */
@@ -104,6 +105,10 @@ export async function requireApiKey(
   if (scope && !hasScope(row.scopes, scope)) {
     throw forbidden(`This API key is missing the '${scope}' scope`);
   }
+
+  const apiDb = supabaseAdmin();
+  const entitlement = await requireWhatsAppApiAccess(apiDb, row.account_id);
+  await consumeWhatsAppApiRequest(apiDb, row.account_id, entitlement.requestsPerMinute);
 
   touchLastUsed(row.id);
 
