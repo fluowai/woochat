@@ -74,6 +74,26 @@ const ROLE_CHIP: Record<
     className:
       "border-border bg-card text-muted-foreground",
   },
+  coordinator: {
+    icon: UsersRound,
+    labelKey: "roleCoordinator",
+    className: "border-blue-500/40 bg-blue-500/10 text-blue-300",
+  },
+  supervisor: {
+    icon: ShieldCheck,
+    labelKey: "roleSupervisor",
+    className: "border-indigo-500/40 bg-indigo-500/10 text-indigo-300",
+  },
+  bko: {
+    icon: Activity,
+    labelKey: "roleBko",
+    className: "border-cyan-500/40 bg-cyan-500/10 text-cyan-300",
+  },
+  quality: {
+    icon: ShieldCheck,
+    labelKey: "roleQuality",
+    className: "border-violet-500/40 bg-violet-500/10 text-violet-300",
+  },
 };
 import {
   Avatar,
