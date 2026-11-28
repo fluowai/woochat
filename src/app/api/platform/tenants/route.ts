@@ -27,7 +27,7 @@ export async function GET() {
     await requirePlatformRole('mega_admin');
     const admin = resellerAdminClient();
 
-    const [accountsRes, profilesRes, channelsRes, subscriptionsRes] = await Promise.all([
+    const [accountsRes, profilesRes, channelsRes, subscriptionsRes, accountModulesRes] = await Promise.all([
       admin
         .from('accounts')
         .select('id, name, owner_user_id, segment, created_at, reseller_id, resellers(name)')
@@ -39,6 +39,7 @@ export async function GET() {
       admin
         .from('subscriptions')
         .select('account_id, plan_id, status, current_period_start, current_period_end, plans(id, code, name)'),
+      admin.from('account_modules').select('account_id, module_code, enabled').eq('module_code', 'medical_clinic_commercial'),
     ]);
 
     if (accountsRes.error) {
@@ -67,6 +68,11 @@ export async function GET() {
       if (c.account_id) {
         channelsByAccount.set(c.account_id, (channelsByAccount.get(c.account_id) ?? 0) + 1);
       }
+    }
+
+    const medicalModuleByAccount = new Map<string, boolean>();
+    for (const row of (accountModulesRes.data ?? []) as Array<{ account_id: string; enabled?: boolean | null }>) {
+      medicalModuleByAccount.set(row.account_id, row.enabled === true);
     }
 
     type RawSubscription = {
@@ -146,6 +152,7 @@ export async function GET() {
         usersCount: members.length,
         subscription: sub,
         createdAt: a.created_at,
+        medicalClinicCommercialEnabled: medicalModuleByAccount.get(a.id) ?? false,
       };
     });
 

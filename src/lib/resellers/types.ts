@@ -43,4 +43,5 @@ export interface ResellerManagedCompany {
   usersCount?: number
   channelsCount?: number
   subscriptionStatus?: string
+  medicalClinicCommercialEnabled?: boolean
 }

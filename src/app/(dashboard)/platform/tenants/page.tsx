@@ -72,6 +72,8 @@ interface TenantListProps {
   enteringId: string | null;
   onEnterTenant: (id: string, name: string) => void;
   onManagePlan: (tenant: TenantItem) => void;
+  onToggleMedicalModule: (tenant: TenantItem) => void;
+  togglingMedicalId: string | null;
 }
 
 function TenantList({
@@ -81,6 +83,8 @@ function TenantList({
   enteringId,
   onEnterTenant,
   onManagePlan,
+  onToggleMedicalModule,
+  togglingMedicalId,
 }: TenantListProps) {
   if (loading) {
     return (
@@ -223,6 +227,19 @@ function TenantList({
 
               <Button
                 type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onToggleMedicalModule(t)}
+                disabled={togglingMedicalId === t.id}
+                className="h-8 gap-1.5 text-xs cursor-pointer border-rose-500/30 text-rose-600 dark:text-rose-400"
+                title={`${t.medicalClinicCommercialEnabled ? 'Desativar' : 'Ativar'} Clínica Comercial IA para ${t.name}`}
+              >
+                {togglingMedicalId === t.id ? <Clock className="h-3.5 w-3.5 animate-spin" /> : <Building className="h-3.5 w-3.5" />}
+                <span>{t.medicalClinicCommercialEnabled ? 'Clínica IA ativa' : 'Ativar Clínica IA'}</span>
+              </Button>
+
+              <Button
+                type="button"
                 size="sm"
                 onClick={() => onEnterTenant(t.id, t.name)}
                 disabled={enteringId === t.id}
@@ -254,6 +271,23 @@ export default function PlatformTenantsPage() {
   const [activeTab, setActiveTab] = useState<'direct' | 'resellers' | 'all'>('direct');
   const [enteringId, setEnteringId] = useState<string | null>(null);
   const [planDialogTenant, setPlanDialogTenant] = useState<TenantItem | null>(null);
+  const [togglingMedicalId, setTogglingMedicalId] = useState<string | null>(null);
+
+  const handleToggleMedicalModule = async (tenant: TenantItem) => {
+    setTogglingMedicalId(tenant.id);
+    try {
+      const res = await fetch(`/api/platform/tenants/${tenant.id}/modules`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: !tenant.medicalClinicCommercialEnabled }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Não foi possível alterar o módulo.');
+      setTenants((current) => current.map((item) => item.id === tenant.id ? { ...item, medicalClinicCommercialEnabled: Boolean(data.enabled) } : item));
+      toast.success(Boolean(data.enabled) ? 'Clínica Comercial IA ativada.' : 'Clínica Comercial IA desativada.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Não foi possível alterar o módulo.');
+    } finally { setTogglingMedicalId(null); }
+  };
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -480,6 +514,8 @@ export default function PlatformTenantsPage() {
                 enteringId={enteringId}
                 onEnterTenant={handleEnterTenant}
                 onManagePlan={setPlanDialogTenant}
+                onToggleMedicalModule={handleToggleMedicalModule}
+                togglingMedicalId={togglingMedicalId}
               />
             </CardContent>
           </Card>
@@ -509,6 +545,8 @@ export default function PlatformTenantsPage() {
                 enteringId={enteringId}
                 onEnterTenant={handleEnterTenant}
                 onManagePlan={setPlanDialogTenant}
+                onToggleMedicalModule={handleToggleMedicalModule}
+                togglingMedicalId={togglingMedicalId}
               />
             </CardContent>
           </Card>
@@ -536,6 +574,8 @@ export default function PlatformTenantsPage() {
                 enteringId={enteringId}
                 onEnterTenant={handleEnterTenant}
                 onManagePlan={setPlanDialogTenant}
+                onToggleMedicalModule={handleToggleMedicalModule}
+                togglingMedicalId={togglingMedicalId}
               />
             </CardContent>
           </Card>

@@ -46,6 +46,7 @@ export interface TenantItem {
   usersCount: number;
   subscription: TenantSubscriptionItem | null;
   createdAt: string;
+  medicalClinicCommercialEnabled?: boolean;
 }
 
 export interface ResellerItem {

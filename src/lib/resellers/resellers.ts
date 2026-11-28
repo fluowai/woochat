@@ -46,7 +46,7 @@ export async function listResellerCompanies(
 ): Promise<ResellerManagedCompany[]> {
   const { data, error } = await supabase
     .from('accounts')
-    .select('id, name, segment, created_at, subscriptions(status)')
+    .select('id, name, segment, created_at, subscriptions(status), account_modules(module_code, enabled)')
     .eq('reseller_id', resellerId)
     .order('created_at', { ascending: false })
 
@@ -58,6 +58,7 @@ export async function listResellerCompanies(
     segment?: string | null
     created_at: string
     subscriptions?: Array<{ status?: string | null }> | null
+    account_modules?: Array<{ module_code?: string | null; enabled?: boolean | null }> | null
   }
 
   return (data as unknown as AccountCompanyRow[]).map((row) => ({
@@ -66,5 +67,6 @@ export async function listResellerCompanies(
     segment: row.segment ?? 'generico',
     createdAt: row.created_at,
     subscriptionStatus: row.subscriptions?.[0]?.status ?? 'active',
+    medicalClinicCommercialEnabled: row.account_modules?.some((m) => m.module_code === 'medical_clinic_commercial' && m.enabled === true) ?? false,
   }))
 }

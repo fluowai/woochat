@@ -48,6 +48,22 @@ export default function ResellerPortalPage() {
   } | null>(null);
   const [companies, setCompanies] = useState<ResellerManagedCompany[]>([]);
   const [enteringId, setEnteringId] = useState<string | null>(null);
+  const [togglingMedicalId, setTogglingMedicalId] = useState<string | null>(null);
+
+  const handleToggleMedicalModule = async (company: ResellerManagedCompany) => {
+    setTogglingMedicalId(company.id);
+    try {
+      const res = await fetch(`/api/reseller/companies/${company.id}/modules`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: !company.medicalClinicCommercialEnabled }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Não foi possível alterar o módulo.');
+      setCompanies((current) => current.map((item) => item.id === company.id ? { ...item, medicalClinicCommercialEnabled: Boolean(data.enabled) } : item));
+      toast.success(Boolean(data.enabled) ? 'Clínica Comercial IA ativada.' : 'Clínica Comercial IA desativada.');
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Não foi possível alterar o módulo.'); }
+    finally { setTogglingMedicalId(null); }
+  };
 
   const handleEnterTenant = async (id: string, name: string) => {
     try {
@@ -287,6 +303,10 @@ export default function ResellerPortalPage() {
                           )}
                           <span>Acessar</span>
                         </Button>
+                        <Button size="sm" variant="outline" onClick={() => handleToggleMedicalModule(c)} disabled={togglingMedicalId === c.id} className="h-8 gap-1.5 text-xs">
+                          {togglingMedicalId === c.id ? <Clock className="size-3.5 animate-spin" /> : null}
+                          {c.medicalClinicCommercialEnabled ? 'Clínica IA ativa' : 'Ativar Clínica IA'}
+                        </Button>
                       </div>
                     </div>
                   ))}
@@ -297,7 +317,7 @@ export default function ResellerPortalPage() {
         </>}
 
         {activeSection === 'clients' && <>
-          <Card className="border-border bg-card"><CardHeader><CardTitle>{t('clientsTitle')}</CardTitle><CardDescription>{t('clientsDesc')}</CardDescription></CardHeader><CardContent>{companies.length === 0 ? <div className="text-muted-foreground py-8 text-center text-sm">{t('clientsEmpty')}</div> : <div className="divide-border divide-y">{companies.map((c) => <div key={c.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex items-center gap-2"><span className="font-semibold">{c.name}</span><Badge variant="secondary" className="text-xs capitalize">{c.segment}</Badge></div><p className="text-muted-foreground text-xs">{t('createdAt', { date: new Date(c.createdAt).toLocaleDateString() })}</p></div><div className="flex items-center gap-3"><Badge className="border-emerald-500/20 bg-emerald-500/10 text-emerald-600">{c.subscriptionStatus === 'active' ? 'Ativo' : c.subscriptionStatus === 'suspended' ? 'Suspenso' : c.subscriptionStatus === 'trial' ? 'Período de teste' : t('subscriptionFallback')}</Badge><Button size="sm" onClick={() => handleEnterTenant(c.id, c.name)} disabled={enteringId === c.id} className="gap-1.5 bg-amber-500 text-xs text-white hover:bg-amber-600"><KeyRound className="size-3.5" />Acessar</Button></div></div>)}</div>}</CardContent></Card>
+          <Card className="border-border bg-card"><CardHeader><CardTitle>{t('clientsTitle')}</CardTitle><CardDescription>{t('clientsDesc')}</CardDescription></CardHeader><CardContent>{companies.length === 0 ? <div className="text-muted-foreground py-8 text-center text-sm">{t('clientsEmpty')}</div> : <div className="divide-border divide-y">{companies.map((c) => <div key={c.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex items-center gap-2"><span className="font-semibold">{c.name}</span><Badge variant="secondary" className="text-xs capitalize">{c.segment}</Badge></div><p className="text-muted-foreground text-xs">{t('createdAt', { date: new Date(c.createdAt).toLocaleDateString() })}</p></div><div className="flex items-center gap-3"><Badge className="border-emerald-500/20 bg-emerald-500/10 text-emerald-600">{c.subscriptionStatus === 'active' ? 'Ativo' : c.subscriptionStatus === 'suspended' ? 'Suspenso' : c.subscriptionStatus === 'trial' ? 'Período de teste' : t('subscriptionFallback')}</Badge><Button size="sm" variant="outline" onClick={() => handleToggleMedicalModule(c)} disabled={togglingMedicalId === c.id} className="h-8 text-xs">{c.medicalClinicCommercialEnabled ? 'Clínica IA ativa' : 'Ativar Clínica IA'}</Button><Button size="sm" onClick={() => handleEnterTenant(c.id, c.name)} disabled={enteringId === c.id} className="gap-1.5 bg-amber-500 text-xs text-white hover:bg-amber-600"><KeyRound className="size-3.5" />Acessar</Button></div></div>)}</div>}</CardContent></Card>
         </>}
 
         {activeSection === 'plans' && <PlanManagementPanel />}
