@@ -798,7 +798,7 @@ function InboxPageInner() {
             thread can occupy the full width. Always visible on lg+. */}
         <div
           className={cn(
-            "flex h-full flex-1 lg:flex-none lg:w-[320px] xl:w-[340px] 2xl:w-[360px] border-r-2 border-border/80",
+            "flex h-full flex-1 lg:flex-none lg:w-[280px] xl:w-[300px] 2xl:w-[320px] border-r-2 border-foreground/20",
             hasActiveConv ? "hidden lg:flex" : "flex",
           )}
         >
@@ -827,7 +827,7 @@ function InboxPageInner() {
             on the right. Issue #165. */}
         <div
           className={cn(
-            "flex h-full min-w-0 flex-1 border-l border-border/80 lg:flex",
+            "flex h-full min-w-0 flex-1 lg:flex",
             hasActiveConv ? "flex" : "hidden lg:flex",
           )}
         >

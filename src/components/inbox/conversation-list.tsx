@@ -359,7 +359,7 @@ export function ConversationList({
 
   return (
     // Compact operator layout: reserve more space for the active conversation.
-    <div className="flex h-full w-full flex-col border-r border-border bg-card lg:w-[280px] xl:w-[300px] 2xl:w-[320px] shrink-0">
+    <div className="flex h-full w-full flex-col bg-card shrink-0">
       {/* Search + Filter */}
       <div className="space-y-2 border-b border-border p-3">
         {/* Segmented Chat Type Switcher */}
@@ -905,29 +905,27 @@ function ConversationItem({
               </span>
             )}
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {sla && (
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium border shrink-0 transition-colors",
-                  sla.status === "breached" &&
-                  "bg-destructive/15 text-destructive border-destructive/30 font-bold animate-pulse",
-                  sla.status === "warning" &&
-                  "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30 font-semibold",
-                  sla.status === "ok" &&
-                  "bg-muted text-muted-foreground border-border"
-                )}
-                title={`Aguardando resposta há ${sla.formattedElapsed}`}
-              >
-                <Clock className="h-2.5 w-2.5 shrink-0" />
-                {sla.status === "breached"
-                  ? `${sla.formattedElapsed} SLA`
-                  : sla.formattedElapsed}
-              </span>
-            )}
-            <span className="shrink-0 text-[10px] text-muted-foreground">{timeAgo}</span>
-          </div>
+          <span className="shrink-0 text-[10px] text-muted-foreground">{timeAgo}</span>
         </div>
+        {sla && (
+          <div className="mt-1">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium border transition-colors",
+                sla.status === "breached" &&
+                "bg-destructive/15 text-destructive border-destructive/30 font-bold animate-pulse",
+                sla.status === "warning" &&
+                "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30 font-semibold",
+                sla.status === "ok" &&
+                "bg-muted text-muted-foreground border-border"
+              )}
+              title={`Aguardando resposta há ${sla.formattedElapsed}`}
+            >
+              <Clock className="h-2.5 w-2.5 shrink-0" />
+              {sla.status === "breached" ? `${sla.formattedElapsed} SLA` : sla.formattedElapsed}
+            </span>
+          </div>
+        )}
         <div className="mt-0.5 flex items-center justify-between gap-2">
           <p className="truncate text-xs text-muted-foreground">
             {conversation.channel?.name ? `${conversation.channel.name} · ` : ""}
