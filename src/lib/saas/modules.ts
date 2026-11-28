@@ -163,7 +163,7 @@ export const DEFAULT_MODULE_CATALOG: readonly ModuleCatalogMeta[] = [
   {
     code: 'whatsapp_qr',
     name: 'WhatsApp QR',
-    description: 'Conexão por QR Code/WAHA.',
+    description: 'Conexão por QR Code/WooChat API.',
     category: 'channels',
     isCore: false,
     sortOrder: 140,

@@ -8,12 +8,12 @@ export function WhatsAppConfig() {
     <section className="space-y-6">
       <SettingsPanelHead
         title="WhatsApp"
-        description="A conexão não oficial anterior foi removida. A integração WAHA será planejada separadamente."
+        description="Gerencie a integração WooChat API e a conexão oficial da Meta."
       />
       <Card>
-        <CardHeader><CardTitle>Integração em transição</CardTitle></CardHeader>
+        <CardHeader><CardTitle>WooChat API</CardTitle></CardHeader>
         <CardContent className="text-muted-foreground text-sm">
-          A configuração do provedor estará disponível após a definição da arquitetura WAHA.
+          A conexão por QR Code usa a WooChat API. As credenciais e instâncias ficam disponíveis na área de Canais.
         </CardContent>
       </Card>
     </section>

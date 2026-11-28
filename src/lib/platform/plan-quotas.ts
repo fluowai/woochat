@@ -62,11 +62,24 @@ export async function checkAccountQuota(
   // 1. Resolve account's plan limits via active/trial subscription
   let limits = { ...DEFAULT_PLAN_QUOTAS };
 
-  const { data: subscription } = await supabase
+  const { data: subscriptions, error: subscriptionError } = await supabase
     .from('subscriptions')
     .select('plan_id, status, created_at')
     .eq('account_id', accountId)
-    .maybeSingle();
+    .order('created_at', { ascending: false })
+    .limit(1);
+
+  // A conta deve ter uma assinatura vigente por vez, mas dados legados podem
+  // conter duplicidades. Isso não pode fazer uma conta paga cair no limite
+  // restritivo padrão de uma única instância.
+  const subscription = subscriptions?.[0] ?? null;
+
+  if (subscriptionError) {
+    console.error('[plan-quotas] failed to resolve subscription', {
+      accountId,
+      message: subscriptionError.message,
+    });
+  }
 
   if (
     subscription?.plan_id &&

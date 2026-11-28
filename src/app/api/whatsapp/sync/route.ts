@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error:
-            'Nenhuma instância do WhatsApp (WAHA) conectada encontrada para esta conta.',
+            'Nenhuma instância do WhatsApp da WooChat API conectada encontrada para esta conta.',
         },
         { status: 404 }
       );

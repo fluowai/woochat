@@ -2994,6 +2994,30 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Botões e listas do WAHA agora têm fallback para texto estruturado quando a versão do adapter/engine não suporta o endpoint interativo.
 - Verificação local bloqueada por dependências do runner: `@types/react` com erro de sintaxe e `vitest` indisponível.
 
+# 2026-11-28 — Inbox: aproveitamento horizontal da conversa
+
+- Removida a limitação central de largura do histórico e reduzido o padding lateral do canvas.
+- Mensagens agora podem ocupar até 88% da largura disponível, mantendo leitura confortável e alinhamento dos balões.
+
+# 2026-11-28 — Inbox: nome do lead na lista lateral
+
+- Corrigida a prioridade visual da lista: o título da conversa volta a usar o nome do lead, enquanto a instância aparece apenas como contexto no preview.
+
+# 2026-11-28 — Inbox: identidade visual dos grupos
+
+- Conversas de grupo agora priorizam o nome e o avatar do grupo no cabeçalho, preservando a identidade da instância apenas para conversas individuais.
+
+# 2026-11-28 — Agentes: seleção de instâncias conectadas
+
+- A aba de agentes passou a mesclar canais persistidos com o estado ao vivo de `/api/whatsapp/instances`.
+- O seletor de instância agora ocupa toda a largura disponível e o menu mantém largura suficiente para nomes e telefones.
+
+# 2026-11-28 — Rebranding público para WooChat API / WooAPI
+
+- Atualizada a marca pública do conector para `WooChat API` e o nome curto de aplicativo para `WooAPI`.
+- Revisados Canais, Agentes, Configurações, Fluxos, Admin, Plataforma, mensagens de erro e metadata mobile/PWA.
+- Identificadores técnicos internos do provider `waha`, rotas, env vars e sessões foram preservados para compatibilidade.
+
 # 2026-11-28 — Inbox: filtro por instância WhatsApp
 
 - Adicionado seletor de instância na lista da caixa de entrada, com opção
@@ -3027,3 +3051,9 @@ Formato: `[data] o quê · por quê · arquivos`.
 - Verificação: `git diff --check` aprovado; Vitest bloqueado porque o runner
   não resolve `vitest/config`; typecheck bloqueado por erro de sintaxe
   pré-existente em `node_modules/@types/react/index.d.ts`.
+# 2026-11-28 — IA: separar contato de oportunidade comercial
+
+- Adicionada classificação persistida de conversa (`contact`/`opportunity`) com confiança, motivo e data da avaliação.
+- A nova ação da IA só promove uma conversa a oportunidade quando há sinal comercial explícito do cliente e confiança mínima de 70%; tentativa de reativação, follow-up, suporte ou relacionamento permanecem como contato.
+- Áudios recebidos via Meta e WAHA agora tentam transcrição antes de serem enviados aos fluxos, automações e agente de IA; o áudio original continua preservado.
+- Verificação: `git diff --check` e `npm run typecheck` aprovados.

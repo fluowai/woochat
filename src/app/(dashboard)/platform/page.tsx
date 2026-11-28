@@ -293,7 +293,7 @@ export default function PlatformAdminPage() {
               {metrics.totalChannels}
             </div>
             <p className="text-muted-foreground mt-1 text-xs">
-              Instâncias WAHA & Meta Cloud
+              Instâncias WooChat API & Meta Cloud
             </p>
           </CardContent>
         </Card>
@@ -351,7 +351,7 @@ export default function PlatformAdminPage() {
                 <span>WhatsApp Engine</span>
               </div>
               <p className="text-foreground text-sm font-bold">
-                WAHA HTTP API :3000
+                WooChat API :3000
               </p>
               <p className="text-muted-foreground text-[11px]">
                 Conexão WhatsApp QR Code

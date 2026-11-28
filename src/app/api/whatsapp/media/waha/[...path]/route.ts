@@ -101,7 +101,7 @@ export async function GET(
     }
 
     return NextResponse.json(
-      { error: 'Media file no longer available on WAHA gateway' },
+      { error: 'Media file no longer available on WooChat API gateway' },
       { status: 404 }
     );
   }

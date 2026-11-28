@@ -181,7 +181,7 @@ export async function GET() {
         success: false,
         instances: [],
         status: 'offline',
-        error: error instanceof Error ? error.message : 'WAHA unavailable',
+        error: error instanceof Error ? error.message : 'WooChat API indisponível',
       },
       { status: 503 }
     );

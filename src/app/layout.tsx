@@ -38,6 +38,12 @@ const metadata: Metadata = {
     default: BRAND_TITLE,
     template: BRAND_TITLE_TEMPLATE,
   },
+  applicationName: BRAND.shortName,
+  appleWebApp: {
+    capable: true,
+    title: BRAND.shortName,
+    statusBarStyle: 'default',
+  },
   robots: {
     index: false,
     follow: false,

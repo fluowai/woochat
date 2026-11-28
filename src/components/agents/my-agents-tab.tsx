@@ -945,7 +945,7 @@ export function MyAgentsTab({ onGoToTemplates, onGoToPlayground }: MyAgentsTabPr
                   <Smartphone className="h-4 w-4 text-emerald-500" />
                   <div className="text-xs">
                     <span className="font-semibold block">WhatsApp</span>
-                    <span className="text-[10px] text-muted-foreground">WAHA & Meta Cloud</span>
+                    <span className="text-[10px] text-muted-foreground">WooChat API & Meta Cloud</span>
                   </div>
                 </div>
 

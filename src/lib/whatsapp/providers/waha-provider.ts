@@ -77,7 +77,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!response.ok) {
     const body = await response.text().catch(() => '');
     throw new WahaApiError(
-      body || `WAHA API error: ${response.status}`,
+      body || `WooChat API error: ${response.status}`,
       response.status,
       body
     );
@@ -141,15 +141,57 @@ export const chatId = (to: string) => {
 function unsupported<T>(): Promise<T> {
   return Promise.reject(
     new WahaApiError(
-      'WAHA does not support this message type through the current adapter.',
+      'WooChat API não suporta este tipo de mensagem no adaptador atual.',
       422
     )
   );
 }
 
+function interactiveFallbackText(args: SendInteractiveButtonsArgs | SendInteractiveListArgs) {
+  if ('buttons' in args) {
+    return [
+      args.headerText,
+      args.bodyText,
+      args.footerText,
+      args.buttons.map((button, index) => `${index + 1}. ${button.title}`).join('\n'),
+    ].filter(Boolean).join('\n\n');
+  }
+
+  const rows = args.sections.flatMap((section) => [
+    section.title ? `*${section.title}*` : '',
+    ...section.rows.map((row, index) => `${index + 1}. ${row.title}${row.description ? ` — ${row.description}` : ''}`),
+  ]);
+  return [args.headerText, args.bodyText, args.footerText, args.buttonLabel ? `Opções (${args.buttonLabel}):` : '', ...rows]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+async function sendInteractiveWithFallback(
+  args: SendInteractiveButtonsArgs | SendInteractiveListArgs,
+  sendInteractive: () => Promise<MetaSendResult>,
+): Promise<MetaSendResult> {
+  try {
+    return await sendInteractive();
+  } catch (error) {
+    const status = error instanceof WahaApiError ? error.status : undefined;
+    const message = error instanceof Error ? error.message : String(error);
+    const unsupportedByAdapter = /does not support this message type/i.test(message);
+    if (!unsupportedByAdapter && status !== 404 && status !== 405 && status !== 422) throw error;
+    const result = await request<{ id?: string; messageId?: string }>('/api/sendText', {
+      method: 'POST',
+      body: JSON.stringify({
+        session: args.phoneNumberId || 'default',
+        chatId: chatId(args.to),
+        text: interactiveFallbackText(args),
+      }),
+    });
+    return { messageId: result.id || result.messageId || crypto.randomUUID() };
+  }
+}
+
 export const wahaProvider: WhatsAppProvider = {
   id: 'waha',
-  label: 'WAHA (WhatsApp HTTP API)',
+  label: 'WooChat API (WhatsApp)',
   available: true,
   capabilities,
 
@@ -244,48 +286,52 @@ export const wahaProvider: WhatsAppProvider = {
   sendTemplate: () => unsupported(),
 
   async sendInteractiveButtons(args: SendInteractiveButtonsArgs): Promise<MetaSendResult> {
-    const result = await request<{ id?: string; messageId?: string }>('/api/sendButtons', {
-      method: 'POST',
-      body: JSON.stringify({
-        session: args.phoneNumberId || 'default',
-        chatId: chatId(args.to),
-        header: args.headerText,
-        body: args.bodyText,
-        footer: args.footerText,
-        buttons: args.buttons.map((button) => ({
-          type: 'reply',
-          text: button.title,
-          id: button.id,
-        })),
-      }),
+    return sendInteractiveWithFallback(args, async () => {
+      const result = await request<{ id?: string; messageId?: string }>('/api/sendButtons', {
+        method: 'POST',
+        body: JSON.stringify({
+          session: args.phoneNumberId || 'default',
+          chatId: chatId(args.to),
+          header: args.headerText,
+          body: args.bodyText,
+          footer: args.footerText,
+          buttons: args.buttons.map((button) => ({
+            type: 'reply',
+            text: button.title,
+            id: button.id,
+          })),
+        }),
+      });
+      return { messageId: result.id || result.messageId || crypto.randomUUID() };
     });
-    return { messageId: result.id || result.messageId || crypto.randomUUID() };
   },
 
   async sendInteractiveList(args: SendInteractiveListArgs): Promise<MetaSendResult> {
-    const result = await request<{ id?: string; messageId?: string }>('/api/sendList', {
-      method: 'POST',
-      body: JSON.stringify({
-        session: args.phoneNumberId || 'default',
-        chatId: chatId(args.to),
-        reply_to: args.contextMessageId || null,
-        message: {
-          title: args.headerText || undefined,
-          description: args.bodyText,
-          footer: args.footerText || undefined,
-          button: args.buttonLabel,
-          sections: args.sections.map((section) => ({
-            title: section.title || '',
-            rows: section.rows.map((row) => ({
-              title: row.title,
-              rowId: row.id,
-              description: row.description || null,
+    return sendInteractiveWithFallback(args, async () => {
+      const result = await request<{ id?: string; messageId?: string }>('/api/sendList', {
+        method: 'POST',
+        body: JSON.stringify({
+          session: args.phoneNumberId || 'default',
+          chatId: chatId(args.to),
+          reply_to: args.contextMessageId || null,
+          message: {
+            title: args.headerText || undefined,
+            description: args.bodyText,
+            footer: args.footerText || undefined,
+            button: args.buttonLabel,
+            sections: args.sections.map((section) => ({
+              title: section.title || '',
+              rows: section.rows.map((row) => ({
+                title: row.title,
+                rowId: row.id,
+                description: row.description || null,
+              })),
             })),
-          })),
-        },
-      }),
+          },
+        }),
+      });
+      return { messageId: result.id || result.messageId || crypto.randomUUID() };
     });
-    return { messageId: result.id || result.messageId || crypto.randomUUID() };
   },
 
   async sendReaction(args: SendReactionMessageArgs): Promise<void> {

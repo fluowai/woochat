@@ -101,12 +101,26 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
   async function loadPresets() {
     setLoadingPresets(true);
     try {
-      const res = await fetch('/api/ai/presets');
-      if (res.ok) {
-        const data = await res.json();
-        setSavedPresets(data.saved || []);
-        setChannels(data.channels || []);
+      const [presetsRes, instancesRes] = await Promise.all([
+        fetch('/api/ai/presets'),
+        fetch('/api/whatsapp/instances'),
+      ]);
+      const data = presetsRes.ok ? await presetsRes.json() : null;
+      const instancesData = instancesRes.ok ? await instancesRes.json() : null;
+      if (data) setSavedPresets(data.saved || []);
+      const persistedChannels = Array.isArray(data?.channels) ? data.channels : [];
+      const liveChannels = Array.isArray(instancesData?.instances) ? instancesData.instances : [];
+      const liveById = new Map(liveChannels.map((channel: WhatsAppChannel) => [channel.id, channel]));
+      const merged = persistedChannels.map((channel: WhatsAppChannel) => ({
+        ...channel,
+        ...(liveById.get(channel.id) || {}),
+      }));
+      for (const liveChannel of liveChannels) {
+        if (!merged.some((channel: WhatsAppChannel) => channel.id === liveChannel.id)) {
+          merged.push(liveChannel);
+        }
       }
+      setChannels(merged);
     } catch {
       // Ignora erro silencioso
     } finally {
@@ -806,10 +820,10 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
                 </span>
               </Label>
               <Select value={targetChannelId} onValueChange={(v) => setTargetChannelId(v || 'all')}>
-                <SelectTrigger className="text-xs h-9">
+                <SelectTrigger className="h-9 w-full min-w-0 text-xs">
                   <SelectValue placeholder="Selecione a instância do WhatsApp..." />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="w-[var(--radix-select-trigger-width)] min-w-[280px]">
                   <SelectItem value="all" className="text-xs font-medium">
                     <div className="flex items-center gap-2">
                       <Globe className="h-3.5 w-3.5 text-primary" />
@@ -1170,10 +1184,10 @@ export function AgentTemplatesTab({ onActivateSuccess, onGoToPlayground }: Agent
                     <span>Vincular à Instância do WhatsApp</span>
                   </Label>
                   <Select value={generatedChannelId} onValueChange={(v) => setGeneratedChannelId(v || 'all')}>
-                    <SelectTrigger className="text-xs h-8 bg-background">
+                    <SelectTrigger className="h-8 w-full min-w-0 bg-background text-xs">
                       <SelectValue placeholder="Selecione a instância..." />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent className="w-[var(--radix-select-trigger-width)] min-w-[280px]">
                       <SelectItem value="all" className="text-xs font-medium">
                         <div className="flex items-center gap-2">
                           <Globe className="h-3.5 w-3.5 text-primary" />

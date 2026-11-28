@@ -201,7 +201,7 @@ export default function ChannelsPage() {
         <h1 className="text-2xl font-semibold">Canais</h1>
         <p className="text-muted-foreground mt-1 text-sm">
           Crie e gerencie as conexões WhatsApp do seu plano. Cada instância
-          possui sessão WAHA isolada e nome próprio.
+          possui uma sessão WooChat API isolada e nome próprio.
         </p>
       </div>
       <form onSubmit={create} className="flex max-w-xl gap-2">

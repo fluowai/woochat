@@ -13,7 +13,7 @@ export async function GET(_request: Request) {
     {
       success: false,
       code: 'whatsapp_provider_removed',
-      error: 'A integração de instâncias foi removida durante a transição para o WAHA.',
+      error: 'A integração de instâncias foi substituída pela WooChat API.',
     },
     { status: 410 },
   );
@@ -22,7 +22,7 @@ export async function GET(_request: Request) {
 export async function POST(_request: Request) {
   if (!(await authenticated())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   return NextResponse.json(
-    { success: false, code: 'whatsapp_provider_removed', error: 'A integração de instâncias foi removida durante a transição para o WAHA.' },
+    { success: false, code: 'whatsapp_provider_removed', error: 'A integração de instâncias foi substituída pela WooChat API.' },
     { status: 410 },
   );
 }

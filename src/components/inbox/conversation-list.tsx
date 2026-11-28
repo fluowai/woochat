@@ -830,8 +830,8 @@ function ConversationItem({
   const isGroup = Boolean(
     contact?.phone?.includes("@g.us") || contact?.company === "Grupo WhatsApp"
   );
-  const displayName = conversation.channel?.name || (isGroup ? (t("whatsappGroup") || "Grupo WhatsApp") : contact?.phone) || t("unknown");
   const leadName = contact?.name || (isGroup ? (t("whatsappGroup") || "Grupo WhatsApp") : contact?.phone) || t("unknown");
+  const displayName = leadName;
   const initials = leadName.charAt(0).toUpperCase();
 
   const handleClick = useCallback(() => {
@@ -930,6 +930,7 @@ function ConversationItem({
         </div>
         <div className="mt-0.5 flex items-center justify-between gap-2">
           <p className="truncate text-xs text-muted-foreground">
+            {conversation.channel?.name ? `${conversation.channel.name} · ` : ""}
             {conversation.last_message_text || t("noMessagesYet")}
           </p>
           <div className="flex shrink-0 items-center gap-1.5">

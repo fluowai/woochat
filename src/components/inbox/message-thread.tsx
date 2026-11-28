@@ -940,7 +940,9 @@ export function MessageThread({
   }
 
   const isGroup = Boolean(contact.phone?.includes("@g.us") || contact.company === "Grupo WhatsApp");
-  const displayName = conversation.channel?.name || (isGroup ? "Grupo WhatsApp" : contactHandle(contact));
+  const displayName = isGroup
+    ? contact.name || "Grupo WhatsApp"
+    : conversation.channel?.name || contactHandle(contact);
   const leadDisplayName = contact.name || (isGroup ? "Grupo WhatsApp" : contactHandle(contact));
   const messageGroups = groupMessagesByDate(messages);
   const currentStatus = STATUS_OPTIONS.find(
@@ -1293,7 +1295,7 @@ export function MessageThread({
       )}
 
       {/* Messages Area */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-2 py-3 sm:px-3 sm:py-4">
         {loading ? (
           <div className="flex items-center justify-center py-12">
             <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -1306,7 +1308,7 @@ export function MessageThread({
             </p>
           </div>
         ) : (
-          <div className="space-y-4 max-w-4xl mx-auto w-full">
+          <div className="w-full space-y-4">
             {messageGroups.map((group) => (
               <div key={group.date}>
                 {/* Date separator */}

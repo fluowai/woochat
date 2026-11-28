@@ -591,7 +591,7 @@ export async function sendMessageToConversation(
   } catch (err) {
     const message =
       err instanceof Error ? err.message : 'Unknown Meta API error';
-    const prefix = provider.id === 'waha' ? 'WAHA API error' : 'Meta API error';
+    const prefix = provider.id === 'waha' ? 'WooChat API error' : 'Meta API error';
     console.error(`[send-message] ${prefix} for all variants:`, message);
     throw new SendMessageError('meta_error', `${prefix}: ${message}`, 502);
   }

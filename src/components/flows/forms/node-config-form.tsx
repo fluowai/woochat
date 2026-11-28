@@ -2097,7 +2097,7 @@ function MetaFlowForm({
         <div className="flex items-center justify-between mb-3">
           <div>
             <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-              Campos do Formulário Webview (WAHA & Meta)
+              Campos do Formulário Webview (WooChat API & Meta)
             </h4>
             <p className="text-[11px] text-slate-500">
               Campos interativos exibidos na tela do celular do cliente.
