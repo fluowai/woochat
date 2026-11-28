@@ -160,7 +160,10 @@ jobs:
 
       - id: deploy-image
         name: Referência da imagem a publicar
-        run: echo "image=${REGISTRY}/${IMAGE_NAME}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+        # docker/metadata-action prefixes the long SHA tag with `sha-`.
+        # Keep the image passed to Portainer and the registry verification
+        # check aligned with the tag that was actually pushed.
+        run: echo "image=${REGISTRY}/${IMAGE_NAME}:sha-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Esperar que a imagem fique disponível no registry
         env:
@@ -173,9 +176,9 @@ jobs:
             code=$(curl -s -o /dev/null -w '%{http_code}' \
               -H "Authorization: Bearer ${GHCR_TOKEN}" \
               -H 'Accept: application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.docker.distribution.manifest.v2+json' \
-              "https://${REGISTRY}/v2/${IMAGE_NAME}/manifests/${GITHUB_SHA}")
+              "https://${REGISTRY}/v2/${IMAGE_NAME}/manifests/sha-${GITHUB_SHA}")
             if [ "$code" = "200" ]; then
-              echo "a imagem ${REGISTRY}/${IMAGE_NAME}:${GITHUB_SHA} já está no registry"
+              echo "a imagem ${REGISTRY}/${IMAGE_NAME}:sha-${GITHUB_SHA} já está no registry"
               exit 0
             fi
             echo "tentativa ${attempt}/20 — o registry respondeu ${code}"
