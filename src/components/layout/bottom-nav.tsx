@@ -7,7 +7,6 @@ import {
   GitBranch,
   ClipboardList,
   Radio,
-  PhoneOutgoing,
   Users,
   Menu,
 } from "lucide-react";
@@ -76,15 +75,6 @@ export function BottomNav({ onOpenMenu, hidden = false }: BottomNavProps) {
       label: "Canais",
       icon: Radio,
       isActive: pathname.startsWith("/channels"),
-    });
-  }
-
-  if (hasActiveModule("calls")) {
-    navItems.push({
-      href: "/voice-campaigns",
-      label: "Discadora",
-      icon: PhoneOutgoing,
-      isActive: pathname.startsWith("/voice-campaigns"),
     });
   }
 

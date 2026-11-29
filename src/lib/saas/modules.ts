@@ -13,7 +13,6 @@ export const MODULE_CODES = [
   'prospecting',
   'cadences',
   'radar_cnpj',
-  'calls',
   'reports_advanced',
   'api_access',
   'whatsapp_meta',

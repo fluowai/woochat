@@ -58,7 +58,7 @@ describe('company sidebar navigation', () => {
   it('keeps module-dependent links hidden until enabled and preserves vertical destinations', () => {
     const disabled = navigationFor('admin').map(({ href }) => href);
     for (const href of [
-      '/tasks', '/pipelines', '/prospecting', '/cadences', '/voice-campaigns',
+      '/tasks', '/pipelines', '/prospecting', '/cadences',
       '/broadcasts', '/automations', '/flows', '/agents', '/modules',
     ]) {
       expect(disabled).not.toContain(href);

@@ -13,7 +13,6 @@ import {
   LayoutDashboard,
   CalendarDays,
   MessageSquare,
-  PhoneOutgoing,
   PlugZap,
   Radio,
   Route,
@@ -189,6 +188,12 @@ export function buildCompanyNavItems({
       group: 'crm',
     });
   }
+  items.push({
+    href: '/woomaps',
+    label: 'WooMaps',
+    icon: Compass,
+    group: 'campaigns',
+  });
   if (hasActiveModule('cadences')) {
     items.push({
       href: '/cadences',
@@ -198,17 +203,6 @@ export function buildCompanyNavItems({
       group: 'campaigns',
     });
   }
-  if (hasActiveModule('calls')) {
-    items.push({
-      href: '/voice-campaigns',
-      labelKey: 'voiceCampaigns',
-      icon: PhoneOutgoing,
-      moduleCode: 'calls',
-      group: 'campaigns',
-      beta: true,
-    });
-  }
-
   if (isAdminPlus) {
     if (hasActiveModule('broadcasts')) {
       items.push({

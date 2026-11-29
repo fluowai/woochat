@@ -9457,11 +9457,10 @@ UPDATE accounts
 SET onboarding_completed_at = COALESCE(created_at, NOW())
 WHERE onboarding_completed_at IS NULL;
 
--- 3. Add missing menu module codes (`tasks`, `calls`) and expand vertical_records
+-- 3. Add the task menu module and expand vertical_records
 INSERT INTO modules (code, name, description, category, is_active, is_core, sort_order)
 VALUES
-  ('tasks', 'Tarefas e Follow-up', 'Lembretes e tarefas operacionais vinculadas a contatos e negócios.', 'core', TRUE, FALSE, 25),
-  ('calls', 'Chamadas e Voz', 'Atendimento por voz e softphone integrado.', 'channels', TRUE, FALSE, 145)
+  ('tasks', 'Tarefas e Follow-up', 'Lembretes e tarefas operacionais vinculadas a contatos e negócios.', 'core', TRUE, FALSE, 25)
 ON CONFLICT (code) DO UPDATE SET
   name = EXCLUDED.name,
   description = EXCLUDED.description,
@@ -9476,11 +9475,10 @@ SELECT
   m.id,
   CASE
     WHEN m.code = 'tasks' THEN TRUE
-    WHEN m.code = 'calls' THEN (p.code <> 'starter')
     ELSE TRUE
   END
 FROM plans p
-JOIN modules m ON m.code IN ('tasks', 'calls')
+JOIN modules m ON m.code IN ('tasks')
 ON CONFLICT (plan_id, module_id) DO NOTHING;
 
 ALTER TABLE vertical_records
@@ -9567,7 +9565,7 @@ BEGIN
     WHEN 'automotivo' THEN ARRAY['crm','inbox','tasks','automations','broadcasts','automotive','whatsapp_meta','whatsapp_qr']
     WHEN 'barbearia' THEN ARRAY['crm','inbox','ai_agents','automations','broadcasts','barbershop','whatsapp_meta','whatsapp_qr']
     WHEN 'home_care' THEN ARRAY['crm','inbox','tasks','ai_agents','automations','whatsapp_meta','whatsapp_qr']
-    WHEN 'vendas_b2b' THEN ARRAY['crm','inbox','tasks','prospecting','cadences','radar_cnpj','calls','ai_agents','automations','flows','whatsapp_meta','whatsapp_qr']
+    WHEN 'vendas_b2b' THEN ARRAY['crm','inbox','tasks','prospecting','cadences','radar_cnpj','ai_agents','automations','flows','whatsapp_meta','whatsapp_qr']
     WHEN 'servicos' THEN ARRAY['crm','inbox','tasks','ai_agents','automations','broadcasts','whatsapp_meta','whatsapp_qr']
     WHEN 'infoprodutos' THEN ARRAY['crm','inbox','flows','broadcasts','automations','ai_agents','whatsapp_meta','whatsapp_qr']
     WHEN 'comercio_local' THEN ARRAY['crm','inbox','ai_agents','automations','broadcasts','whatsapp_meta','whatsapp_qr']
@@ -10040,14 +10038,13 @@ SET enabled = TRUE,
     updated_at = NOW()
 FROM modules m
 WHERE pm.module_id = m.id
-  AND m.code = 'calls';
+  AND FALSE;
 
 -- Preserva uma escolha manual explícita do administrador.
 UPDATE account_modules
 SET enabled = TRUE,
     updated_at = NOW()
-WHERE module_code = 'calls'
-  AND source = 'preset';
+WHERE FALSE;
 
 -- Novas contas de qualquer segmento já recebem chamadas no preset.
 CREATE OR REPLACE FUNCTION public.apply_niche_module_preset(
@@ -10080,7 +10077,7 @@ BEGIN
 
   -- Chamadas ficam disponíveis em todos os segmentos; os demais módulos
   -- continuam seguindo o posicionamento específico de cada nicho.
-  v_enabled_codes := ARRAY['crm', 'inbox', 'tasks', 'calls'];
+  v_enabled_codes := ARRAY['crm', 'inbox', 'tasks'];
 
   CASE v_segment
     WHEN 'imobiliarias' THEN v_enabled_codes := v_enabled_codes || ARRAY['ai_agents','automations','broadcasts','real_estate','whatsapp_meta','whatsapp_qr'];
