@@ -27,7 +27,6 @@ import {
   RefreshCw,
   PanelRightOpen,
   PanelRightClose,
-  PhoneCall,
   Users,
   CheckSquare,
   Trash2,
@@ -46,7 +45,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { DisabledVoiceManager } from "@/lib/calls/disabled-voice-manager";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -1044,26 +1042,6 @@ export function MessageThread({
               {isRealtimeConnected ? "Tempo Real" : "Sincronizando"}
             </span>
           </div>
-
-          {/* Wootech Voice WebRTC Softphone Trigger */}
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              const phone = contact?.phone || '';
-              if (!phone) {
-                toast.error("Contato não possui número de telefone cadastrado");
-                return;
-              }
-              DisabledVoiceManager.getInstance().startCall(phone, displayName);
-            }}
-            className="h-8 gap-1.5 border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 hover:text-primary font-medium text-xs rounded-lg"
-            title="Ligar para o contato via WhatsApp"
-          >
-            <PhoneCall className="h-3.5 w-3.5 text-primary" />
-            <span className="hidden sm:inline">Ligar WhatsApp</span>
-          </Button>
 
           {/* Contact-panel toggle — visible on mobile and desktop */}
           {onToggleContactPanel && (

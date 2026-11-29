@@ -5,7 +5,6 @@
 # Repositório Principal: https://github.com/fluowai/woochat
 # Domínios: https://woochat.wootech.com.br e https://minhaapi.wootech.com.br
 # Motor WhatsApp: WAHA HTTP API
-# Motor VoIP: WaCalls (WhatsApp VoIP WebRTC em Go)
 # Motor Funis: WooFunnel Typebot (https://github.com/fluowai/woofunnel)
 # ==============================================================================
 
@@ -70,10 +69,6 @@ services:
       # Integração de Funis (WooFunnel / Typebot)
       - TYPEBOT_BUILDER_URL=https://builder.woocrm.wootech.com.br
       - TYPEBOT_VIEWER_URL=https://bot.woocrm.wootech.com.br
-
-      # Motor de Voz VoIP (WaCalls)
-      - WACALLS_BASE_URL=http://woocrm-wacalls:8080
-      - NEXT_PUBLIC_WACALLS_URL=https://calls.wootech.com.br
 
       # FreeLLM Proxy (IA)
       - FREELLM_BASE_URL=${FREELLM_BASE_URL:-https://free.wootech.com.br/v1}
@@ -155,49 +150,6 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
-
-  # ----------------------------------------------------------------------------
-  # 3. Motor Isolado de Voz: WaCalls (WhatsApp VoIP WebRTC em Go)
-  # ----------------------------------------------------------------------------
-  woocrm-wacalls:
-    image: ghcr.io/fluowai/wacallswoo:latest
-    networks:
-      - woo-network
-    command:
-      - -addr
-      - :8080
-      - -db
-      - /data/wacalls.db
-      - -static
-      - /app/client/dist
-    environment:
-      - WACALLS_ADDR=:8080
-      - WACALLS_DB=/data/wacalls.db
-      - WACALLS_STATIC=/app/client/dist
-      - TZ=America/Sao_Paulo
-    volumes:
-      - woocrm-wacalls-data:/data
-    deploy:
-      replicas: 1
-      restart_policy:
-        condition: any
-      labels:
-        - 'traefik.enable=true'
-        - 'traefik.docker.network=woo-network'
-        - 'traefik.http.routers.wacalls.rule=Host(`calls.wootech.com.br`) || Host(`calls.woocrm.wootech.com.br`)'
-        - 'traefik.http.routers.wacalls.entrypoints=websecure'
-        - 'traefik.http.routers.wacalls.tls=true'
-        - 'traefik.http.routers.wacalls.tls.certresolver=letsencrypt'
-        - 'traefik.http.routers.wacalls.service=wacalls'
-        - 'traefik.http.routers.wacalls.middlewares=wacalls-trusted-networks'
-        - 'traefik.http.middlewares.wacalls-trusted-networks.ipallowlist.sourcerange=${WACALLS_TRUSTED_CIDRS:-127.0.0.1/32}'
-        - 'traefik.http.services.wacalls.loadbalancer.server.port=8080'
-    healthcheck:
-      test: ['CMD', 'wget', '-qO-', 'http://localhost:8080/api/sessions']
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
 
   # 4. Cache & PubSub em Memória (Redis 7)
   # ----------------------------------------------------------------------------
@@ -446,8 +398,6 @@ networks:
 volumes:
   woocrm-waha-data:
     name: woocrm-waha-data
-  woocrm-wacalls-data:
-    name: woocrm-wacalls-data
   woocrm-redis-data:
     name: woocrm-redis-data
   typebot-db-data:

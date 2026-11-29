@@ -105,7 +105,6 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
         {/* Desktop alerts for new customer messages (opt-in via Settings →
             Your profile). Headless — renders nothing. */}
         <BrowserNotificationsListener />
-        {/* Wootech Voice WebRTC softphone drawer */}
         <Sidebar
           open={sidebarOpen}
           onClose={closeSidebar}

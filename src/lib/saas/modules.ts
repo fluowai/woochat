@@ -129,14 +129,6 @@ export const DEFAULT_MODULE_CATALOG: readonly ModuleCatalogMeta[] = [
     sortOrder: 100,
   },
   {
-    code: 'calls',
-    name: 'Chamadas e Voz',
-    description: 'Atendimento por voz e softphone integrado.',
-    category: 'channels',
-    isCore: false,
-    sortOrder: 145,
-  },
-  {
     code: 'reports_advanced',
     name: 'Relatórios avançados',
     description: 'Indicadores e análises avançadas.',

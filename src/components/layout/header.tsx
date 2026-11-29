@@ -7,7 +7,6 @@ import {
   LogOut,
   Menu,
   PanelLeft,
-  PhoneCall,
   Settings as SettingsIcon,
   User,
 } from 'lucide-react';
@@ -37,7 +36,6 @@ const pageTitles: Record<string, string> = {
   '/contacts': 'contacts',
   '/pipelines': 'pipelines',
   '/broadcasts': 'broadcasts',
-  '/calls': 'calls',
   '/channels': 'channels',
   '/automations': 'automations',
   '/flows': 'flows',
@@ -70,7 +68,6 @@ function getHeaderTitle(t: ReturnType<typeof useTranslations>, titleKey: string)
     contacts: 'Contatos',
     pipelines: 'Pipelines',
     broadcasts: 'Campanhas',
-    calls: 'Chamadas',
     channels: 'Canais',
     automations: 'Automações',
     settings: 'Configurações',
@@ -147,16 +144,6 @@ export function Header({
       </div>
 
       <div className="flex items-center gap-1.5 sm:gap-2">
-        {/* Wootech Voice Quick-Action */}
-        <Link
-          href="/calls"
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-500 shadow-sm transition-all hover:bg-emerald-500/20 hover:text-emerald-400"
-          title="Wootech Voice — Chamadas WhatsApp"
-          aria-label="Wootech Voice — Chamadas WhatsApp"
-        >
-          <PhoneCall className="h-4 w-4" />
-        </Link>
-
         <ModeToggle />
 
         <DropdownMenu>

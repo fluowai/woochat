@@ -19,7 +19,6 @@ import {
   Workflow,
   Radio,
   Settings,
-  PhoneCall,
   Lock,
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -336,23 +335,6 @@ export default function CompanyAdminPage() {
               <CardContent>
                 <Link href="/broadcasts" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'w-full' })}>
                   Ver Disparos
-                </Link>
-              </CardContent>
-            </Card>
-
-            <Card className="border-border bg-card">
-              <CardHeader>
-                <div className="flex items-center gap-2">
-                  <PhoneCall className="h-5 w-5 text-amber-500" />
-                  <CardTitle className="text-base">Wootech Voice (VoIP WhatsApp)</CardTitle>
-                </div>
-                <CardDescription>
-                  Discadora virtual e chamadas de áudio diretamente pelo navegador.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Link href="/calls" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'w-full' })}>
-                  Abrir Discador
                 </Link>
               </CardContent>
             </Card>

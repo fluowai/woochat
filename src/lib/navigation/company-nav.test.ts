@@ -37,11 +37,11 @@ describe('company sidebar navigation', () => {
   });
 
   it('keeps operator and coordinator links within their existing capabilities', () => {
-    const modules = ['calls', 'broadcasts', 'automations', 'ai_agents'] as const;
+    const modules = ['broadcasts', 'automations', 'ai_agents'] as const;
     for (const role of ['agent', 'viewer'] as const) {
       const hrefs = navigationFor(role, modules).map(({ href }) => href);
       expect(hrefs).toEqual([
-        '/inbox', '/notifications', '/settings?tab=quick-replies', '/calls',
+        '/inbox', '/notifications', '/settings?tab=quick-replies',
         '/contacts', '/agenda', '/voice-campaigns',
       ]);
     }
@@ -58,7 +58,7 @@ describe('company sidebar navigation', () => {
   it('keeps module-dependent links hidden until enabled and preserves vertical destinations', () => {
     const disabled = navigationFor('admin').map(({ href }) => href);
     for (const href of [
-      '/tasks', '/pipelines', '/prospecting', '/cadences', '/calls', '/voice-campaigns',
+      '/tasks', '/pipelines', '/prospecting', '/cadences', '/voice-campaigns',
       '/broadcasts', '/automations', '/flows', '/agents', '/modules',
     ]) {
       expect(disabled).not.toContain(href);

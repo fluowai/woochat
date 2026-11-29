@@ -78,22 +78,6 @@ const nextConfig: NextConfig = {
   // Harmless outside Docker: `next start` keeps working as before.
   output: "standalone",
 
-  // Serve the WaCalls SPA and its API through the CRM origin. This keeps the
-  // softphone inside the CRM and avoids the external calls.wootech.com.br
-  // certificate/access boundary.
-  async rewrites() {
-    const baseUrl = (process.env.WACALLS_BASE_URL || "http://woocrm-wacalls:8080").replace(/\/+$/, "");
-    return [
-      { source: "/wacalls", destination: `${baseUrl}/` },
-      { source: "/wacalls/:path*", destination: `${baseUrl}/:path*` },
-      { source: "/assets/:path*", destination: `${baseUrl}/assets/:path*` },
-      { source: "/worklets/:path*", destination: `${baseUrl}/worklets/:path*` },
-      { source: "/api/sessions/:path*", destination: `${baseUrl}/api/sessions/:path*` },
-      { source: "/api/events", destination: `${baseUrl}/api/events` },
-      { source: "/api/ice-config", destination: `${baseUrl}/api/ice-config` },
-    ];
-  },
-
   /**
    * Cross-origin dev access (Next.js 16).
    *

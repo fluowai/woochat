@@ -29,7 +29,6 @@ const PROTECTED_PATHS = [
   '/settings',
   '/platform',
   '/reseller',
-  '/calls',
   '/voice-campaigns',
   '/channels',
   '/modules',

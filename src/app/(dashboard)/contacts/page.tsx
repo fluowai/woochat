@@ -49,9 +49,7 @@ import {
   SlidersHorizontal,
   Filter,
   X,
-  PhoneCall,
 } from 'lucide-react';
-import { DisabledVoiceManager } from '@/lib/calls/disabled-voice-manager';
 import { ContactForm } from '@/components/contacts/contact-form';
 import { ContactDetailView } from '@/components/contacts/contact-detail-view';
 import { ImportModal } from '@/components/contacts/import-modal';
@@ -649,23 +647,6 @@ export default function ContactsPage() {
                   </TableCell>
                   <TableCell onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center gap-1 justify-end">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="text-muted-foreground hover:text-emerald-500 hover:bg-emerald-500/10"
-                        title="Ligar via WhatsApp"
-                        onClick={() => {
-                          if (!contact.phone) {
-                            toast.error("Contato sem número de WhatsApp cadastrado");
-                            return;
-                          }
-                          DisabledVoiceManager.getInstance().startCall(contact.phone, contact.name || contact.phone);
-                          toast.success(`Iniciando chamada WhatsApp para ${contact.name || contact.phone}`);
-                        }}
-                      >
-                        <PhoneCall className="size-4 text-emerald-500" />
-                      </Button>
                       <DropdownMenu>
                         <DropdownMenuTrigger
                           render={
@@ -683,21 +664,6 @@ export default function ContactsPage() {
                           align="end"
                           className="bg-popover border-border"
                         >
-                          <DropdownMenuItem
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (!contact.phone) {
-                                toast.error("Contato sem número de WhatsApp cadastrado");
-                                return;
-                              }
-                              DisabledVoiceManager.getInstance().startCall(contact.phone, contact.name || contact.phone);
-                              toast.success(`Iniciando chamada WhatsApp para ${contact.name || contact.phone}`);
-                            }}
-                            className="text-popover-foreground focus:bg-muted focus:text-foreground"
-                          >
-                            <PhoneCall className="size-4 text-emerald-500" />
-                            Ligar via WhatsApp
-                          </DropdownMenuItem>
                           <DropdownMenuItem
                             onClick={(e) => {
                               e.stopPropagation();

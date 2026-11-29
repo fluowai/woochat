@@ -13,7 +13,6 @@ import {
   LayoutDashboard,
   CalendarDays,
   MessageSquare,
-  PhoneCall,
   PhoneOutgoing,
   PlugZap,
   Radio,
@@ -121,15 +120,6 @@ export function buildCompanyNavItems({
     group: 'support',
   });
 
-  if (hasActiveModule('calls')) {
-    items.push({
-      href: '/calls',
-      labelKey: 'calls',
-      icon: PhoneCall,
-      moduleCode: 'calls',
-      group: 'support',
-    });
-  }
 
   items.push({
     href: '/contacts',
