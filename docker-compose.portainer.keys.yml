@@ -113,7 +113,7 @@ services:
   # 3. Motor Isolado de Voz: WaCalls (WhatsApp VoIP WebRTC em Go)
   # ----------------------------------------------------------------------------
   woocrm-wacalls:
-    image: ghcr.io/fluowai/wacalls:latest
+    image: ghcr.io/fluowai/wacallswoo:latest
     networks:
       - woo-network
     command:
