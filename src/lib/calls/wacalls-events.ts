@@ -58,11 +58,11 @@ function cleanExpired() {
 }
 
 /**
- * Waits for a QR code to be emitted by WaCalls for up to `timeoutMs` (default 5000ms).
+ * Waits for a QR code to be emitted by WaCalls for up to `timeoutMs` (default 20000ms).
  */
 export async function waitForWaCallsQr(
   sessionId: string,
-  timeoutMs = 5000
+  timeoutMs = 20000
 ): Promise<string | null> {
   ensureWaCallsListener();
 
@@ -146,8 +146,8 @@ async function startListenerLoop() {
         buffer = lines.pop() || '';
 
         for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            const jsonStr = line.slice(6).trim();
+          if (line.startsWith('data:')) {
+            const jsonStr = line.slice(5).trim();
             if (!jsonStr) continue;
 
             try {

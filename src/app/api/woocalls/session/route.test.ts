@@ -136,4 +136,18 @@ describe("WooCalls access and engine responses", () => {
     expect(body).not.toMatch(/foreign-line|private-qr|other-qr/);
     expect(body).toContain('"qr":true');
   });
+
+  it("accepts the first QR for a line created after the SSE stream opens", async () => {
+    mockFetch.mockResolvedValueOnce(Response.json({ sessions: [] }));
+    mockFetch.mockResolvedValueOnce(new Response([
+      `data: ${JSON.stringify({ type: "session-qr", sessionId: own.id, qr: "private-qr" })}\n\n`,
+    ].join("")));
+    mockFetch.mockResolvedValueOnce(Response.json({ sessions: [own] }));
+
+    const response = await events(request());
+    const body = await response.text();
+
+    expect(body).toContain(own.id);
+    expect(body).toContain('"qr":true');
+  });
 });
