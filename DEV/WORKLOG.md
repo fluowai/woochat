@@ -1,5 +1,11 @@
 # DEV/WORKLOG.md — o que mudou
 
+## 2026-11-28 — Paridade de entrada do WAHA
+
+- Novas conversas recebidas pelo WAHA usam o rodízio da conta quando a instância não tem um responsável humano configurado.
+- Conversas individuais recebidas pelo WAHA disparam `conversation.created` e `message.received` no n8n com os mesmos campos do webhook da Meta. O evento de mensagem exige um identificador estável e uma nova gravação no banco, evitando duplicidade em reentregas.
+- Testes cobrem encaminhamento, precedência do responsável configurado, reentregas, falhas de gravação, criação concorrente e exclusão de grupos e mensagens enviadas pelo celular do disparo para o n8n.
+
 ## 2026-11-28 — Navegação lateral da empresa
 
 - Organizados os destinos existentes em Atendimento, CRM, Campanhas/Automação, Canais, IA e Configurações, com rótulos em português, inglês, espanhol e coreano.

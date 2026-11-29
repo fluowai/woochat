@@ -2,6 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const state = vi.hoisted(() => ({
+  afterCallbacks: [] as Array<() => Promise<void>>,
+  dispatchN8nEvent: vi.fn(),
+  resolveNextRoundRobinAgent: vi.fn(),
+  failMessageWrite: false,
+  raceConversationInsert: false,
   channels: [
     {
       id: 'ch-vendas',
@@ -11,6 +16,7 @@ const state = vi.hoisted(() => ({
       phone_number_id: 'account_acct_1_vendas_01_aaaa1111',
       connection_state: 'disconnected',
       last_error: null as string | null,
+      human_fallback_user_id: null as string | null,
     },
     {
       id: 'ch-suporte',
@@ -20,11 +26,25 @@ const state = vi.hoisted(() => ({
       phone_number_id: 'account_acct_1_suporte_02_bbbb2222',
       connection_state: 'disconnected',
       last_error: null as string | null,
+      human_fallback_user_id: null as string | null,
     },
   ],
   contacts: [] as Array<Record<string, unknown>>,
   conversations: [] as Array<Record<string, unknown>>,
   messages: [] as Array<Record<string, unknown>>,
+}));
+
+vi.mock('next/server', async (importOriginal) => ({
+  ...await importOriginal<typeof import('next/server')>(),
+  after: (callback: () => Promise<void>) => state.afterCallbacks.push(callback),
+}));
+
+vi.mock('@/lib/n8n/dispatch', () => ({
+  dispatchN8nEvent: state.dispatchN8nEvent,
+}));
+
+vi.mock('@/lib/routing/round-robin', () => ({
+  resolveNextRoundRobinAgent: state.resolveNextRoundRobinAgent,
 }));
 
 vi.mock('@/lib/contacts/dedupe', () => ({
@@ -37,7 +57,7 @@ vi.mock('@/lib/contacts/dedupe', () => ({
       );
     }
   ),
-  isUniqueViolation: vi.fn(() => false),
+  isUniqueViolation: (error: { code: string } | null) => error?.code === '23505',
 }));
 
 vi.mock('@/lib/cadences/stop-on-reply', () => ({
@@ -76,7 +96,7 @@ vi.mock('@supabase/supabase-js', () => ({
                 c.account_id === filters.account_id &&
                 c.contact_id === filters.contact_id
             );
-            return Promise.resolve({ data: matched, error: null });
+            return Promise.resolve({ data: matched.map((row) => ({ ...row })), error: null });
           }
           return builder;
         },
@@ -90,23 +110,28 @@ vi.mock('@supabase/supabase-js', () => ({
           }
           return builder;
         },
-        upsert: async (row: Record<string, unknown>) => {
-          if (table === 'messages') {
+        upsert: (row: Record<string, unknown>, options: { ignoreDuplicates?: boolean }) => {
+          let inserted: { id: unknown }[] = [];
+          const error = state.failMessageWrite ? { message: 'write failed' } : null;
+          if (table === 'messages' && !error) {
             const idx = state.messages.findIndex(
               (m) =>
                 m.conversation_id === row.conversation_id &&
                 m.message_id === row.message_id
             );
             if (idx >= 0) {
-              state.messages[idx] = { ...state.messages[idx], ...row };
+              if (!options.ignoreDuplicates) {
+                state.messages[idx] = { ...state.messages[idx], ...row };
+              }
             } else {
-              state.messages.push({
-                id: `msg-${state.messages.length + 1}`,
-                ...row,
-              });
+              const id = `msg-${state.messages.length + 1}`;
+              state.messages.push({ id, ...row });
+              inserted = [{ id }];
             }
           }
-          return { data: row, error: null };
+          return Object.assign(Promise.resolve({ data: null, error }), {
+            select: () => Promise.resolve({ data: inserted, error }),
+          });
         },
         update: (row: Record<string, unknown>) => {
           pendingUpdate = row;
@@ -136,6 +161,10 @@ vi.mock('@supabase/supabase-js', () => ({
               ...pendingInsert,
             };
             state.conversations.push(created);
+            if (state.raceConversationInsert) {
+              Object.assign(created, { assigned_agent_id: 'agent-winner' });
+              return { data: null, error: { code: '23505' } };
+            }
             return { data: created, error: null };
           }
           return { data: null, error: null };
@@ -148,14 +177,124 @@ vi.mock('@supabase/supabase-js', () => ({
 
 import { POST } from './route';
 
+function receiveMessage(overrides: Record<string, unknown> = {}) {
+  return POST(new NextRequest('http://localhost:2109/api/whatsapp/webhooks/waha', {
+    method: 'POST',
+    headers: { 'x-waha-webhook-secret': 'test-secret-123' },
+    body: JSON.stringify({
+      event: 'message.any',
+      session: state.channels[0].phone_number_id,
+      payload: { id: 'waha-message-1', from: '5511999991111@c.us', body: 'Olá!', ...overrides },
+    }),
+  }));
+}
+
+async function flushAfterCallbacks() {
+  for (const callback of state.afterCallbacks.splice(0)) {
+    await callback();
+  }
+}
+
 describe('POST /api/whatsapp/webhooks/waha', () => {
   beforeEach(() => {
     vi.stubEnv('WAHA_WEBHOOK_SECRET', 'test-secret-123');
     state.channels[0].connection_state = 'disconnected';
     state.channels[1].connection_state = 'disconnected';
+    state.channels[0].human_fallback_user_id = null;
     state.contacts = [];
     state.conversations = [];
     state.messages = [];
+    state.afterCallbacks = [];
+    state.dispatchN8nEvent.mockReset();
+    state.resolveNextRoundRobinAgent.mockReset().mockResolvedValue(null);
+    state.failMessageWrite = false;
+    state.raceConversationInsert = false;
+  });
+
+  it('assigns a new direct inbound conversation and schedules the Meta n8n event payloads in order', async () => {
+    state.resolveNextRoundRobinAgent.mockResolvedValue('agent-next');
+
+    expect((await receiveMessage()).status).toBe(200);
+    expect(state.resolveNextRoundRobinAgent).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'acct-1');
+    expect(state.conversations[0]).toMatchObject({ assigned_agent_id: 'agent-next' });
+    expect(state.dispatchN8nEvent).not.toHaveBeenCalled();
+
+    await flushAfterCallbacks();
+
+    const thread = { conversation_id: 'conv-1', contact_id: 'contact-1' };
+    expect(state.dispatchN8nEvent.mock.calls).toEqual([
+      [expect.anything(), 'acct-1', 'conversation.created', thread],
+      [expect.anything(), 'acct-1', 'message.received', {
+        ...thread,
+        whatsapp_message_id: 'waha-message-1',
+        content_type: 'text',
+        text: 'Olá!',
+      }],
+    ]);
+  });
+
+  it('keeps the channel fallback ahead of round robin and emits once per distinct inbound message', async () => {
+    state.channels[0].human_fallback_user_id = 'agent-fallback';
+
+    await receiveMessage();
+    await receiveMessage();
+    await receiveMessage({ id: 'waha-message-2', body: 'Outra mensagem' });
+    await flushAfterCallbacks();
+
+    expect(state.resolveNextRoundRobinAgent).not.toHaveBeenCalled();
+    expect(state.conversations).toHaveLength(1);
+    expect(state.conversations[0]).toMatchObject({ assigned_agent_id: 'agent-fallback', unread_count: 2 });
+    expect(state.messages).toHaveLength(2);
+    expect(state.dispatchN8nEvent.mock.calls.map(([, , event, data]) => [event, data.whatsapp_message_id])).toEqual([
+      ['conversation.created', undefined],
+      ['message.received', 'waha-message-1'],
+      ['message.received', 'waha-message-2'],
+    ]);
+  });
+
+  it.each([null, '', '   ', { id: 'nested-id' }])('skips the n8n message event for an unstable WAHA ID (%j)', async (id) => {
+    expect((await receiveMessage({ id })).status).toBe(200);
+    await flushAfterCallbacks();
+
+    expect(state.messages).toHaveLength(1);
+    expect(state.dispatchN8nEvent).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'acct-1', 'conversation.created', {
+      conversation_id: 'conv-1', contact_id: 'contact-1',
+    });
+  });
+
+  it('retries a failed message write without re-emitting conversation creation', async () => {
+    state.failMessageWrite = true;
+    expect((await receiveMessage()).status).toBe(500);
+    await flushAfterCallbacks();
+    expect(state.dispatchN8nEvent.mock.calls.map(([, , event]) => event)).toEqual(['conversation.created']);
+
+    state.failMessageWrite = false;
+    expect((await receiveMessage()).status).toBe(200);
+    await flushAfterCallbacks();
+    expect(state.dispatchN8nEvent.mock.calls.map(([, , event]) => event)).toEqual(['conversation.created', 'message.received']);
+    expect(state.resolveNextRoundRobinAgent).toHaveBeenCalledTimes(1);
+    expect(state.conversations[0]).toMatchObject({ unread_count: 1 });
+  });
+
+  it('persists the message on the winning conversation after a concurrent insert', async () => {
+    state.raceConversationInsert = true;
+
+    expect((await receiveMessage()).status).toBe(200);
+    await flushAfterCallbacks();
+
+    expect(state.conversations).toHaveLength(1);
+    expect(state.conversations[0]).toMatchObject({ assigned_agent_id: 'agent-winner', unread_count: 1 });
+    expect(state.messages[0]).toMatchObject({ conversation_id: 'conv-1' });
+    expect(state.dispatchN8nEvent.mock.calls.map(([, , event]) => event)).toEqual(['message.received']);
+  });
+
+  it('keeps a phone-originated direct conversation outside inbound assignment and n8n', async () => {
+    expect((await receiveMessage({ fromMe: true, to: '5511999991111@c.us' })).status).toBe(200);
+    await flushAfterCallbacks();
+
+    expect(state.conversations[0]).toMatchObject({ assigned_agent_id: null, unread_count: 0 });
+    expect(state.resolveNextRoundRobinAgent).not.toHaveBeenCalled();
+    expect(state.dispatchN8nEvent).not.toHaveBeenCalled();
   });
 
   it('rejects requests with invalid webhook secret (401)', async () => {
@@ -422,6 +561,7 @@ describe('POST /api/whatsapp/webhooks/waha', () => {
       (m) => m.content_text === '[Lucas]: Olá grupo!'
     );
     expect(groupMsg).toBeDefined();
+    expect(state.afterCallbacks).toHaveLength(0);
     expect(groupMsg?.sender_type).toBe('customer');
     expect(
       (groupMsg?.metadata as Record<string, unknown>)?.is_group

@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
@@ -11,6 +11,8 @@ import { dispatchInboundToFlows } from '@/lib/flows/engine';
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply';
 import { dispatchInboundToEngine } from '@/lib/engine/inbound';
 import { transcribeAudio } from '@/lib/voice/voicebox-client';
+import { dispatchN8nEvent } from '@/lib/n8n/dispatch';
+import { resolveNextRoundRobinAgent } from '@/lib/routing/round-robin';
 
 function db() {
   return createClient(
@@ -562,8 +564,7 @@ export async function POST(request: NextRequest) {
     const nowIso = new Date().toISOString();
 
     // Resolve or create Conversation (linked to channel.id)
-    let conversationId: string | null = null;
-    const { data: existingConvRows } = await client
+    const findConversation = () => client
       .from('conversations')
       .select('id,unread_count')
       .eq('account_id', channel.account_id)
@@ -571,29 +572,25 @@ export async function POST(request: NextRequest) {
       .order('created_at', { ascending: true })
       .limit(1);
 
-    const existingConv = existingConvRows?.[0];
-    if (existingConv?.id) {
-      conversationId = existingConv.id;
-      const nextUnread = isOutboundFromPhone
-        ? (existingConv.unread_count ?? 0)
-        : (existingConv.unread_count ?? 0) + 1;
+    const { data: existingConvRows, error: findError } = await findConversation();
+    if (findError) {
+      return NextResponse.json({ error: 'Failed to resolve conversation' }, { status: 500 });
+    }
 
-      await client
-        .from('conversations')
-        .update({
-          status: 'open',
-          channel_id: channel.id,
-          last_message_text: previewText,
-          last_message_at: nowIso,
-          unread_count: nextUnread,
-          ...(channel.human_fallback_user_id && !isOutboundFromPhone
-            ? { assigned_agent_id: channel.human_fallback_user_id }
-            : {}),
-          updated_at: nowIso,
-        })
-        .eq('id', conversationId);
-    } else {
-      const { data: createdConv } = await client
+    let existingConv = existingConvRows?.[0];
+    let conversationId = existingConv?.id;
+    let conversationCreated = false;
+    if (!conversationId) {
+      let assignedAgentId: string | null = null;
+      if (!isOutboundFromPhone) {
+        assignedAgentId = channel.human_fallback_user_id ||
+          await resolveNextRoundRobinAgent(client, channel.account_id).catch((err) => {
+            console.error('[waha-webhook] round-robin assignment failed:', err);
+            return null;
+          });
+      }
+
+      const { data: createdConv, error: createError } = await client
         .from('conversations')
         .insert({
           account_id: channel.account_id,
@@ -603,14 +600,20 @@ export async function POST(request: NextRequest) {
           status: 'open',
           last_message_text: previewText,
           last_message_at: nowIso,
-          unread_count: isOutboundFromPhone ? 0 : 1,
-          assigned_agent_id: !isOutboundFromPhone
-            ? channel.human_fallback_user_id
-            : null,
+          unread_count: 0,
+          assigned_agent_id: assignedAgentId,
         })
         .select('id')
         .single();
-      conversationId = createdConv?.id ?? null;
+      if (isUniqueViolation(createError)) {
+        const { data: racedRows } = await findConversation();
+        existingConv = racedRows?.[0];
+      }
+      conversationId = createdConv?.id ?? existingConv?.id;
+      conversationCreated = Boolean(createdConv?.id);
+      if (!conversationId) {
+        return NextResponse.json({ error: 'Failed to create conversation' }, { status: 500 });
+      }
     }
 
     if (conversationId) {
@@ -651,12 +654,64 @@ export async function POST(request: NextRequest) {
       };
 
       const msgTable = client.from('messages');
-      if (externalMessageId && typeof msgTable.upsert === 'function') {
-        await msgTable.upsert(msgRow, {
-          onConflict: 'conversation_id,message_id',
+      const isDirectInbound = !isOutboundFromPhone && !isGroup;
+      const stableMessageId = typeof message.id === 'string' && message.id.trim()
+        ? message.id
+        : null;
+      // Only the delivery that inserts this message can emit message.received.
+      const shouldDeduplicate = isDirectInbound && stableMessageId !== null;
+      const { data: insertedRows, error: messageError } = shouldDeduplicate
+        ? await msgTable.upsert(msgRow, {
+            onConflict: 'conversation_id,message_id',
+            ignoreDuplicates: true,
+          }).select('id')
+        : externalMessageId
+          ? await msgTable.upsert(msgRow, { onConflict: 'conversation_id,message_id' })
+          : await msgTable.insert(msgRow);
+
+      const emitConversation = isDirectInbound && conversationCreated;
+      const emitMessage = !messageError && shouldDeduplicate && Boolean(insertedRows?.length);
+      if (emitConversation || emitMessage) {
+        after(async () => {
+          const thread = { conversation_id: conversationId, contact_id: contactId };
+          if (emitConversation) {
+            await dispatchN8nEvent(client, channel.account_id, 'conversation.created', thread);
+          }
+          if (emitMessage) {
+            await dispatchN8nEvent(client, channel.account_id, 'message.received', {
+              ...thread,
+              whatsapp_message_id: stableMessageId,
+              content_type: contentType,
+              text: deliveredText,
+            });
+          }
         });
-      } else {
-        await msgTable.insert(msgRow);
+      }
+
+      if (messageError) {
+        console.error('[waha-webhook] message persistence failed:', messageError);
+        return NextResponse.json({ error: 'Failed to persist message' }, { status: 500 });
+      }
+      if (shouldDeduplicate && !insertedRows?.length) {
+        return NextResponse.json({ accepted: true });
+      }
+
+      if (existingConv || !isOutboundFromPhone) {
+        const unreadCount = existingConv?.unread_count ?? 0;
+        await client
+          .from('conversations')
+          .update({
+            status: 'open',
+            channel_id: channel.id,
+            last_message_text: previewText,
+            last_message_at: nowIso,
+            unread_count: isOutboundFromPhone ? unreadCount : unreadCount + 1,
+            ...(channel.human_fallback_user_id && !isOutboundFromPhone
+              ? { assigned_agent_id: channel.human_fallback_user_id }
+              : {}),
+            updated_at: nowIso,
+          })
+          .eq('id', conversationId);
       }
 
       // Trigger cadence stop-on-reply (best-effort, inbound only)
@@ -688,7 +743,7 @@ export async function POST(request: NextRequest) {
             channelId: channel.id,
             message: {
               kind: 'text',
-          text: deliveredText || '',
+              text: deliveredText || '',
               meta_message_id: externalMessageId || '',
             },
             isFirstInboundMessage: (existingConv?.unread_count ?? 0) === 0,
