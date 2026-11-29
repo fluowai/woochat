@@ -8,6 +8,7 @@ import {
 
 const ALLOWED_PROVIDERS: MapsSearchProvider[] = [
   'auto',
+  'garimpo_rastro',
   'gosom',
   'scraper_kit',
   'serper',

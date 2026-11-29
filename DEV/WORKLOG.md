@@ -3133,3 +3133,11 @@ Formato: `[data] o quê · por quê · arquivos`.
   Typebot e n8n.
 - A recomendação mantém o WACRM como núcleo autoritativo e trata repositórios
   externos apenas como motores isolados atrás de adapters internos.
+# 2026-11-29 — Integração inicial do motor Rastro do Garimpo
+
+- Adicionado o provedor `garimpo_rastro` ao motor de prospecção existente.
+- O WACRM agora pode delegar buscas ao serviço Rastro por `RASTRO_URL` e `RASTRO_TOKEN`, preservando a normalização atual de leads, filtros por cidade/estado e o fallback controlado.
+- O provedor foi colocado antes dos scrapers antigos no modo automático quando está configurado, sem remover os provedores existentes.
+- Validação: `npm run typecheck` passou.
+- Próxima etapa: empacotar o serviço Rastro do Garimpo na stack Docker e transportar as capacidades de prévias, lista negra, skills e cobrança para o modelo multi-tenant do WACRM.
+

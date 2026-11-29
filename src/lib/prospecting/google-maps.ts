@@ -4,6 +4,7 @@ import { searchMinhaReceitaRadar } from './radar-service';
 
 export type MapsSearchProvider =
   | 'auto'
+  | 'garimpo_rastro'
   | 'gosom'
   | 'scraper_kit'
   | 'serper'
@@ -45,6 +46,81 @@ export interface SearchPlacesResponse {
   providerUsed: ResolvedMapsProvider;
   notice?: string;
   overpassQuery?: string;
+}
+
+/**
+ * Busca pelo Rastro, motor de navegador do Garimpo.
+ * O Rastro fica isolado como serviço porque mantém um perfil Chromium,
+ * fila de execução e controle de CAPTCHA/limite por hora.
+ */
+export async function searchViaGarimpoRastro(
+  options: SearchPlacesOptions,
+  config: { baseUrl: string; token: string }
+): Promise<SearchPlacesResponse> {
+  const baseUrl = config.baseUrl.replace(/\/+$/, '');
+  if (!baseUrl || !config.token) {
+    throw new ProspectingError(
+      'O motor Rastro do Garimpo não está configurado. Defina RASTRO_URL e RASTRO_TOKEN.',
+      503
+    );
+  }
+
+  const cidade = [options.city, options.state].filter(Boolean).join(' - ');
+  if (!cidade) {
+    throw new ProspectingError('Informe a cidade e o estado para usar o motor Rastro.', 400);
+  }
+
+  const endpoint = `${baseUrl}${options.query.trim() ? '/buscar' : '/vizinhos'}`;
+  const body = options.query.trim()
+    ? { nome: options.query.trim(), cidade }
+    : { tipo: options.query.trim(), cidade, limite: 20 };
+
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-rastro-token': config.token,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(100_000),
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new ProspectingError(`Não foi possível conectar ao Rastro do Garimpo: ${message}`, 502);
+  }
+
+  const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!response.ok) {
+    const reason = String(payload.detalhe || payload.motivo || `HTTP ${response.status}`);
+    const status = response.status === 429 ? 429 : response.status === 503 ? 503 : 502;
+    throw new ProspectingError(`O Rastro do Garimpo não concluiu a busca: ${reason}.`, status);
+  }
+
+  const places = (Array.isArray(payload.lugares) ? payload.lugares : [])
+    .map((item, index) => {
+      const place = (item || {}) as Record<string, unknown>;
+      const name = String(place.nome || '').trim();
+      if (!name) return null;
+      const rating = Number(place.nota);
+      const reviews = Number(place.totalAvaliacoes);
+      return {
+        placeId: String(place.placeId || `garimpo-rastro-${index}`),
+        name,
+        address: String(place.endereco || '').trim(),
+        phone: String(place.telefone || '').trim() || undefined,
+        website: String(place.site || '').trim() || undefined,
+        rating: Number.isFinite(rating) && rating > 0 ? rating : undefined,
+        totalRatings: Number.isFinite(reviews) && reviews > 0 ? reviews : undefined,
+        types: String(place.categoria || '').trim() ? [String(place.categoria).trim()] : [],
+        mapsUrl: String(place.linkMaps || '').trim() || undefined,
+        source: 'garimpo_rastro' as const,
+      };
+    })
+    .filter((place): place is NonNullable<typeof place> => place !== null);
+
+  return { places, providerUsed: 'garimpo_rastro' };
 }
 
 interface OsmTagRule {
@@ -1415,6 +1491,19 @@ export async function searchPlacesForTenant(
     ''
   ).trim();
 
+  const rastroUrl = String(
+    (configuredProvider === 'garimpo_rastro' ? cfg.baseUrl : '') ||
+    cfg.rastroUrl ||
+    process.env.RASTRO_URL ||
+    ''
+  ).trim();
+  const rastroToken = String(
+    (configuredProvider === 'garimpo_rastro' ? creds.token : '') ||
+    creds.rastroToken ||
+    process.env.RASTRO_TOKEN ||
+    ''
+  ).trim();
+
   const gosomUrl = String(
     (configuredProvider === 'gosom' ? cfg.baseUrl : '') ||
     cfg.gosomUrl ||
@@ -1438,6 +1527,8 @@ export async function searchPlacesForTenant(
     target = configuredProvider;
   } else if (scraperKitUrl) {
     target = 'scraper_kit';
+  } else if (rastroUrl && rastroToken) {
+    target = 'garimpo_rastro';
   } else if (gosomUrl) {
     target = 'gosom';
   } else if (serperKey) {
@@ -1453,6 +1544,11 @@ export async function searchPlacesForTenant(
 
   const runProvider = async (providerTarget: ResolvedMapsProvider): Promise<SearchPlacesResponse> => {
     switch (providerTarget) {
+      case 'garimpo_rastro':
+        return searchViaGarimpoRastro(options, {
+          baseUrl: rastroUrl || String(cfg.baseUrl || process.env.RASTRO_URL || '').trim(),
+          token: rastroToken,
+        }).then((result) => filterPlacesByRequestedLocation(result, options));
       case 'scraper_kit':
         return searchViaScraperKit(options, {
           baseUrl: scraperKitUrl || String(cfg.baseUrl || process.env.SCRAPER_KIT_URL || '').trim(),
