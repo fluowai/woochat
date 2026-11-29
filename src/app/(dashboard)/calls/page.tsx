@@ -14,7 +14,6 @@ import {
   AlertCircle,
   CheckCircle2,
   RefreshCw,
-  ExternalLink,
   QrCode,
   Trash2,
 } from 'lucide-react';
@@ -25,6 +24,7 @@ import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { WooCallsConnectModal } from '@/components/settings/woocalls-connect-modal';
 import { useCan } from '@/hooks/use-can';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 interface VoiceSession {
   id: string;
@@ -78,6 +78,7 @@ const MOCK_RECENT_CALLS: CallRecord[] = [
 ];
 
 function CallsContent() {
+  const [softphoneUrl, setSoftphoneUrl] = useState<string | null>(null);
   const canManageLines = useCan('edit-settings');
   const [phoneNumber, setPhoneNumber] = useState('');
 
@@ -183,18 +184,8 @@ function CallsContent() {
       return;
     }
 
-    const callsBaseUrl = process.env.NEXT_PUBLIC_WACALLS_URL || 'https://calls.wootech.com.br';
     const sessionParam = activeLine.id ? `&session=${encodeURIComponent(activeLine.id)}` : '';
-    const fullUrl = `${callsBaseUrl}?phone=${encodeURIComponent(target)}${sessionParam}`;
-
-    const popup = window.open(
-      fullUrl,
-      'WaCallsSoftphone',
-      'width=520,height=720,scrollbars=yes,resizable=yes'
-    );
-    if (!popup) {
-      window.location.href = fullUrl;
-    }
+    setSoftphoneUrl(`/wacalls/?phone=${encodeURIComponent(target)}${sessionParam}`);
   };
 
   return (
@@ -482,15 +473,9 @@ function CallsContent() {
                   </CardDescription>
                 </div>
 
-                <a
-                  href="https://calls.wootech.com.br"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground px-2.5 py-1 rounded-md border border-border bg-background"
-                >
-                  <span>Softphone WaCalls</span>
-                  <ExternalLink className="h-3 w-3" />
-                </a>
+                <span className="text-xs text-muted-foreground px-2.5 py-1 rounded-md border border-border bg-background">
+                  Softphone integrado
+                </span>
               </div>
             </CardHeader>
 
@@ -526,6 +511,22 @@ function CallsContent() {
           </Card>
         </div>
       </div>
+
+      <Dialog open={Boolean(softphoneUrl)} onOpenChange={(open) => !open && setSoftphoneUrl(null)}>
+        <DialogContent className="h-[90vh] w-[min(560px,calc(100vw-2rem))] max-w-none overflow-hidden p-0">
+          <DialogHeader className="sr-only">
+            <DialogTitle>Softphone WaCalls</DialogTitle>
+          </DialogHeader>
+          {softphoneUrl && (
+            <iframe
+              title="Softphone WaCalls"
+              src={softphoneUrl}
+              className="h-full w-full border-0"
+              allow="microphone; autoplay"
+            />
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Modal de Conexão com QR Code e Criação Nomeada */}
       <WooCallsConnectModal

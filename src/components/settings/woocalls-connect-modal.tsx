@@ -17,7 +17,6 @@ import {
   QrCode,
   Smartphone,
   PhoneCall,
-  ExternalLink,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -346,15 +345,6 @@ export function WooCallsConnectModal({
                   <span className="h-2 w-2 rounded-full bg-emerald-500"></span>
                   Sessão isolada de voz
                 </span>
-                <a
-                  href="https://calls.wootech.com.br"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 hover:underline"
-                >
-                  Abrir painel direto
-                  <ExternalLink className="h-3 w-3" />
-                </a>
               </div>
             </div>
           )}
