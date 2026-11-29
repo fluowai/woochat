@@ -17,4 +17,14 @@ conforme exigido pela licença.
 Modificações e acréscimos introduzidos pela Wootech (marca Woodesk
 Comercial, camada de provedores, hierarquia de revenda, licenciamento,
 segmentos, entre outros) permanecem licenciados sob os mesmos termos MIT.
+
+------------------------------------------------------------------------
+Também é incorporado como componente de prospecção o projeto Garimpo:
+
+    Garimpo — sistema open source de prospecção
+    Copyright (c) 2026 Matheus Mongarde
+    https://github.com/matheusmongarde/garimpo
+
+O código incorporado permanece sob a licença MIT original, preservada em
+`services/garimpo/LICENSE`.
 ------------------------------------------------------------------------

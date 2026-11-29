@@ -23,3 +23,27 @@
 3. Defina `GOSOM_SCRAPER_URL=http://woocrm-gmaps-scraper:8080`.
 4. Defina `OVERPASS_URL=http://woocrm-overpass/api/interpreter` após a inicialização do volume `overpass-db`.
 5. Defina `CNPJ_DATABASE_URL=postgresql://cnpj:<SENHA>@woocrm-cnpj-db:5432/cnpj` após executar o perfil ETL (`docker compose -f docker-compose.prospecting.yml --profile etl run --rm woocrm-cnpj-pipeline`).
+# Rastro do Garimpo na stack principal
+
+O motor de busca de mapas usado pelo WACRM pode ser executado na mesma stack
+Docker através do serviço `rastro` do `docker-compose.yml`.
+
+Defina no `.env.local`:
+
+```env
+RASTRO_TOKEN=um-token-longo-e-aleatorio
+RASTRO_LIMITE_HORA=20
+RASTRO_MAX_RESULTADOS=20
+```
+
+Depois suba a stack:
+
+```bash
+docker compose up -d --build app rastro
+```
+
+O app acessa o serviço internamente por `http://rastro:4310`. Em ambientes
+externos, não publique a porta do Rastro; ele deve ficar acessível somente
+pela rede interna do Compose. A busca usa `POST /buscar` com o cabeçalho
+`X-Rastro-Token` e trata respostas de CAPTCHA, limite e indisponibilidade como
+erros operacionais explícitos.
