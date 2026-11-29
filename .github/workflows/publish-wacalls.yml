@@ -6,7 +6,7 @@ on:
       upstream_ref:
         description: 'WaCalls branch, tag or commit'
         required: false
-        default: 'main'
+        default: '890b179'
         type: string
 
 permissions:
