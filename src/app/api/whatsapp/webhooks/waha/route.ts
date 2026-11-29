@@ -577,7 +577,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to resolve conversation' }, { status: 500 });
     }
 
-    let existingConv = existingConvRows?.[0];
+    let existingConv: NonNullable<typeof existingConvRows>[number] | undefined = existingConvRows?.[0];
     let conversationId = existingConv?.id;
     let conversationCreated = false;
     if (!conversationId) {
