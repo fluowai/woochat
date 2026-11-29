@@ -1,5 +1,11 @@
 # DEV/WORKLOG.md — o que mudou
 
+## 2026-11-28 — Navegação lateral da empresa
+
+- Organizados os destinos existentes em Atendimento, CRM, Campanhas/Automação, Canais, IA e Configurações, com rótulos em português, inglês, espanhol e coreano.
+- Adicionados atalhos para respostas rápidas, integrações, membros e roteamento nas abas de configurações. Os atalhos administrativos usam a permissão de administrador e os itens de módulos mantêm as condições existentes.
+- A aba indicada na URL determina o atalho ativo, com retorno a Configurações quando a aba não tem atalho visível para o perfil.
+
 ## 2026-11-28 — Agenda nativa multi-nicho
 
 - Criada a base aditiva de agenda com serviços, profissionais, vínculo futuro entre ambos e disponibilidade semanal por profissional, com isolamento por conta/RLS em `119_native_scheduling.sql`.

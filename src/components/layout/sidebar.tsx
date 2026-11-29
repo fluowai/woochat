@@ -35,6 +35,8 @@ import {
 import type { AccountRole } from "@/lib/auth/roles";
 import {
   buildCompanyNavItems,
+  COMPANY_NAV_GROUP_LABELS,
+  getActiveCompanyNavHref,
   type CompanyNavGroup,
 } from "@/lib/navigation/company-nav";
 
@@ -110,13 +112,11 @@ import {
 
 interface NavItem {
   href: string;
-  labelKey: string;
+  labelKey?: string;
+  label?: string;
   icon: typeof LayoutDashboard;
-  /**
-   * When true, the nav row renders a small "Beta" chip after the label.
-   * Purely informational — doesn't affect routing or access.
-   */
   beta?: boolean;
+  group?: CompanyNavGroup;
 }
 
 interface SidebarProps {
@@ -175,7 +175,7 @@ export function Sidebar({
     return activeContext;
   }, [impersonation.isImpersonating, resellerImpersonation.isImpersonating, pathname, isMegaAdmin, isSuperAdmin, activeContext]);
 
-  const visibleNavItems = useMemo(() => {
+  const visibleNavItems = useMemo<NavItem[]>(() => {
     // 1. Mega Admin in platform context (Governança Global e Infraestrutura SaaS)
     if (isMegaAdmin && effectiveContext === "platform" && !impersonation.isImpersonating) {
       return [
@@ -187,14 +187,7 @@ export function Sidebar({
         { href: "/platform/freellm", labelKey: "platformFreeLlm", icon: Bot },
         { href: "/platform/modules", label: "Módulos & Clínica IA", icon: SlidersHorizontal },
         { href: "/platform/audit", labelKey: "platformAudit", icon: Activity },
-      ] as Array<{
-        href: string;
-        labelKey?: string;
-        label?: string;
-        icon: typeof LayoutDashboard;
-        beta?: boolean;
-        group?: CompanyNavGroup;
-      }>;
+      ];
     }
 
     // 2. Super Admin in reseller context
@@ -224,18 +217,14 @@ export function Sidebar({
     hasActiveModule,
   ]);
 
-  const visibleBottomItems = useMemo(() => {
-    if (effectiveContext === "platform" || effectiveContext === "reseller") {
-      return [{ href: "/settings", labelKey: "settings", icon: Settings }];
-    }
-    if (canManageMembers || canEditSettings) {
-      return [
-        { href: "/settings?tab=segment", labelKey: "customizeModules", icon: SlidersHorizontal },
-        { href: "/settings", labelKey: "settings", icon: Settings },
-      ];
-    }
-    return [];
-  }, [effectiveContext, canManageMembers, canEditSettings]);
+  const isCompany = effectiveContext === "company";
+  const visibleBottomItems = isCompany
+    ? []
+    : [{ href: "/settings", labelKey: "settings", icon: Settings }];
+  const currentTab = searchParams.get("tab");
+  const activeCompanyHref = isCompany
+    ? getActiveCompanyNavHref(pathname, currentTab, visibleNavItems)
+    : undefined;
   // Only surface the account-name strip when it actually carries
   // information. A solo user's personal account is named after them
   // (the 017 signup trigger seeds it from `full_name`), so showing it
@@ -441,16 +430,15 @@ export function Sidebar({
           <ul className="flex flex-col gap-1">
             {visibleNavItems.map((item, idx) => {
               const isRootPlatform = item.href === "/platform";
-              const isRootDashboard = item.href === "/dashboard";
-              const isRootAdmin = item.href === "/admin";
               const isRootReseller = item.href === "/reseller";
 
               const [itemPath, itemQuery] = item.href.split("?");
               const itemSection = new URLSearchParams(itemQuery).get("section");
               const currentSection = searchParams.get("section") || "overview";
-              const isActive =
-                (itemPath === "/reseller" && pathname === "/reseller" && (!itemSection || itemSection === currentSection)) ||
-                (!itemSection && (pathname === itemPath || (!isRootDashboard && !isRootAdmin && !isRootPlatform && !isRootReseller && pathname.startsWith(itemPath))));
+              const isActive = isCompany
+                ? item.href === activeCompanyHref
+                : (itemPath === "/reseller" && pathname === "/reseller" && (!itemSection || itemSection === currentSection)) ||
+                  (!itemSection && (pathname === itemPath || (!isRootPlatform && !isRootReseller && pathname.startsWith(itemPath))));
 
               const showUnreadDot =
                 item.href === "/inbox" && totalUnread > 0 && !isActive;
@@ -464,32 +452,27 @@ export function Sidebar({
 
               const label = item.label ?? t(item.labelKey as string);
               const prevGroup = idx > 0 ? visibleNavItems[idx - 1]?.group : undefined;
-              const showGroupDivider =
-                effectiveContext === "company" &&
-                item.group &&
-                idx > 0 &&
-                item.group !== prevGroup;
               const groupLabelKey =
-                item.group === "sales"
-                  ? "groupSales"
-                  : item.group === "automation"
-                    ? "groupAutomation"
-                    : null;
+                isCompany && item.group && item.group !== prevGroup
+                  ? COMPANY_NAV_GROUP_LABELS[item.group]
+                  : undefined;
 
               return (
                 <li key={item.href}>
-                  {showGroupDivider && (
-                    <div className="my-2 border-t border-border/60 pt-2">
-                      {!collapsed && groupLabelKey ? (
-                        <p className="px-3 pb-1 text-[10px] font-semibold tracking-wider text-muted-foreground/80 uppercase">
+                  {groupLabelKey && (
+                    <div className={cn(idx > 0 && "my-2 border-t border-border/60 pt-2")}>
+                      {!collapsed && (
+                        <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                           {t(groupLabelKey)}
                         </p>
-                      ) : null}
+                      )}
                     </div>
                   )}
                   <Link
                     href={item.href}
                     title={collapsed ? label : undefined}
+                    aria-current={isCompany && isActive ? "page" : undefined}
+                    onNavigate={isCompany ? onClose : undefined}
                     className={cn(
                       // Taller on mobile so fingers can hit the row reliably (≥44px).
                       "group relative flex items-center rounded-lg text-sm font-medium transition-all duration-200 lg:py-2",
@@ -547,12 +530,7 @@ export function Sidebar({
               <div className="my-3 border-t border-border" />
               <ul className="flex flex-col gap-1">
                 {visibleBottomItems.map((item) => {
-                  const [itemPath, itemQuery] = item.href.split("?");
-                  const itemTab = new URLSearchParams(itemQuery).get("tab");
-                  const currentTab = searchParams.get("tab");
-                  const isActive = itemTab
-                    ? pathname === itemPath && currentTab === itemTab
-                    : pathname.startsWith(itemPath) && currentTab !== "segment";
+                  const isActive = pathname.startsWith(item.href) && currentTab !== "segment";
                   const label = t(item.labelKey as string);
                   return (
                     <li key={item.href}>

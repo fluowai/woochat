@@ -75,9 +75,17 @@
     "prospecting": "B2B 발굴",
     "cadences": "케이던스",
     "customizeModules": "모듈 맞춤 설정",
-    "groupMain": "기본",
-    "groupSales": "영업",
-    "groupAutomation": "자동화 및 AI"
+    "agenda": "일정",
+    "quickReplies": "빠른 답장",
+    "integrations": "연동",
+    "members": "팀원",
+    "routing": "라우팅 및 SLA",
+    "groupSupport": "고객 지원",
+    "groupCrm": "CRM",
+    "groupCampaigns": "캠페인/자동화",
+    "groupChannels": "채널",
+    "groupAi": "AI",
+    "groupSettings": "설정"
   },
   "Header": {
     "dashboard": "대시보드",

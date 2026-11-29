@@ -75,9 +75,17 @@
     "prospecting": "Prospecção B2B",
     "cadences": "Cadências",
     "customizeModules": "Personalizar módulos",
-    "groupMain": "Principal",
-    "groupSales": "Comercial",
-    "groupAutomation": "Automação & IA"
+    "agenda": "Agenda",
+    "quickReplies": "Respostas rápidas",
+    "integrations": "Integrações",
+    "members": "Membros da equipe",
+    "routing": "Roteamento e SLA",
+    "groupSupport": "Atendimento",
+    "groupCrm": "CRM",
+    "groupCampaigns": "Campanhas/Automação",
+    "groupChannels": "Canais",
+    "groupAi": "IA",
+    "groupSettings": "Configurações"
   },
   "Header": {
     "dashboard": "Painel",

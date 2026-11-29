@@ -15,23 +15,38 @@ import {
   MessageSquare,
   PhoneCall,
   PhoneOutgoing,
+  PlugZap,
   Radio,
+  Route,
+  Settings,
+  SlidersHorizontal,
   Scissors,
   ShieldCheck,
   Smartphone,
   Store,
   Users,
+  UsersRound,
   Workflow,
   Zap,
   type LucideIcon,
 } from 'lucide-react';
+import { resolveSection } from '@/components/settings/settings-sections';
 import type { ModuleCode } from '@/lib/saas/modules';
 import {
   VERTICAL_MODULES,
   type VerticalModuleCode,
 } from '@/lib/verticals/catalog';
 
-export type CompanyNavGroup = 'main' | 'sales' | 'automation';
+export const COMPANY_NAV_GROUP_LABELS = {
+  support: 'groupSupport',
+  crm: 'groupCrm',
+  campaigns: 'groupCampaigns',
+  channels: 'groupChannels',
+  ai: 'groupAi',
+  settings: 'groupSettings',
+} as const;
+
+export type CompanyNavGroup = keyof typeof COMPANY_NAV_GROUP_LABELS;
 
 export interface CompanyNavItem {
   href: string;
@@ -74,14 +89,14 @@ export function buildCompanyNavItems({
       href: '/admin',
       labelKey: 'admin',
       icon: ShieldCheck,
-      group: 'main',
+      group: 'support',
       adminOnly: true,
     });
     items.push({
       href: '/dashboard',
       labelKey: 'dashboard',
       icon: LayoutDashboard,
-      group: 'main',
+      group: 'support',
       adminOnly: true,
     });
   }
@@ -91,20 +106,37 @@ export function buildCompanyNavItems({
     labelKey: 'inbox',
     icon: MessageSquare,
     moduleCode: 'inbox',
-    group: 'main',
+    group: 'support',
   });
   items.push({
     href: '/notifications',
     labelKey: 'notifications',
     icon: Bell,
-    group: 'main',
+    group: 'support',
   });
+  items.push({
+    href: '/settings?tab=quick-replies',
+    labelKey: 'quickReplies',
+    icon: Zap,
+    group: 'support',
+  });
+
+  if (hasActiveModule('calls')) {
+    items.push({
+      href: '/calls',
+      labelKey: 'calls',
+      icon: PhoneCall,
+      moduleCode: 'calls',
+      group: 'support',
+    });
+  }
+
   items.push({
     href: '/contacts',
     labelKey: 'contacts',
     icon: Users,
     moduleCode: 'crm',
-    group: 'main',
+    group: 'crm',
   });
 
   if (hasActiveModule('tasks')) {
@@ -113,7 +145,7 @@ export function buildCompanyNavItems({
       labelKey: 'tasks',
       icon: ClipboardList,
       moduleCode: 'tasks',
-      group: 'main',
+      group: 'crm',
     });
   }
 
@@ -123,14 +155,14 @@ export function buildCompanyNavItems({
       labelKey: 'pipelines',
       icon: GitBranch,
       moduleCode: 'crm',
-      group: 'main',
+      group: 'crm',
     });
   }
   items.push({
     href: '/agenda',
-    label: 'Agenda',
+    labelKey: 'agenda',
     icon: CalendarDays,
-    group: 'main',
+    group: 'crm',
   });
 
   // Dynamic vertical module entry:
@@ -147,25 +179,24 @@ export function buildCompanyNavItems({
       label: onlyVertical.name,
       icon: VERTICAL_ICONS[onlyVertical.code] ?? Boxes,
       moduleCode: onlyVertical.code,
-      group: 'main',
+      group: 'crm',
     });
   } else if (activeVerticals.length > 1) {
     items.push({
       href: '/modules',
       labelKey: 'modules',
       icon: Boxes,
-      group: 'main',
+      group: 'crm',
     });
   }
 
-  // Sales / outbound group
   if (hasActiveModule('prospecting')) {
     items.push({
       href: '/prospecting',
       labelKey: 'prospecting',
       icon: Compass,
       moduleCode: 'prospecting',
-      group: 'sales',
+      group: 'crm',
     });
   }
   if (hasActiveModule('cadences')) {
@@ -174,28 +205,20 @@ export function buildCompanyNavItems({
       labelKey: 'cadences',
       icon: FastForward,
       moduleCode: 'cadences',
-      group: 'sales',
+      group: 'campaigns',
     });
   }
   if (hasActiveModule('calls')) {
-    items.push({
-      href: '/calls',
-      labelKey: 'calls',
-      icon: PhoneCall,
-      moduleCode: 'calls',
-      group: 'sales',
-    });
     items.push({
       href: '/voice-campaigns',
       labelKey: 'voiceCampaigns',
       icon: PhoneOutgoing,
       moduleCode: 'calls',
-      group: 'sales',
+      group: 'campaigns',
       beta: true,
     });
   }
 
-  // Automation, channels & AI group (admin+)
   if (isAdminPlus) {
     if (hasActiveModule('broadcasts')) {
       items.push({
@@ -203,24 +226,17 @@ export function buildCompanyNavItems({
         labelKey: 'broadcasts',
         icon: Radio,
         moduleCode: 'broadcasts',
-        group: 'automation',
+        group: 'campaigns',
         adminOnly: true,
       });
     }
-    items.push({
-      href: '/channels',
-      labelKey: 'channels',
-      icon: Smartphone,
-      group: 'automation',
-      adminOnly: true,
-    });
     if (hasActiveModule('automations')) {
       items.push({
         href: '/automations',
         labelKey: 'automations',
         icon: Zap,
         moduleCode: 'automations',
-        group: 'automation',
+        group: 'campaigns',
         adminOnly: true,
       });
     }
@@ -230,22 +246,87 @@ export function buildCompanyNavItems({
         labelKey: 'flows',
         icon: Workflow,
         moduleCode: 'flows',
-        group: 'automation',
+        group: 'campaigns',
         adminOnly: true,
         beta: true,
       });
     }
+    items.push({
+      href: '/channels',
+      labelKey: 'channels',
+      icon: Smartphone,
+      group: 'channels',
+      adminOnly: true,
+    });
     if (hasActiveModule('ai_agents')) {
       items.push({
         href: '/agents',
         labelKey: 'aiAgents',
         icon: Bot,
         moduleCode: 'ai_agents',
-        group: 'automation',
+        group: 'ai',
         adminOnly: true,
       });
     }
+    items.push({
+      href: '/settings',
+      labelKey: 'settings',
+      icon: Settings,
+      group: 'settings',
+      adminOnly: true,
+    });
+    items.push({
+      href: '/settings?tab=segment',
+      labelKey: 'customizeModules',
+      icon: SlidersHorizontal,
+      group: 'settings',
+      adminOnly: true,
+    });
+  }
+
+  if (canManageMembers) {
+    items.push(
+      {
+        href: '/settings?tab=integrations',
+        labelKey: 'integrations',
+        icon: PlugZap,
+        group: 'settings',
+        adminOnly: true,
+      },
+      {
+        href: '/settings?tab=members',
+        labelKey: 'members',
+        icon: UsersRound,
+        group: 'settings',
+        adminOnly: true,
+      },
+      {
+        href: '/settings?tab=routing',
+        labelKey: 'routing',
+        icon: Route,
+        group: 'settings',
+        adminOnly: true,
+      },
+    );
   }
 
   return items;
+}
+
+export function getActiveCompanyNavHref(
+  pathname: string,
+  tab: string | null,
+  items: readonly Pick<CompanyNavItem, 'href'>[],
+): string | undefined {
+  if (pathname === '/settings') {
+    const settingsHref = `/settings?tab=${resolveSection(tab)}`;
+    return items.find(({ href }) => href === settingsHref)?.href
+      ?? items.find(({ href }) => href === '/settings')?.href;
+  }
+
+  return items.find(({ href }) => {
+    if (pathname === href) return true;
+    if (href === '/admin' || href === '/dashboard') return false;
+    return pathname.startsWith(`${href}/`);
+  })?.href;
 }
