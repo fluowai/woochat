@@ -12,6 +12,7 @@ import { resolveTenantByHost } from '@/lib/tenancy/tenant-resolver';
 
 const PROTECTED_PATHS = [
   '/dashboard',
+  '/agenda',
   '/admin',
   '/inbox',
   '/contacts',
