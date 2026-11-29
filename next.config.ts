@@ -90,6 +90,7 @@ const nextConfig: NextConfig = {
       { source: "/worklets/:path*", destination: `${baseUrl}/worklets/:path*` },
       { source: "/api/sessions/:path*", destination: `${baseUrl}/api/sessions/:path*` },
       { source: "/api/events", destination: `${baseUrl}/api/events` },
+      { source: "/api/ice-config", destination: `${baseUrl}/api/ice-config` },
     ];
   },
 
