@@ -24,7 +24,6 @@ import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { WooCallsConnectModal } from '@/components/settings/woocalls-connect-modal';
 import { useCan } from '@/hooks/use-can';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 interface VoiceSession {
   id: string;
@@ -185,7 +184,7 @@ function CallsContent() {
     }
 
     const sessionParam = activeLine.id ? `&session=${encodeURIComponent(activeLine.id)}` : '';
-    setSoftphoneUrl(`/wacalls/?phone=${encodeURIComponent(target)}${sessionParam}`);
+    setSoftphoneUrl(`/wacalls/?embed=1&phone=${encodeURIComponent(target)}${sessionParam}`);
   };
 
   return (
@@ -512,21 +511,22 @@ function CallsContent() {
         </div>
       </div>
 
-      <Dialog open={Boolean(softphoneUrl)} onOpenChange={(open) => !open && setSoftphoneUrl(null)}>
-      <DialogContent className="h-[min(92vh,900px)] w-[min(1180px,calc(100vw-2rem))] max-w-none overflow-hidden p-0">
-          <DialogHeader className="sr-only">
-            <DialogTitle>Softphone WaCalls</DialogTitle>
-          </DialogHeader>
-          {softphoneUrl && (
+      {softphoneUrl && (
+        <Card className="border-emerald-500/30 bg-card/80 shadow-sm">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+            <CardTitle className="text-base">Softphone integrado</CardTitle>
+            <Button variant="ghost" size="sm" onClick={() => setSoftphoneUrl(null)}>Fechar</Button>
+          </CardHeader>
+          <CardContent className="p-0">
             <iframe
-              title="Softphone WaCalls"
+              title="Softphone WaCalls integrado"
               src={softphoneUrl}
-              className="h-full w-full border-0"
+              className="h-[min(760px,75vh)] w-full border-0"
               allow="microphone; autoplay"
             />
-          )}
-        </DialogContent>
-      </Dialog>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Modal de Conexão com QR Code e Criação Nomeada */}
       <WooCallsConnectModal
