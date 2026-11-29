@@ -42,7 +42,16 @@ export async function getPaymentCredentials(scope: PaymentScope, resellerId?: st
   const db = admin();
   let query = db.from('platform_payment_connections').select('*').eq('scope_type', scope);
   query = scope === 'platform' ? query.is('reseller_id', null) : query.eq('reseller_id', resellerId ?? '');
-  const { data } = await query.maybeSingle();
+  const { data, error } = await query.maybeSingle();
+  if (error) throw new Error(error.message);
   if (!data) return null;
   return { id: data.id, provider: data.provider as PaymentProvider, environment: data.environment, credentials: decryptIntegrationCredentials(data.credentials_encrypted, encryptionKey(scope, data.reseller_id)) as Record<string, unknown>, config: data.config as Record<string, unknown> };
+}
+
+export async function getCheckoutCredentials(connectionId: string, provider: PaymentProvider, environment: string) {
+  const { data, error } = await admin().from('platform_payment_connections')
+    .select('scope_type, reseller_id, credentials_encrypted')
+    .eq('id', connectionId).eq('provider', provider).eq('environment', environment).single();
+  if (error || !data) throw new Error('Conexão de pagamento do checkout indisponível.');
+  return decryptIntegrationCredentials(data.credentials_encrypted, encryptionKey(data.scope_type, data.reseller_id));
 }

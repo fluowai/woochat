@@ -1,21 +1,31 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-import { applyApprovedCheckout } from '@/lib/platform/billing';
-
-function db() { return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { autoRefreshToken: false, persistSession: false } }); }
+import { applyApprovedCheckout, BillingInputError } from '@/lib/platform/billing';
 
 export async function POST(request: Request, context: { params: Promise<{ provider: string }> }) {
   const { provider } = await context.params;
-  if (!['mercadopago', 'pagbank'].includes(provider)) return NextResponse.json({ error: 'Provider não suportado.' }, { status: 422 });
-  const body = await request.json().catch(() => ({}));
-  const providerEventId = String(body.id || body.event_id || body.data?.id || '');
-  if (!providerEventId) return NextResponse.json({ received: true });
-  const admin = db();
-  const { error: eventError } = await admin.from('payment_webhook_events').insert({ provider, provider_event_id: providerEventId, payload: body });
-  if (eventError?.code === '23505') return NextResponse.json({ received: true, duplicate: true });
-  if (eventError) return NextResponse.json({ error: 'Não foi possível registrar o evento.' }, { status: 500 });
-  const externalId = String(body.data?.id || body.id);
-  const result = await applyApprovedCheckout(provider, externalId, body);
-  await admin.from('payment_webhook_events').update({ processed_at: new Date().toISOString() }).eq('provider', provider).eq('provider_event_id', providerEventId);
-  return NextResponse.json({ received: true, applied: result.applied });
+  if (provider !== 'mercadopago' && provider !== 'pagbank') {
+    return NextResponse.json({ error: 'Provedor não suportado.' }, { status: 422 });
+  }
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ error: 'Evento inválido.' }, { status: 400 });
+  }
+  if (provider === 'mercadopago' && body.type && body.type !== 'payment') {
+    return NextResponse.json({ received: true, applied: false });
+  }
+  const checkoutId = provider === 'mercadopago' ? new URL(request.url).searchParams.get('checkout') : body.reference_id;
+  const resourceId = provider === 'mercadopago' ? body.data?.id : body.id;
+  if (typeof checkoutId !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(checkoutId) ||
+      !(typeof resourceId === 'string' || Number.isSafeInteger(resourceId)) ||
+      !(provider === 'mercadopago' ? /^\d+$/ : /^ORDE_[\da-z-]+$/i).test(String(resourceId))) {
+    return NextResponse.json({ error: 'Referência de checkout ou pagamento inválida.' }, { status: 422 });
+  }
+  try {
+    const result = await applyApprovedCheckout(provider, checkoutId, String(resourceId));
+    return NextResponse.json({ received: true, ...result });
+  } catch (err) {
+    if (err instanceof BillingInputError) return NextResponse.json({ error: err.message }, { status: 422 });
+    console.error('[billing webhook]', err);
+    return NextResponse.json({ error: 'Conciliação temporariamente indisponível.' }, { status: 503 });
+  }
 }
