@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
     const encoder = new TextEncoder();
     const filtered = upstream.body.pipeThrough(new TextDecoderStream()).pipeThrough(
       new TransformStream<string, Uint8Array>({
-        transform(chunk, controller) {
+        async transform(chunk, controller) {
           buffer += chunk;
           const lines = buffer.split(/\r?\n/);
           buffer = lines.pop() ?? "";
