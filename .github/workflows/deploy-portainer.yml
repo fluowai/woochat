@@ -29,6 +29,11 @@ on:
       - 'tsconfig.json'
       - 'Dockerfile'
       - 'docker-compose.portainer.yml'
+      - 'docker-compose.portainer.keys.yml'
+      - 'docker-compose.yml'
+      - 'services/garimpo/**'
+      - 'supabase/migrations/**'
+      - 'supabase/ci/**'
       - 'scripts/portainer-deploy.sh'
       - '.github/workflows/deploy-portainer.yml'
   workflow_dispatch:
@@ -59,7 +64,7 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
