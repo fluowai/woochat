@@ -1,0 +1,55 @@
+name: Publish current WaCalls image
+
+on:
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: 'WaCalls branch, tag or commit'
+        required: false
+        default: 'main'
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/fluowai/wacalls
+    steps:
+      - name: Checkout build files
+        uses: actions/checkout@v4
+
+      - name: Checkout upstream WaCalls
+        uses: actions/checkout@v4
+        with:
+          repository: JotaDev66/WaCalls
+          ref: ${{ inputs.upstream_ref }}
+          path: wacalls-src
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Sign in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish
+        uses: docker/build-push-action@v6
+        with:
+          context: ./wacalls-src
+          file: ./docker/wacalls/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/JotaDev66/WaCalls
+            org.opencontainers.image.revision=${{ inputs.upstream_ref }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
