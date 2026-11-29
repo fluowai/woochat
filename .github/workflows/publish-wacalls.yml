@@ -25,7 +25,7 @@ jobs:
       - name: Checkout upstream WaCalls
         uses: actions/checkout@v4
         with:
-          repository: JotaDev66/WaCalls
+          repository: fluowai/wacallswoo
           ref: ${{ inputs.upstream_ref }}
           path: wacalls-src
 
@@ -49,7 +49,7 @@ jobs:
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:sha-${{ github.sha }}
           labels: |
-            org.opencontainers.image.source=https://github.com/JotaDev66/WaCalls
+            org.opencontainers.image.source=https://github.com/fluowai/wacallswoo
             org.opencontainers.image.revision=${{ inputs.upstream_ref }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
