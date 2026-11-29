@@ -185,6 +185,13 @@ export default function PlatformAdminPage() {
           <span>Planos & Cotas</span>
         </Link>
         <Link
+          href="/platform/whatsapp-api"
+          className="bg-orange-500/10 text-orange-700 hover:bg-orange-500/20 flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all dark:text-orange-300"
+        >
+          <Radio className="h-3.5 w-3.5" />
+          <span>Minha API — Planos & Revendas</span>
+        </Link>
+        <Link
           href="/platform/payment-connections"
           className="bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all"
         >

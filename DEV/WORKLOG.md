@@ -3105,3 +3105,19 @@ Formato: `[data] o quê · por quê · arquivos`.
 - A autenticação da API pública agora exige assinatura WooAPI ativa/trial e aplica o limite de requisições por minuto do plano.
 - O WAHA continua compartilhado pela stack existente; a separação é de produto, domínio, entitlement e permissões, não de infraestrutura.
 - Migração 118 aplicada no Supabase com sucesso; verificado catálogo com 3 planos, 3 conjuntos de limites e as tabelas de assinaturas/consumo.
+
+# Mega Admin — gestão independente de revenda Minha API — 2026-11-28
+
+- Criada a área `/platform/whatsapp-api` no Mega Admin, separada da gestão de planos CRM.
+- Adicionada a tabela `whatsapp_api_reseller_settings` para habilitar/suspender o produto por revenda, definir plano padrão e margem comercial.
+- Criada a API administrativa `/api/platform/whatsapp-api` para listar planos/revendas e salvar a configuração API-only.
+- Migração 121 aplicada no Supabase e verificada.
+
+# Planejamento — paridade funcional com a ZapData — 2026-11-28
+
+- Criado `DEV/PLAN_IMPLEMENTACAO_PARIDADE_ZAPDATA.md` com roadmap em oito fases,
+  arquitetura dos painéis laterais, contratos de provider/webhook, critérios de
+  aceite, riscos e estratégia de adoção de WAHA, Evolution API, Chatwoot,
+  Typebot e n8n.
+- A recomendação mantém o WACRM como núcleo autoritativo e trata repositórios
+  externos apenas como motores isolados atrás de adapters internos.
