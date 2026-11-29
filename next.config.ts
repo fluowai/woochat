@@ -86,6 +86,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/wacalls", destination: `${baseUrl}/` },
       { source: "/wacalls/:path*", destination: `${baseUrl}/:path*` },
+      { source: "/assets/:path*", destination: `${baseUrl}/assets/:path*` },
+      { source: "/worklets/:path*", destination: `${baseUrl}/worklets/:path*` },
       { source: "/api/sessions/:path*", destination: `${baseUrl}/api/sessions/:path*` },
       { source: "/api/events", destination: `${baseUrl}/api/events` },
     ];
