@@ -22,6 +22,8 @@ interface BrokerEvent {
 const globalQrCache = new Map<string, QrEntry>();
 let isListening = false;
 let abortController: AbortController | null = null;
+let listenerReady: Promise<void> | null = null;
+let markListenerReady: (() => void) | null = null;
 const qrWaiters = new Map<string, Array<(qr: string) => void>>();
 
 export function getWaCallsBaseUrl(): string {
@@ -109,13 +111,29 @@ function notifyWaiters(sessionId: string, qr: string) {
  * Ensures an active SSE connection to WaCalls /api/events.
  * Automatically reconnects if dropped.
  */
-export function ensureWaCallsListener() {
-  if (isListening) return;
+export async function ensureWaCallsListener() {
+  if (isListening && listenerReady) {
+    await Promise.race([
+      listenerReady,
+      new Promise<void>((resolve) => setTimeout(resolve, 3000)),
+    ]);
+    return;
+  }
   isListening = true;
+  listenerReady = new Promise<void>((resolve) => {
+    markListenerReady = resolve;
+  });
 
   startListenerLoop().catch(() => {
     isListening = false;
+    markListenerReady?.();
+    markListenerReady = null;
   });
+
+  await Promise.race([
+    listenerReady,
+    new Promise<void>((resolve) => setTimeout(resolve, 3000)),
+  ]);
 }
 
 async function startListenerLoop() {
@@ -132,6 +150,9 @@ async function startListenerLoop() {
       if (!res.ok || !res.body) {
         throw new Error(`SSE connect failed: ${res.status}`);
       }
+
+      markListenerReady?.();
+      markListenerReady = null;
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -190,5 +211,7 @@ export function stopWaCallsListener() {
     abortController.abort();
     abortController = null;
   }
+  listenerReady = null;
+  markListenerReady = null;
 }
 

@@ -64,7 +64,7 @@ export async function GET(request: NextRequest) {
     if (session?.paired) return NextResponse.json({ ...base, ...connected(session) });
 
     if (session && hasMinRole(account.role, "admin")) {
-      ensureWaCallsListener();
+      await ensureWaCallsListener();
       const qr = getLatestCachedQr(session.id);
       if (qr) return NextResponse.json({ ...base, status: "scan_qr", sessionId: session.id, qrCode: await formatQr(qr), phone: null });
     }
@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
         throw new WaCallsError(400, "Nome da sessão inválido.");
       }
       const name = body.name?.trim() || "Linha de Voz CRM";
-      ensureWaCallsListener();
+      await ensureWaCallsListener();
       const response = await requestWaCalls("sessions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -111,7 +111,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: true, message: "Sessão desconectada." });
       }
       if (session.paired) return NextResponse.json({ success: true, ...connected(session) });
-      ensureWaCallsListener();
+      await ensureWaCallsListener();
       clearCachedQr(id);
       await requestWaCalls(`sessions/${id}/pair`, { method: "POST" });
     }
