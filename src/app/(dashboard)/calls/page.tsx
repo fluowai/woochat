@@ -513,7 +513,7 @@ function CallsContent() {
       </div>
 
       <Dialog open={Boolean(softphoneUrl)} onOpenChange={(open) => !open && setSoftphoneUrl(null)}>
-        <DialogContent className="h-[90vh] w-[min(560px,calc(100vw-2rem))] max-w-none overflow-hidden p-0">
+      <DialogContent className="h-[min(92vh,900px)] w-[min(1180px,calc(100vw-2rem))] max-w-none overflow-hidden p-0">
           <DialogHeader className="sr-only">
             <DialogTitle>Softphone WaCalls</DialogTitle>
           </DialogHeader>
